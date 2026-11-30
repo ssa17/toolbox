@@ -3,21 +3,26 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.5</title>
-            <pubDate>Fri, 27 Nov 2026 23:22:11 +0000</pubDate>
-            <sparkle:version>1.6.5</sparkle:version>
-            <sparkle:shortVersionString>1.6.5</sparkle:shortVersionString>
+            <title>1.6.6</title>
+            <pubDate>Mon, 30 Nov 2026 12:33:14 +0000</pubDate>
+            <sparkle:version>1.6.6</sparkle:version>
+            <sparkle:shortVersionString>1.6.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
 ### Added
-- **Quick Screenshot (`⌃ ⌥ ⌘ 5`)** — capture any area or window into a floating editor with per-tool remembered defaults, arrows, shapes, spotlights, customizable text pills, numbered badges, crop, Beautify gradient frames, Pin on Screen, pinch/scroll zoom, and one-click copy, save, or share
-- **On-Device Auto-Redact & OCR** — detect and redact API keys, secret files, recovery codes, emails, and cards 100% locally with Apple Vision and a review tray, choose Pixelate, Blur, Solid, or Smart Erase (permanently flattened on export), or copy extracted text in one click
-- **Keyboard Shortcuts Hub & Caps Lock Hyper Key** — browse, search, test, and resolve conflicts across every Toolbox shortcut in one dedicated sidebar view (with a Visual Key Map and Press-Key-to-Find), and optionally turn Caps Lock into a dual-role Hyper Key
-- **Window Switcher (`⌥ Tab`)** — cycle through individual open, minimized, and hidden-app windows in a `⌘ Tab`-style horizontal thumbnail strip or compact list with `/` type-to-filter and instant Close (`W`), Minimize (`M`), Hide (`H`), and Quit (`Q`) actions
+- **Image Studio & always-ready utility tools** — Image Studio, Quick Screenshot, Screen OCR, and Port Killer are now always available on demand from the Dashboard, menu bar, and module pages; Image Studio opens centered in a `960×640` resizable native window (batch compressor, `Max Side` / `Scale %` / `Exact W×H` / `Target Size` resizer, crop/rotate studio with `⌘Z`/`⇧⌘Z` undo, EXIF/GPS stripping, atomic overwrite with Trash backup)
+- **Quick Screenshot & Clipboard `Compress & Copy`** — compress and copy directly from the Quick Screenshot editor output bar and from Clipboard Image History, routed through Image Studio
+
+### Changed
+- **Image Studio** — closing the window now clears the batch and preview cache, so the next time you open it starts clean
+- **Image Studio** — new **Compress To** presets (Light ≤ 2 MB / Hard ≤ 500 KB / Aggressive ≤ 100 KB) at the top of the inspector with inline quality warnings, and expanded tooltips and help text across the studio
+
+### Fixed
+- **Image Studio** — ratio-locked crop presets no longer cancel edge drags; dragging a side resizes proportionally with the opposite edge anchored
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.5/Toolbox-1.6.5.zip" length="9454359" type="application/octet-stream" sparkle:edSignature="43vkNgqL/s8vOBZjS81kWaQr0M1dUvvKB13sg3aDI/wHCd5WBEc1gIeI9OzUjHI2KmG4qBY1TNbBjZvDYAKWBw=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.6/Toolbox-1.6.6.zip" length="10157088" type="application/octet-stream" sparkle:edSignature="xoK9LxKYEuRO/Ay+/g6aMoZfxUjQpxxsij1kOy34HaWvzHgwepMtgX2m7MGRwIpn6EdX+gUwgeoEWQQn1rTzCw=="/>
         </item>
     </channel>
 </rss>
