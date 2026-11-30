@@ -1338,6 +1338,8 @@ enum SelfTestRunner {
 
         // Section visibility predicate matrix tests
         var visConfig = ToolboxConfig()
+        // The matrix exercises the Call Controls quick actions, so keep the row visible.
+        visConfig.general.setModuleVisibleInMenuBar("call_controls", visible: true)
         visConfig.general.showQuickActionsInMenuBar = false
         visConfig.general.showQuickCommandsInMenuBar = true
         visConfig.callControls.enabled = false
@@ -1687,7 +1689,7 @@ enum SelfTestRunner {
         if let data = try? JSONEncoder().encode(cfg),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.scrollDirection == cfg.scrollDirection, "ScrollDirectionConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "ToolboxConfig schemaVersion should be 20")
+            expect(decoded.schemaVersion == 21, "ToolboxConfig schemaVersion should be 21")
         } else {
             failures.append("ToolboxConfig Codable encode/decode failed")
         }
@@ -1997,8 +1999,8 @@ enum SelfTestRunner {
             "Default menu bar module order mismatch: \(registry.orderedMenuBarModules(for: cfg).map(\.id))"
         )
         expect(
-            registry.visibleMenuBarModules(for: cfg).map(\.id) == expectedDefaultOrder,
-            "All 14 menu-bar-eligible modules should be visible in menu bar by default"
+            registry.visibleMenuBarModules(for: cfg).map(\.id) == ["screen_ocr", "quick_screenshot"],
+            "Only the quick-access modules should be visible in menu bar by default"
         )
 
         cfg.general.moveModuleInMenuBar(id: "keep_awake", direction: -1)
@@ -2014,12 +2016,19 @@ enum SelfTestRunner {
             "Dragging scroll_direction to dock_minimize should place it first"
         )
 
-        cfg.general.setModuleVisibleInMenuBar("dock_minimize", visible: false)
+        cfg.screenOCR.enabled = true
+        cfg.general.setModuleVisibleInMenuBar("screen_ocr", visible: false)
         expect(
-            registry.visibleMenuBarModules(for: cfg).map(\.id) == ["scroll_direction", "clipboard", "port_killer", "keep_awake", "screen_ocr", "custom_commands", "call_controls", "window_snapper", "finder_enhancer", "window_switcher", "hyper_key", "quick_screenshot", "image_compressor"],
-            "Hiding dock_minimize from menu bar should omit it from visibleMenuBarModules"
+            registry.visibleMenuBarModules(for: cfg).map(\.id) == ["quick_screenshot"],
+            "Hiding screen_ocr from menu bar should omit it from visibleMenuBarModules"
         )
-        expect(cfg.dockMinimize.enabled, "Hiding dock_minimize from status bar menu must not disable the module itself")
+        expect(cfg.screenOCR.enabled, "Hiding screen_ocr from status bar menu must not disable the module itself")
+        expect(cfg.general.menuBarHiddenModules.contains("dock_minimize"), "dock_minimize should remain hidden from menu bar")
+        cfg.general.setModuleVisibleInMenuBar("screen_ocr", visible: true)
+        expect(
+            registry.visibleMenuBarModules(for: cfg).map(\.id) == ["screen_ocr", "quick_screenshot"],
+            "Re-showing screen_ocr should restore it to visibleMenuBarModules"
+        )
 
         cfg.general.menuBarModuleOrder = ["keep_awake", "clean_lock", "keep_awake", "unknown_id"]
         expect(
@@ -2033,7 +2042,7 @@ enum SelfTestRunner {
 
         cfg.general.resetMenuBarLayout()
         expect(!cfg.general.hasCustomMenuBarLayout, "resetMenuBarLayout must clear custom layout state")
-        expect(registry.visibleMenuBarModules(for: cfg).map(\.id) == expectedDefaultOrder, "resetMenuBarLayout must restore default visible modules")
+        expect(registry.visibleMenuBarModules(for: cfg).map(\.id) == ["screen_ocr", "quick_screenshot"], "resetMenuBarLayout must restore default visible modules")
         expect(cfg.general.showQuickActionsInMenuBar && cfg.general.showQuickCommandsInMenuBar, "resetMenuBarLayout must restore quick actions & quick commands")
 
         // VerticalDragReorderLayout<String> & VerticalDragReorderState<String> (Settings Status Bar Menu drag-to-reorder)
@@ -2674,7 +2683,7 @@ enum SelfTestRunner {
 
     private static func testCallControlsConfigAndCoreAudioEnumeration() {
         let cfg = ToolboxConfig()
-        expect(cfg.schemaVersion == 20, "ToolboxConfig schemaVersion should be 20")
+        expect(cfg.schemaVersion == 21, "ToolboxConfig schemaVersion should be 21")
         expect(!cfg.callControls.enabled, "Call Controls should default to disabled")
         expect(cfg.callControls.overrideScope == .everywhere, "Default overrideScope should be everywhere")
         expect(cfg.callControls.typingUnmuteDelayMs == 450, "Default typingUnmuteDelayMs should be 450")
@@ -2709,7 +2718,7 @@ enum SelfTestRunner {
         let legacyJSON = "{\"schemaVersion\": 5, \"general\": {\"appEnabled\": true}}"
         if let data = legacyJSON.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "Legacy config should upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "Legacy config should upgrade to schemaVersion 21")
             expect(!migrated.callControls.enabled, "Legacy config must migrate callControls.enabled = false")
             expect(migrated.callControls.overrideScope == .everywhere, "Migrated default overrideScope should be everywhere")
             expect(migrated.callControls.showFloatingPillOnlyDuringCalls, "Legacy config must migrate showFloatingPillOnlyDuringCalls = true")
@@ -2724,7 +2733,7 @@ enum SelfTestRunner {
         """
         if let data = v6JSON.data(using: .utf8),
            let upgraded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(upgraded.schemaVersion == 20, "v6 config should migrate to schemaVersion 20")
+            expect(upgraded.schemaVersion == 21, "v6 config should migrate to schemaVersion 21")
             expect(upgraded.callControls.overrideScope == .everywhere, "v6 active_call_app_only should upgrade to everywhere")
             expect(upgraded.callControls.showFloatingPillOnlyDuringCalls, "v6 config should upgrade showFloatingPillOnlyDuringCalls to true")
         } else {
@@ -2737,7 +2746,7 @@ enum SelfTestRunner {
         """
         if let data = v7JSON.data(using: .utf8),
            let upgradedV7 = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(upgradedV7.schemaVersion == 20, "v7 config should migrate to schemaVersion 20")
+            expect(upgradedV7.schemaVersion == 21, "v7 config should migrate to schemaVersion 21")
             expect(upgradedV7.callControls.showFloatingPillOnlyDuringCalls, "v7 showFloatingPillOnlyDuringCalls should upgrade to true")
         } else {
             failures.append("Failed to migrate v7 audioGuard config")
@@ -2749,7 +2758,7 @@ enum SelfTestRunner {
         """
         if let data = v8JSON.data(using: .utf8),
            let upgradedV8 = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(upgradedV8.schemaVersion == 20, "v8 config should migrate to schemaVersion 20")
+            expect(upgradedV8.schemaVersion == 21, "v8 config should migrate to schemaVersion 21")
             expect(upgradedV8.callControls.enabled, "v8 audioGuard.enabled must migrate to callControls.enabled")
             expect(upgradedV8.callControls.typingUnmuteDelayMs == 725, "v8 audioGuard fields must be preserved in callControls")
             expect(
@@ -4021,7 +4030,7 @@ enum SelfTestRunner {
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.callControls == micLockCfg.callControls, "CallControlsConfig mic-lock round-trip mismatch")
             expect(decoded.callControls.bluetoothMicLockFallbackUID == "usb-yeti", "Mic-lock fallback UID must survive a config round-trip")
-            expect(decoded.schemaVersion == 20, "Mic-lock config must serialize at schemaVersion 20")
+            expect(decoded.schemaVersion == 21, "Mic-lock config must serialize at schemaVersion 21")
         } else {
             failures.append("CallControlsConfig mic-lock encode/decode failed")
         }
@@ -4049,7 +4058,7 @@ enum SelfTestRunner {
         if let data = try? JSONEncoder().encode(customCfg),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.screenOCR == customCfg.screenOCR, "ScreenOCRConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "ToolboxConfig schemaVersion should be 20")
+            expect(decoded.schemaVersion == 21, "ToolboxConfig schemaVersion should be 21")
         } else {
             failures.append("ToolboxConfig with screenOCR failed Codable encode/decode")
         }
@@ -4059,7 +4068,7 @@ enum SelfTestRunner {
         let legacyJSON = "{\"schemaVersion\": 9, \"general\": {\"appEnabled\": true}}"
         if let data = legacyJSON.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "Legacy v9 config should upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "Legacy v9 config should upgrade to schemaVersion 21")
             expect(!migrated.screenOCR.enabled, "Legacy config must migrate screenOCR.enabled = false")
         } else {
             failures.append("Failed to decode pre-ScreenOCR JSON config")
@@ -6258,7 +6267,7 @@ enum SelfTestRunner {
     private static func testWindowSnapperConfigHotKeysProfilesAndLifecycle() {
         // 1. Config defaults, migration from schema 10 -> 11, and lenient partial decode
         let defaultCfg = ToolboxConfig()
-        expect(defaultCfg.schemaVersion == 20, "ToolboxConfig schemaVersion must be 20")
+        expect(defaultCfg.schemaVersion == 21, "ToolboxConfig schemaVersion must be 21")
         expect(!defaultCfg.windowSnapper.enabled, "WindowSnapper should default to disabled")
         expect(
             defaultCfg.windowSnapper.gaps.outerMarginPoints == 0 && defaultCfg.windowSnapper.gaps.innerGapPoints == 0,
@@ -6269,7 +6278,7 @@ enum SelfTestRunner {
         let legacyV10 = "{\"schemaVersion\": 10, \"general\": {\"appEnabled\": true}}"
         if let data = legacyV10.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "v10 config must upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "v10 config must upgrade to schemaVersion 21")
             expect(!migrated.windowSnapper.enabled, "Migrated windowSnapper.enabled must default to false")
             expect(
                 migrated.windowSnapper.gaps.outerMarginPoints == 0 && migrated.windowSnapper.gaps.innerGapPoints == 0,
@@ -7992,7 +8001,7 @@ enum SelfTestRunner {
 
     private static func testFinderEnhancerConfigAndMigration() {
         let defaults = ToolboxConfig()
-        expect(defaults.schemaVersion == 20, "ToolboxConfig schemaVersion should be 20")
+        expect(defaults.schemaVersion == 21, "ToolboxConfig schemaVersion should be 21")
         expect(!defaults.finderEnhancer.enabled, "FinderEnhancer should default to disabled")
         expect(defaults.finderEnhancer.enableCutAndPaste, "enableCutAndPaste should default to true")
         expect(defaults.finderEnhancer.showCutToast, "showCutToast should default to true")
@@ -8023,7 +8032,7 @@ enum SelfTestRunner {
         if let data = try? JSONEncoder().encode(custom),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.finderEnhancer == custom.finderEnhancer, "FinderEnhancerConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "Encoded FinderEnhancer config must preserve schemaVersion 20")
+            expect(decoded.schemaVersion == 21, "Encoded FinderEnhancer config must preserve schemaVersion 21")
         } else {
             failures.append("FinderEnhancerConfig Codable encode/decode failed")
         }
@@ -8032,7 +8041,7 @@ enum SelfTestRunner {
         let legacyV14 = "{\"schemaVersion\": 14, \"general\": {\"appEnabled\": true}}"
         if let data = legacyV14.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "v14 config should upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "v14 config should upgrade to schemaVersion 21")
             expect(migrated.finderEnhancer == FinderEnhancerConfig(), "Migrated finderEnhancer should equal defaults")
         } else {
             failures.append("Failed to decode legacy v14 config")
@@ -8549,7 +8558,7 @@ enum SelfTestRunner {
 
     private static func testWindowSwitcherConfigAndMigration() {
         let defaults = ToolboxConfig()
-        expect(defaults.schemaVersion == 20, "ToolboxConfig schemaVersion should be 20")
+        expect(defaults.schemaVersion == 21, "ToolboxConfig schemaVersion should be 21")
         expect(!defaults.windowSwitcher.enabled, "WindowSwitcher should default to disabled")
         expect(defaults.windowSwitcher.triggerModifier == .option, "Default triggerModifier should be .option")
         expect(defaults.windowSwitcher.triggerKey == "tab", "Default triggerKey should be 'tab'")
@@ -8580,7 +8589,7 @@ enum SelfTestRunner {
         if let data = try? JSONEncoder().encode(custom),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.windowSwitcher == custom.windowSwitcher, "WindowSwitcherConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "Encoded WindowSwitcher config must preserve schemaVersion 20")
+            expect(decoded.schemaVersion == 21, "Encoded WindowSwitcher config must preserve schemaVersion 21")
         } else {
             failures.append("WindowSwitcherConfig Codable encode/decode failed")
         }
@@ -8589,7 +8598,7 @@ enum SelfTestRunner {
         let legacyV15 = "{\"schemaVersion\": 15, \"general\": {\"appEnabled\": true}}"
         if let data = legacyV15.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "v15 config should upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "v15 config should upgrade to schemaVersion 21")
             expect(migrated.windowSwitcher == WindowSwitcherConfig(), "Migrated windowSwitcher should equal defaults")
         } else {
             failures.append("Failed to decode legacy v15 config")
@@ -9138,7 +9147,7 @@ enum SelfTestRunner {
 
     private static func testHyperKeyConfigAndCapsLockRemapperLogic() {
         let defaults = ToolboxConfig()
-        expect(defaults.schemaVersion == 20, "ToolboxConfig schemaVersion must be 20")
+        expect(defaults.schemaVersion == 21, "ToolboxConfig schemaVersion must be 21")
         expect(!defaults.hyperKey.enabled, "HyperKey must default to disabled")
         expect(defaults.hyperKey.holdMode == .toolboxChord, "HyperKey holdMode must default to .toolboxChord")
         expect(defaults.hyperKey.tapAction == .capsLock, "HyperKey tapAction must default to .capsLock")
@@ -9152,7 +9161,7 @@ enum SelfTestRunner {
         if let data = try? JSONEncoder().encode(custom),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.hyperKey == custom.hyperKey, "HyperKeyConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "Encoded HyperKey config must preserve schemaVersion 20")
+            expect(decoded.schemaVersion == 21, "Encoded HyperKey config must preserve schemaVersion 21")
         } else {
             failures.append("HyperKeyConfig Codable encode/decode failed")
         }
@@ -9160,7 +9169,7 @@ enum SelfTestRunner {
         let legacyV16 = "{\"schemaVersion\": 16, \"general\": {\"appEnabled\": true}}"
         if let data = legacyV16.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "v16 config must upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "v16 config must upgrade to schemaVersion 21")
             expect(migrated.hyperKey == HyperKeyConfig(), "Migrated hyperKey should equal defaults")
         } else {
             failures.append("Failed to decode legacy v16 config")
@@ -9467,7 +9476,7 @@ enum SelfTestRunner {
 
     private static func testQuickScreenshotConfigAndMigration() {
         let defaults = ToolboxConfig()
-        expect(defaults.schemaVersion == 20, "ToolboxConfig schemaVersion must be 20")
+        expect(defaults.schemaVersion == 21, "ToolboxConfig schemaVersion must be 21")
         expect(!defaults.quickScreenshot.enabled, "QuickScreenshot must default to disabled")
         expect(
             defaults.quickScreenshot.shortcut == ShortcutSpec(key: "5", modifiers: [.control, .option, .command]),
@@ -9525,7 +9534,7 @@ enum SelfTestRunner {
         if let data = try? JSONEncoder().encode(custom),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decoded.quickScreenshot == custom.quickScreenshot, "QuickScreenshotConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "Encoded QuickScreenshot config must preserve schemaVersion 20")
+            expect(decoded.schemaVersion == 21, "Encoded QuickScreenshot config must preserve schemaVersion 21")
         } else {
             failures.append("QuickScreenshotConfig Codable encode/decode failed")
         }
@@ -9533,7 +9542,7 @@ enum SelfTestRunner {
         let legacyV17 = "{\"schemaVersion\": 17, \"general\": {\"appEnabled\": true}}"
         if let data = legacyV17.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "v17 config must upgrade to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "v17 config must upgrade to schemaVersion 21")
             expect(migrated.quickScreenshot == QuickScreenshotConfig(), "Migrated quickScreenshot must equal defaults")
         } else {
             failures.append("Failed to decode legacy v17 config")
@@ -10557,7 +10566,7 @@ enum SelfTestRunner {
 
     private static func testImageCompressorConfigMigrationAndSharedEncoding() {
         let defaults = ToolboxConfig()
-        expect(defaults.schemaVersion == 20, "ToolboxConfig schemaVersion must be 20")
+        expect(defaults.schemaVersion == 21, "ToolboxConfig schemaVersion must be 21")
         expect(!defaults.imageCompressor.enabled, "ImageCompressor must default to disabled")
         expect(defaults.imageCompressor.shortcut == ShortcutSpec(key: "i", modifiers: [.control, .option, .command]), "Default shortcut must be ⌃ ⌥ ⌘ I")
         expect(defaults.imageCompressor.defaultOutputFormat == .keepOriginal, "Default output format must be .keepOriginal")
@@ -10593,7 +10602,7 @@ enum SelfTestRunner {
         if let encoded = try? JSONEncoder().encode(custom),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: encoded) {
             expect(decoded.imageCompressor == custom.imageCompressor, "ImageCompressorConfig Codable round-trip mismatch")
-            expect(decoded.schemaVersion == 20, "Encoded ImageCompressor config must preserve schemaVersion 20")
+            expect(decoded.schemaVersion == 21, "Encoded ImageCompressor config must preserve schemaVersion 21")
         } else {
             failures.append("ImageCompressorConfig Codable round-trip failed")
         }
@@ -10604,13 +10613,63 @@ enum SelfTestRunner {
         """
         if let data = partialJSON.data(using: .utf8),
            let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
-            expect(migrated.schemaVersion == 20, "v18 config must migrate to schemaVersion 20")
+            expect(migrated.schemaVersion == 21, "v18 config must migrate to schemaVersion 21")
             expect(migrated.imageCompressor.enabled, "Migrated enabled flag mismatch")
             expect(abs(migrated.imageCompressor.compressionQuality - 1.0) < 0.001, "Quality must clamp to 1.0")
             expect(migrated.imageCompressor.maxBatchItems == 100, "maxBatchItems must clamp to 100")
             expect(migrated.imageCompressor.filenameSuffix == "_", "Sanitized suffix mismatch")
         } else {
             failures.append("Partial ImageCompressorConfig migration failed")
+        }
+
+        // Legacy v20 config with untouched default menu bar layout must migrate to the slim default
+        let v20JSON = """
+        {"schemaVersion": 20, "general": {"appEnabled": true, "menuBarModuleOrder": ["dock_minimize", "clipboard", "port_killer", "screen_ocr", "keep_awake", "custom_commands", "scroll_direction", "call_controls", "window_snapper", "finder_enhancer", "window_switcher", "hyper_key", "quick_screenshot", "image_compressor"], "menuBarHiddenModules": []}}
+        """
+        if let data = v20JSON.data(using: .utf8),
+           let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
+            expect(migrated.schemaVersion == 21, "v20 config must migrate to schemaVersion 21")
+            expect(
+                migrated.general.menuBarHiddenModules == GeneralConfig.defaultHiddenMenuBarModules,
+                "untouched v20 menu bar layout must migrate to the slim default hidden set"
+            )
+            expect(!migrated.general.menuBarHiddenModules.contains("quick_screenshot"), "quick_screenshot must stay visible by default")
+            expect(!migrated.general.menuBarHiddenModules.contains("screen_ocr"), "screen_ocr must stay visible by default")
+            expect(migrated.general.menuBarHiddenModules.contains("clipboard"), "clipboard rows stay hidden by default (Quick Action button remains)")
+            expect(migrated.general.menuBarHiddenModules.contains("keep_awake"), "keep_awake rows stay hidden by default (Quick Action button remains)")
+            expect(migrated.general.menuBarHiddenModules.contains("call_controls"), "call_controls stays hidden by default")
+            expect(migrated.general.menuBarHiddenModules.contains("window_snapper"), "window_snapper stays hidden by default")
+        } else {
+            failures.append("v20 menu bar layout migration failed")
+        }
+
+        // Legacy v20 config with no explicit menu bar layout keys at all must migrate to the slim default
+        let v20AbsentKeyJSON = """
+        {"schemaVersion": 20, "general": {"appEnabled": true}}
+        """
+        if let data = v20AbsentKeyJSON.data(using: .utf8),
+           let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
+            expect(migrated.schemaVersion == 21, "absent-key v20 config must migrate to schemaVersion 21")
+            expect(
+                migrated.general.menuBarHiddenModules == GeneralConfig.defaultHiddenMenuBarModules,
+                "absent-key v20 config must migrate to the slim default hidden set"
+            )
+        } else {
+            failures.append("absent-key v20 menu bar layout migration failed")
+        }
+
+        // Legacy v20 config with a customized menu bar layout must keep its choice
+        let v20CustomJSON = """
+        {"schemaVersion": 20, "general": {"appEnabled": true, "menuBarModuleOrder": ["clipboard", "keep_awake"], "menuBarHiddenModules": ["dock_minimize"]}}
+        """
+        if let data = v20CustomJSON.data(using: .utf8),
+           let migrated = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
+            expect(
+                migrated.general.menuBarHiddenModules == ["dock_minimize"],
+                "customized v20 menu bar layout must not be migrated"
+            )
+        } else {
+            failures.append("v20 customized menu bar layout must not migrate")
         }
 
         // Shared ImageEncoding parity with ScreenshotRenderer

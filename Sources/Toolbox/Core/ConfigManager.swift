@@ -147,6 +147,23 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         "image_compressor"
     ]
 
+    /// Modules hidden from the status bar menu by default. They remain available
+    /// in the Settings → Status Bar Menu customizer (and in the Dashboard).
+    static let defaultHiddenMenuBarModules: [String] = [
+        "clipboard",
+        "keep_awake",
+        "dock_minimize",
+        "port_killer",
+        "custom_commands",
+        "scroll_direction",
+        "call_controls",
+        "window_snapper",
+        "finder_enhancer",
+        "window_switcher",
+        "hyper_key",
+        "image_compressor"
+    ]
+
     var appEnabled: Bool = true
     var showInMenuBar: Bool = true
     var showInDock: Bool = true
@@ -156,7 +173,7 @@ struct GeneralConfig: Codable, Equatable, Sendable {
     var launchAtLogin: Bool = false
     var hasSeenAccessibilityOnboarding: Bool = false
     var menuBarModuleOrder: [String] = GeneralConfig.defaultMenuBarModuleOrder
-    var menuBarHiddenModules: [String] = []
+    var menuBarHiddenModules: [String] = GeneralConfig.defaultHiddenMenuBarModules
     var showQuickActionsInMenuBar: Bool = true
     var showQuickCommandsInMenuBar: Bool = true
     var showModuleCardDetails: Bool = true
@@ -250,14 +267,14 @@ struct GeneralConfig: Codable, Equatable, Sendable {
 
     var hasCustomMenuBarLayout: Bool {
         normalizedMenuBarModuleOrder() != Self.defaultMenuBarModuleOrder
-            || !menuBarHiddenModules.isEmpty
+            || Set(menuBarHiddenModules) != Set(Self.defaultHiddenMenuBarModules)
             || !showQuickActionsInMenuBar
             || !showQuickCommandsInMenuBar
     }
 
     mutating func resetMenuBarLayout() {
         menuBarModuleOrder = Self.defaultMenuBarModuleOrder
-        menuBarHiddenModules = []
+        menuBarHiddenModules = Self.defaultHiddenMenuBarModules
         showQuickActionsInMenuBar = true
         showQuickCommandsInMenuBar = true
     }
@@ -3819,7 +3836,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         case windowSnapping
     }
 
-    var schemaVersion: Int = 20
+    var schemaVersion: Int = 21
     var general: GeneralConfig = GeneralConfig()
     var dockMinimize: DockMinimizeConfig = DockMinimizeConfig()
     var clipboard: ClipboardConfig = ClipboardConfig()
@@ -3844,6 +3861,15 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let decodedSchema = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 6
         general = try c.decodeIfPresent(GeneralConfig.self, forKey: .general) ?? GeneralConfig()
+        if decodedSchema < 21 {
+            // v20 → v21: default-hide background/shortcut-driven modules from the status bar menu.
+            // Only untouched configs (default order + no explicit hidden modules) are migrated;
+            // users who customized their layout keep their choice.
+            if general.menuBarHiddenModules.isEmpty
+                && general.menuBarModuleOrder == GeneralConfig.defaultMenuBarModuleOrder {
+                general.menuBarHiddenModules = GeneralConfig.defaultHiddenMenuBarModules
+            }
+        }
         dockMinimize = try c.decodeIfPresent(DockMinimizeConfig.self, forKey: .dockMinimize) ?? DockMinimizeConfig()
         clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
         portKiller = try c.decodeIfPresent(PortKillerConfig.self, forKey: .portKiller) ?? PortKillerConfig()
@@ -3868,7 +3894,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         if decodedSchema < 8 {
             decodedCallControls.showFloatingPillOnlyDuringCalls = true
         }
-        schemaVersion = max(decodedSchema, 20)
+        schemaVersion = max(decodedSchema, 21)
         callControls = decodedCallControls
         windowSnapper = try c.decodeIfPresent(WindowSnapperConfig.self, forKey: .windowSnapper)
             ?? legacyContainer.decodeIfPresent(WindowSnapperConfig.self, forKey: .windowSnapping)

@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
+    @ObservedObject private var navState = MainWindowController.shared.navState
     @ObservedObject private var updateManager = UpdateManager.shared
     @ObservedObject private var registry = ModuleRegistry.shared
     @ObservedObject private var screenOCR = ModuleRegistry.shared.screenOCR
@@ -24,7 +25,8 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 SectionCard(accentTint: ToolboxTheme.accentBlue) {
                     HStack(spacing: 14) {
@@ -167,6 +169,7 @@ struct SettingsView: View {
                 ) {
                     statusBarMenuCustomizer
                 }
+                .id(StatusBarMenuAnchorID)
 
                 FeatureCardGridSection("Permissions", subtitle: "System access used locally on your Mac.") {
                     Grid(horizontalSpacing: 14, verticalSpacing: 14) {
@@ -279,6 +282,10 @@ struct SettingsView: View {
         }
         .onAppear {
             permissions.refresh()
+            handlePendingSettingsAnchor(scrollProxy: scrollProxy)
+        }
+        .onChange(of: navState.pendingSettingsAnchor) { _, _ in
+            handlePendingSettingsAnchor(scrollProxy: scrollProxy)
         }
         .sheet(isPresented: $developerMode.isPinPromptPresented) {
             DeveloperPinPromptView(
@@ -294,6 +301,23 @@ struct SettingsView: View {
                     developerMode.dismissPinPrompt()
                 }
             )
+        }
+        }
+    }
+
+    private func handlePendingSettingsAnchor(scrollProxy: ScrollViewProxy) {
+        guard let pending = navState.pendingSettingsAnchor else { return }
+        let targetID = pending.anchorID
+        let requestID = pending.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            MainActor.assumeIsolated {
+                withAnimation(.easeInOut(duration: 0.24)) {
+                    scrollProxy.scrollTo(targetID, anchor: .top)
+                }
+                if navState.pendingSettingsAnchor?.id == requestID {
+                    navState.pendingSettingsAnchor = nil
+                }
+            }
         }
     }
 
@@ -480,7 +504,7 @@ struct SettingsView: View {
                             color: visibleModules.isEmpty ? .orange : .blue
                         )
                     }
-                    Text("Hiding a feature here only removes its row from the status bar menu. Enabled features keep running in the background.")
+                    Text("Hiding a feature removes its row (and, for Call Controls, its one-click Mic/Cycle Output actions) from the status bar menu. Enabled features keep running in the background.")
                         .toolboxFont(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -531,7 +555,7 @@ struct SettingsView: View {
 
             SettingRow(
                 "Show Quick Action buttons",
-                subtitle: "Include the one-click Clipboard and Keep Awake buttons at the bottom of the menu."
+                subtitle: "Include the one-click Clipboard, Keep Awake, and Call Controls (Mic/Cycle Output) buttons at the bottom of the menu."
             ) {
                 Toggle("", isOn: $configManager.config.general.showQuickActionsInMenuBar)
                     .labelsHidden()

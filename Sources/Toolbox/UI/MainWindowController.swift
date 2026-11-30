@@ -51,12 +51,27 @@ struct PendingModuleFocus: Equatable, Sendable {
     }
 }
 
+/// Scroll anchor used for the Status Bar Menu customizer section on the Settings page.
+let StatusBarMenuAnchorID = "toolbox.anchor.statusBarMenu"
+
+/// One-shot request to scroll the Settings page to a specific section.
+struct PendingSettingsAnchor: Equatable, Sendable {
+    let id: UUID
+    let anchorID: String
+
+    init(id: UUID = UUID(), anchorID: String) {
+        self.id = id
+        self.anchorID = anchorID
+    }
+}
+
 @MainActor
 final class NavigationState: ObservableObject {
     private static let maxHistoryCount = 50
 
     @Published var selection: SidebarDestination = .dashboard
     @Published var pendingModuleFocus: PendingModuleFocus? = nil
+    @Published var pendingSettingsAnchor: PendingSettingsAnchor? = nil
     @Published var isSidebarVisible: Bool = true
     @Published var isCompactDrawerOpen: Bool = false
     @Published var isCompactLayout: Bool = false
@@ -102,6 +117,13 @@ final class NavigationState: ObservableObject {
         navigate(to: .module(moduleID))
     }
 
+    /// Open the Settings page scrolled to the Status Bar Menu customizer.
+    @MainActor
+    func navigate(toMenuCustomizer anchorID: String) {
+        pendingSettingsAnchor = PendingSettingsAnchor(anchorID: anchorID)
+        navigate(to: .settings)
+    }
+
     @discardableResult
     func goBack() -> Bool {
         if let previous = history.popLast() {
@@ -142,6 +164,8 @@ final class NavigationState: ObservableObject {
         history.removeAll()
         forwardHistory.removeAll()
         self.selection = selection
+        pendingModuleFocus = nil
+        pendingSettingsAnchor = nil
     }
 
     private func pushHistory(_ destination: SidebarDestination) {

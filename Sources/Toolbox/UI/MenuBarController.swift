@@ -24,8 +24,11 @@ internal struct MenuBarPopoverSectionVisibility: Equatable {
 
     static func evaluate(for config: ToolboxConfig) -> MenuBarPopoverSectionVisibility {
         let showQuickActions = config.general.showQuickActionsInMenuBar
-        let showCallControlsActions = showQuickActions && config.callControls.enabled
+        let showCallControlsActions = showQuickActions
+            && config.callControls.enabled
+            && config.general.isModuleVisibleInMenuBar("call_controls")
         let showCallControlsPill = config.callControls.enabled
+            && config.general.isModuleVisibleInMenuBar("call_controls")
         let activeCommands = config.customCommands.commands.filter {
             $0.enabled &&
             !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -55,14 +58,6 @@ internal struct MenuBarSectionProgress: Equatable {
     var quickCommands: CGFloat
     var gapAfterQuickCommands: CGFloat
     var windowProfiles: CGFloat
-
-    var hasAnyVisibleActionSection: Bool {
-        actionsDivider > 0.001
-            || quickActions > 0.001
-            || callControlsActions > 0.001
-            || quickCommands > 0.001
-            || windowProfiles > 0.001
-    }
 
     static func forVisibility(_ visibility: MenuBarPopoverSectionVisibility) -> MenuBarSectionProgress {
         MenuBarSectionProgress(
@@ -470,6 +465,11 @@ final class MenuBarController: NSObject {
             },
             onClosePopover: { [weak self] _ in
                 self?.closeMenu()
+            },
+            onCustomizeMenuBar: { [weak self] in
+                self?.closeMenu()
+                MainWindowController.shared.navState.navigate(toMenuCustomizer: StatusBarMenuAnchorID)
+                MainWindowController.shared.show(destination: nil)
             }
         )
     }
@@ -1002,28 +1002,33 @@ struct MenuBarPopoverView: View {
 
     let onOpenDashboard: (SidebarDestination) -> Void
     let onClosePopover: (Bool) -> Void
+    let onCustomizeMenuBar: () -> Void
 
     init(
         layoutAnimator: MenuBarPopoverLayoutAnimator,
         layoutRevision: Int = 0,
         onOpenDashboard: @escaping (SidebarDestination) -> Void,
-        onClosePopover: @escaping (Bool) -> Void
+        onClosePopover: @escaping (Bool) -> Void,
+        onCustomizeMenuBar: @escaping () -> Void = {}
     ) {
         self.layoutAnimator = layoutAnimator
         self.layoutRevision = layoutRevision
         self.onOpenDashboard = onOpenDashboard
         self.onClosePopover = onClosePopover
+        self.onCustomizeMenuBar = onCustomizeMenuBar
     }
 
     init(
         onOpenDashboard: @escaping (SidebarDestination) -> Void,
-        onClosePopover: @escaping (Bool) -> Void
+        onClosePopover: @escaping (Bool) -> Void,
+        onCustomizeMenuBar: @escaping () -> Void = {}
     ) {
         self.init(
             layoutAnimator: MenuBarPopoverLayoutAnimator(config: ConfigManager.shared.config),
             layoutRevision: 0,
             onOpenDashboard: onOpenDashboard,
-            onClosePopover: onClosePopover
+            onClosePopover: onClosePopover,
+            onCustomizeMenuBar: onCustomizeMenuBar
         )
     }
 
@@ -1036,6 +1041,7 @@ struct MenuBarPopoverView: View {
         let p = layoutAnimator.progress
         let isAppEnabled = configManager.config.general.appEnabled
         let visibleModules = registry.visibleMenuBarModules(for: configManager.config)
+        let totalMenuBarModules = registry.orderedMenuBarModules(for: configManager.config).count
         let activeCommands = configManager.config.customCommands.commands.filter {
             $0.enabled &&
             !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -1238,36 +1244,6 @@ struct MenuBarPopoverView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, 4)
-                            .padding(.vertical, 7)
-                            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
-                            )
-                            .contentShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                        .buttonStyle(.plain)
-                        .focusEffectDisabled()
-                        .pointerCursor(isAppEnabled && p.quickActions > 0.99)
-                        .menuRowHover(cornerRadius: 8)
-
-                        Button {
-                            onClosePopover(false)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                                portKiller.showPopover()
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "network")
-                                    .toolboxFont(.caption.weight(.semibold))
-                                    .foregroundStyle(.indigo)
-                                Text("Ports")
-                                    .toolboxFont(.caption.weight(.medium))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                            }
-                            .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
                             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
                             .overlay(
@@ -1588,39 +1564,42 @@ struct MenuBarPopoverView: View {
             .opacity(isAppEnabled ? 1.0 : 0.55)
             .disabled(!isAppEnabled)
 
-            if visibleModules.isEmpty && !p.hasAnyVisibleActionSection {
-                Divider()
-                    .padding(.vertical, 12)
-
-                Button {
-                    onOpenDashboard(.settings)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "slider.horizontal.3")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Text("All menu sections hidden · Customize in Settings")
-                            .toolboxFont(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .toolboxFont(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 8))
+            Button {
+                onCustomizeMenuBar()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "slider.horizontal.3")
+                        .toolboxFont(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text("Customize Menu…")
+                        .toolboxFont(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text("\(visibleModules.count) of \(totalMenuBarModules)")
+                        .toolboxFont(.caption2.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .toolboxFont(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .pointerCursor()
-                .menuRowHover(cornerRadius: 8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8))
             }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .pointerCursor()
+            .menuRowHover(cornerRadius: 8)
+            .padding(.top, 8)
+            .help("Choose which features appear in the menu bar")
 
             Divider()
                 .padding(.vertical, 12)

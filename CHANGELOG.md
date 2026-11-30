@@ -9,6 +9,11 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Status Bar Menu** — slimmer default layout: only Screen OCR and Quick Screenshot rows show by default; Clipboard and Keep Awake stay as one-click Quick Action buttons. A "Customize Menu…" row at the bottom of the menu opens the Status Bar Menu customizer directly in Settings
+- **Status Bar Menu** — the one-click "Ports" Quick Action button was removed (Port Killer is disabled by default); re-enable the module in the Dashboard/Settings and make it visible in the Status Bar Menu customizer to reach it
+- **Status Bar Menu** — Call Controls' "Mic Live/Muted + Cycle Output" quick actions now appear only when Call Controls is enabled and visible in the menu (previously they appeared whenever the module was enabled, even with the row hidden)
+
 ## [1.6.6] - 2026-11-30
 
 ### Added
