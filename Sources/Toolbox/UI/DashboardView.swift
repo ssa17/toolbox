@@ -653,15 +653,18 @@ private struct DashboardModuleCard: View {
 
     private var badgeColor: Color {
         let isEnabled = module.isEnabled(in: config)
-        let missingScreenPermission = (module as? ScreenOCRModule).map { !$0.screenRecordingGranted }
-            ?? (module as? QuickScreenshotModule).map { !$0.screenRecordingGranted }
+        let missingScreenPermission = (module as? ScreenOCRModule).map { config.screenOCR.enabled && !$0.screenRecordingGranted }
+            ?? (module as? QuickScreenshotModule).map { config.quickScreenshot.enabled && !$0.screenRecordingGranted }
             ?? false
         if !isEnabled { return .secondary }
         if !config.general.appEnabled { return .orange }
         if module.requiresAccessibility && !accessibilityGranted { return .orange }
         if missingScreenPermission { return .orange }
         if !module.supportsEnableToggle {
-            return module.isRunning ? .red : .blue
+            if module is CleanLockModule {
+                return module.isRunning ? .red : .blue
+            }
+            return module.isRunning ? .green : .blue
         }
         return .green
     }
@@ -786,28 +789,87 @@ private struct DashboardModuleCard: View {
         .buttonStyle(ToolboxPressFeedbackButtonStyle(pressScale: 0.99, pressOpacity: 0.93))
         .focusEffectDisabled()
         .overlay(alignment: .topTrailing) {
-            Group {
-                if module.supportsEnableToggle {
-                    Toggle("", isOn: enabledBinding)
-                        .labelsHidden()
-                        .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
-                        .pointerCursor()
-                } else if let cleanLock = module as? CleanLockModule {
-                    CleanLockDashboardButton(
-                        cleanLock: cleanLock,
-                        durationSeconds: config.cleanLock.durationSeconds,
-                        isAppEnabled: config.general.appEnabled,
-                        accessibilityGranted: accessibilityGranted
-                    )
-                }
-            }
-            .padding(.top, showDetails ? 15 : 14)
-            .padding(.trailing, 14)
+            cardTrailingAccessory
+                .padding(.top, showDetails ? 15 : 14)
+                .padding(.trailing, 14)
         }
         .animation(.easeOut(duration: 0.14), value: isHighlighted)
         .onHover { hoverState.isHovered = $0 }
         .pointerCursor()
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var cardTrailingAccessory: some View {
+        if module.supportsEnableToggle {
+            Toggle("", isOn: enabledBinding)
+                .labelsHidden()
+                .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                .pointerCursor()
+        } else if let cleanLock = module as? CleanLockModule {
+            CleanLockDashboardButton(
+                cleanLock: cleanLock,
+                durationSeconds: config.cleanLock.durationSeconds,
+                isAppEnabled: config.general.appEnabled,
+                accessibilityGranted: accessibilityGranted
+            )
+        } else if let quickShot = module as? QuickScreenshotModule {
+            Button {
+                quickShot.captureRegion()
+            } label: {
+                Label("Capture", systemImage: "camera.viewfinder")
+                    .toolboxFont(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.toolboxProminent(.red))
+            .controlSize(.small)
+            .disabled(!config.general.appEnabled || quickShot.isCaptureInFlight)
+            .fixedSize(horizontal: true, vertical: false)
+            .help(config.general.appEnabled ? "Capture area or window now" : "Resume Toolbox to capture")
+            .pointerCursor(config.general.appEnabled && !quickShot.isCaptureInFlight)
+        } else if let studio = module as? ImageCompressorModule {
+            Button {
+                studio.showPopover()
+            } label: {
+                Label("Open", systemImage: "photo.badge.arrow.down")
+                    .toolboxFont(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.toolboxProminent(.teal))
+            .controlSize(.small)
+            .disabled(!config.general.appEnabled)
+            .fixedSize(horizontal: true, vertical: false)
+            .help(config.general.appEnabled ? "Open Image Studio" : "Resume Toolbox to open Image Studio")
+            .pointerCursor(config.general.appEnabled)
+        } else if let ocr = module as? ScreenOCRModule {
+            Button {
+                ocr.captureRegion()
+            } label: {
+                Label("Scan", systemImage: "text.viewfinder")
+                    .toolboxFont(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.toolboxProminent(.accent))
+            .controlSize(.small)
+            .disabled(!config.general.appEnabled || ocr.isCaptureInFlight)
+            .fixedSize(horizontal: true, vertical: false)
+            .help(config.general.appEnabled ? "Select screen region to copy text or QR" : "Resume Toolbox to scan")
+            .pointerCursor(config.general.appEnabled && !ocr.isCaptureInFlight)
+        } else if let ports = module as? PortKillerModule {
+            Button {
+                ports.showPopover()
+            } label: {
+                Label("Open", systemImage: "network")
+                    .toolboxFont(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.toolboxProminent(.purple))
+            .controlSize(.small)
+            .disabled(!config.general.appEnabled)
+            .fixedSize(horizontal: true, vertical: false)
+            .help(config.general.appEnabled ? "Open Port Killer popover" : "Resume Toolbox to open Port Killer")
+            .pointerCursor(config.general.appEnabled)
+        }
     }
 }
 

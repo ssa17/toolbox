@@ -56,9 +56,6 @@ struct QuickScreenshotSettingsView: View {
                     : "Resume Toolbox in the top bar before taking a screenshot."
             ) {
                 Button {
-                    if !configManager.config.quickScreenshot.enabled {
-                        configManager.config.quickScreenshot.enabled = true
-                    }
                     module.captureRegion()
                 } label: {
                     HStack(spacing: 6) {
@@ -82,15 +79,26 @@ struct QuickScreenshotSettingsView: View {
 
             SettingRow(
                 "Global Capture Shortcut",
-                subtitle: "Zero-permission hotkey to start Quick Screenshot from any app."
+                subtitle: "Enable or disable the global shortcut; Capture Now is always available on demand."
             ) {
-                ShortcutRecorderView(
-                    shortcut: cfg.shortcut,
-                    defaultShortcut: QuickScreenshotConfig.defaultShortcut,
-                    sourceID: "quick_screenshot",
-                    registrationKey: module.hotKeyName
-                ) { newShortcut in
-                    configManager.config.quickScreenshot.shortcut = newShortcut
+                HStack(spacing: 10) {
+                    ShortcutRecorderView(
+                        shortcut: cfg.shortcut,
+                        defaultShortcut: QuickScreenshotConfig.defaultShortcut,
+                        sourceID: "quick_screenshot",
+                        registrationKey: module.hotKeyName
+                    ) { newShortcut in
+                        configManager.config.quickScreenshot.shortcut = newShortcut
+                        if !newShortcut.isEmpty && !configManager.config.quickScreenshot.enabled {
+                            configManager.config.quickScreenshot.enabled = true
+                        }
+                    }
+
+                    Toggle("", isOn: $configManager.config.quickScreenshot.enabled)
+                        .labelsHidden()
+                        .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .help(cfg.enabled ? "Disable global shortcut" : "Enable global shortcut")
+                        .pointerCursor()
                 }
             }
 

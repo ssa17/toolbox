@@ -316,6 +316,7 @@ struct DeveloperEventsAndTapsView: View {
         case .hyperKey: return .indigo
         case .ocr: return .cyan
         case .quickScreenshot: return .red
+        case .imageCompressor: return .teal
         case .config: return .teal
         case .updates: return .green
         }

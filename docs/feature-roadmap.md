@@ -19,12 +19,11 @@ Ordered from zero-permission, self-contained utilities to modules that interact 
 | **Color Picker & Swatch History** | `color_picker` | Developer Tools | `⌃ ⌥ ⌘ E` | None | `AppKit` (`NSColorSampler`, `NSColorSpace`) | [`color_picker.md`](feature-specs/color_picker.md) |
 | **Dev Converter & Scratchpad** | `dev_tools` | Developer Tools | `⌃ ⌥ ⌘ B` | None | `Foundation`, `CryptoKit` | [`dev_tools.md`](feature-specs/dev_tools.md) |
 | **Floating File Drop Shelf** | `drop_shelf` | Clipboard & Text | `⌃ ⌥ ⌘ D` *(+ drag shake)* | None | `AppKit` (`NSPanel`, `NSDraggingDestination`, `NSFilePromiseReceiver`), `UniformTypeIdentifiers` | [`drop_shelf.md`](feature-specs/drop_shelf.md) |
-| **Local Image Compressor & Cropper** | `image_compressor` | Clipboard & Text | `⌃ ⌥ ⌘ I` | None | `ImageIO`, `CoreImage`, `AppKit`, `UniformTypeIdentifiers` | [`image_compressor.md`](feature-specs/image_compressor.md) |
 | **Meeting Shield (Presentation Mode)** | `meeting_shield` | System & Power | `⌃ ⌥ ⌘ S` | None *(optional Focus Shortcuts)* | `AppKit`, `IOKit`, `Foundation` | [`meeting_shield.md`](feature-specs/meeting_shield.md) |
 
 ### Planned Enhancements to Shipped Modules
 
-*No pending enhancements. Clipboard Image History has shipped and is recorded in the Done table below.*
+*Clipboard Image History and Quick Screenshot Compress & Copy hand-offs have shipped alongside Image Studio (`image_compressor`, recorded in §2 below).*
 
 *All default shortcuts across all shipped and planned modules are verified collision-free (`⌃ ⌥ ⌘ C` is reserved by `WindowSnapper` Center, so `ColorPicker` uses `⌃ ⌥ ⌘ E`).*
 
@@ -50,6 +49,7 @@ Complete reference of all shipped modules in `Sources/Toolbox/Modules/` (foundat
 | **Window Switcher (`Alt+Tab`)** | `window_switcher` | Roadmap | Window & Dock | `⌥ Tab` / `⌥ ⇧ Tab` *(opt-in)* | Accessibility (required); Screen Recording (optional, for thumbnails) | `ApplicationServices` (AX), `CoreGraphics`, `ScreenCaptureKit` (optional), `AppKit` | [`window_switcher.md`](feature-specs/window_switcher.md) |
 | **Keyboard Shortcuts Hub & Caps Lock Hyper Key** | `hyper_key` *(Sidebar: Keyboard Shortcuts)* | Roadmap | Commands & Shortcuts | Hold `Caps Lock` (`⌃ ⌥ ⌘` or `⌃ ⌥ ⇧ ⌘`); Tap `Caps Lock` *(opt-in)* | None *(Shortcuts Hub)*; Accessibility & Input Monitoring *(required for Caps Lock Hyper Key)* | `IOKit` (`IOHIDServiceClientSetProperty`, `IOHIDSetModifierLockState`), `CoreGraphics`, `AppKit`, `Carbon` | [`keyboard_shortcuts_hub.md`](feature-specs/keyboard_shortcuts_hub.md) · [`Modules/HyperKey/`](../Sources/Toolbox/Modules/HyperKey/) |
 | **Quick Screenshot** | `quick_screenshot` | Roadmap | Clipboard & Text | `⌃ ⌥ ⌘ 5` | Screen Recording (OS-managed via `screencapture`) | `AppKit`, `CoreGraphics`, `CoreImage`, `Vision` | [`quick_screenshot.md`](feature-specs/quick_screenshot.md) · [`Modules/QuickScreenshot/`](../Sources/Toolbox/Modules/QuickScreenshot/) |
+| **Image Studio** *(Compressor, Resizer & Cropper)* | `image_compressor` | Roadmap | Clipboard & Text | `⌃ ⌥ ⌘ I` | None | `ImageIO`, `CoreImage`, `AppKit`, `UniformTypeIdentifiers` | [`image_compressor.md`](feature-specs/image_compressor.md) · [`Modules/ImageCompressor/`](../Sources/Toolbox/Modules/ImageCompressor/) |
 
 ---
 
@@ -71,7 +71,7 @@ Follow these repo invariants (see [AGENTS.md](../AGENTS.md) and [EXTENDING.md](.
 4. **Shortcut Conflict Prevention (`Sources/Toolbox/Core/HotKeyManager.swift`)**
    - **Conflict-free defaults:** Default global shortcuts to 3-modifier chords (`⌃ ⌥ ⌘ <Key>`) or `.none` so enabling a module never breaks common 2-modifier `⌥ ⌘` / `⌃ ⌘` shortcuts in macOS, Finder, browsers, or IDEs.
    - **Unregister when inactive:** Always call `HotKeyManager.shared.unregister(...)` in `stop()` and whenever `enabled == false` or `config.general.appEnabled == false` so disabled modules never intercept keystrokes.
-   - **In-app collision detection:** Wire every new module's shortcut(s) into `HotKeyManager.inAppConflictDescription(for:excludingSourceID:in:)` and `HotKeyManager.clearConflictingShortcuts(matching:excludingSourceID:in:)` (and `ShortcutCatalog` once [`keyboard_shortcuts_hub.md`](feature-specs/keyboard_shortcuts_hub.md) ships) so `ShortcutRecorderView` and the Keyboard Shortcuts Hub surface collisions and support one-click **Assign Here**.
+   - **In-app collision detection:** Wire every new module's shortcut(s) into `HotKeyManager.inAppConflictDescription(for:excludingSourceID:in:)`, `HotKeyManager.clearConflictingShortcuts(matching:excludingSourceID:in:)`, and a `ShortcutDescriptor` in `ShortcutCatalog.descriptors(in:)` — [`keyboard_shortcuts_hub.md`](feature-specs/keyboard_shortcuts_hub.md) **shipped in v1.6.5**, so wire the Shortcuts Hub from day one — so `ShortcutRecorderView` and the Keyboard Shortcuts Hub surface collisions and support one-click **Assign Here**.
    - **Common system/app warnings:** Verify `HotKeyManager.wellKnownSystemShortcuts` covers any relevant macOS or common app chords near the module's shortcuts so users see a gentle warning if they manually pick one.
 5. **Module Registry, Permissions & Lifecycle (`ModuleRegistry.swift`, `PermissionsManager.swift`, `ToolboxApp.swift`)**
    - Instantiate and append the module to `ModuleRegistry.shared.modules`.

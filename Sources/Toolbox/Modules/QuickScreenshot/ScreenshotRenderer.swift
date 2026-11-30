@@ -809,62 +809,17 @@ enum ScreenshotRenderer {
     // MARK: - Encoding & Export
 
     static func encodePNG(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(
-            data,
-            UTType.png.identifier as CFString,
-            1,
-            nil
-        ) else {
-            return nil
-        }
-        CGImageDestinationAddImage(dest, image, nil)
-        guard CGImageDestinationFinalize(dest) else { return nil }
-        return data as Data
+        ImageEncoding.encodePNG(image)
     }
 
     /// Composites onto an opaque white sRGB surface (`noneSkipLast`) before JPEG encoding
     /// so transparent edges or regions never turn black.
     static func encodeJPEG(_ image: CGImage, quality: Double = 0.9) -> Data? {
-        let width = image.width
-        let height = image.height
-        guard width > 0, height > 0,
-              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let opaqueCtx = CGContext(
-                data: nil,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-              ) else {
-            return nil
-        }
-
-        opaqueCtx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
-        opaqueCtx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        opaqueCtx.interpolationQuality = .high
-        opaqueCtx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        guard let flattenedOpaque = opaqueCtx.makeImage() else { return nil }
-
-        let data = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(
-            data,
-            UTType.jpeg.identifier as CFString,
-            1,
-            nil
-        ) else {
-            return nil
-        }
-        let clampedQuality = QuickScreenshotConfig.clampedJPEGQuality(quality)
-        let properties: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: clampedQuality
-        ]
-        CGImageDestinationAddImage(dest, flattenedOpaque, properties as CFDictionary)
-        guard CGImageDestinationFinalize(dest) else { return nil }
-        return data as Data
+        ImageEncoding.encodeJPEG(
+            image,
+            quality: QuickScreenshotConfig.clampedJPEGQuality(quality),
+            background: .white
+        )
     }
 
     @discardableResult
@@ -932,20 +887,6 @@ enum ScreenshotRenderer {
     }
 
     private static func uniqueFileURL(in dirURL: URL, preferredFilename: String) -> URL {
-        let fm = FileManager.default
-        let initial = dirURL.appendingPathComponent(preferredFilename)
-        if !fm.fileExists(atPath: initial.path) {
-            return initial
-        }
-        let stem = (preferredFilename as NSString).deletingPathExtension
-        let ext = (preferredFilename as NSString).pathExtension
-        for idx in 2...999 {
-            let candidateName = ext.isEmpty ? "\(stem) \(idx)" : "\(stem) \(idx).\(ext)"
-            let candidate = dirURL.appendingPathComponent(candidateName)
-            if !fm.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-        }
-        return dirURL.appendingPathComponent("\(UUID().uuidString).\(ext)")
+        ImageEncoding.uniqueFileURL(in: dirURL, preferredFilename: preferredFilename, collisionSeparator: " ")
     }
 }

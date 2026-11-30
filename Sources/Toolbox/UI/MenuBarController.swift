@@ -988,7 +988,9 @@ struct MenuBarPopoverView: View {
     @ObservedObject private var keepAwake = ModuleRegistry.shared.keepAwake
     @ObservedObject private var clipboard = ModuleRegistry.shared.clipboard
     @ObservedObject private var portKiller = ModuleRegistry.shared.portKiller
+    @ObservedObject private var screenOCR = ModuleRegistry.shared.screenOCR
     @ObservedObject private var quickScreenshot = ModuleRegistry.shared.quickScreenshot
+    @ObservedObject private var imageCompressor = ModuleRegistry.shared.imageCompressor
     @ObservedObject private var callControls = ModuleRegistry.shared.callControls
     @ObservedObject private var windowSnapper = ModuleRegistry.shared.windowSnapper
     @ObservedObject private var overlayController = ZoneOverlayController.shared
@@ -1691,6 +1693,11 @@ struct MenuBarPopoverView: View {
         let isEnabled = module.isEnabled(in: configManager.config)
         let isAppEnabled = configManager.config.general.appEnabled
         let needsAccessibility = isEnabled && isAppEnabled && module.requiresAccessibility && !permissions.isAccessibilityGranted
+        let needsScreenAccess = isAppEnabled && (
+            (module.id == "screen_ocr" && configManager.config.screenOCR.enabled && !screenOCR.screenRecordingGranted)
+            || (module.id == "quick_screenshot" && configManager.config.quickScreenshot.enabled && !quickScreenshot.screenRecordingGranted)
+        )
+        let needsAttention = needsAccessibility || needsScreenAccess
         let status = module.statusText(in: configManager.config, accessibilityGranted: permissions.isAccessibilityGranted)
 
         return HStack(spacing: 9) {
@@ -1712,14 +1719,16 @@ struct MenuBarPopoverView: View {
                             Circle()
                                 .fill(
                                     !isEnabled ? Color.secondary.opacity(0.45) :
-                                    needsAccessibility ? Color.orange :
-                                    isAppEnabled ? Color.green : Color.secondary.opacity(0.6)
+                                    needsAttention ? Color.orange :
+                                    !isAppEnabled ? Color.secondary.opacity(0.6) :
+                                    !module.supportsEnableToggle ? (module.isRunning ? Color.green : Color.blue.opacity(0.85)) :
+                                    Color.green
                                 )
                                 .frame(width: 5, height: 5)
                             Text(status)
                                 .toolboxFont(.caption2)
                                 .foregroundStyle(
-                                    needsAccessibility ? Color.orange :
+                                    needsAttention ? Color.orange :
                                     (isEnabled && isAppEnabled) ? Color.secondary : Color.secondary.opacity(0.75)
                                 )
                                 .lineLimit(1)
@@ -1773,53 +1782,56 @@ struct MenuBarPopoverView: View {
                     .allowsHitTesting(isAppEnabled && isEnabled && clampedPill > 0.99)
                     .pointerCursor(isAppEnabled && isEnabled && clampedPill > 0.99)
                 }
-            } else if module.id == "quick_screenshot" && isEnabled && isAppEnabled {
-                Button {
-                    onClosePopover(false)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                        quickScreenshot.captureRegion()
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "camera.viewfinder")
-                            .toolboxFont(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.red)
-                        Text("Capture")
-                            .toolboxFont(.caption2.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(Color.red.opacity(0.32), lineWidth: 0.75)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .help("Capture area or window now")
-                .pointerCursor(isAppEnabled && isEnabled)
             } else if let shortcut = module.shortcutText(in: configManager.config) {
                 ShortcutPill(text: shortcut)
                     .opacity(isEnabled ? 1.0 : 0.6)
             }
 
-            Toggle("", isOn: Binding(
-                get: { isEnabled },
-                set: { newVal in
-                    module.setEnabled(newVal, in: &configManager.config)
-                    if newVal && module.requiresAccessibility && !permissions.isAccessibilityGranted {
-                        onClosePopover(true)
-                        permissions.promptAndOpenSettings()
+            if !module.supportsEnableToggle {
+                if module.id == "quick_screenshot" && isAppEnabled {
+                    menuBarQuickPill(title: "Capture", symbol: "camera.viewfinder", color: .red, help: "Capture area or window now") {
+                        onClosePopover(false)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            quickScreenshot.captureRegion()
+                        }
+                    }
+                } else if module.id == "image_compressor" && isAppEnabled {
+                    menuBarQuickPill(title: "Open", symbol: "photo.badge.arrow.down", color: .teal, help: "Open Image Studio") {
+                        onClosePopover(false)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            imageCompressor.showPopover()
+                        }
+                    }
+                } else if module.id == "screen_ocr" && isAppEnabled {
+                    menuBarQuickPill(title: "Scan", symbol: "text.viewfinder", color: .cyan, help: "Select screen region to copy text or QR") {
+                        onClosePopover(false)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            screenOCR.captureRegion()
+                        }
+                    }
+                } else if module.id == "port_killer" && isAppEnabled {
+                    menuBarQuickPill(title: "Open", symbol: "network", color: .indigo, help: "Open Port Killer popover") {
+                        onClosePopover(false)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            portKiller.showPopover()
+                        }
                     }
                 }
-            ))
-            .labelsHidden()
-            .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
-            .pointerCursor(isAppEnabled)
+            } else {
+                Toggle("", isOn: Binding(
+                    get: { isEnabled },
+                    set: { newVal in
+                        module.setEnabled(newVal, in: &configManager.config)
+                        if newVal && module.requiresAccessibility && !permissions.isAccessibilityGranted {
+                            onClosePopover(true)
+                            permissions.promptAndOpenSettings()
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                .pointerCursor(isAppEnabled)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -1829,5 +1841,37 @@ struct MenuBarPopoverView: View {
                 .strokeBorder(Color.primary.opacity(isEnabled ? 0.07 : 0.03), lineWidth: 0.75)
         )
         .menuRowHover(cornerRadius: 8)
+    }
+
+    private func menuBarQuickPill(
+        title: String,
+        symbol: String,
+        color: Color,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .toolboxFont(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(color)
+                Text(title)
+                    .toolboxFont(.caption2.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(color.opacity(0.32), lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help(help)
+        .pointerCursor()
     }
 }

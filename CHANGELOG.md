@@ -9,6 +9,19 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **Always-Ready Utility Tools & Resizable Image Studio Window** — **Image Studio**, **Quick Screenshot**, **Screen OCR**, and **Port Killer** are now always available on demand from the Dashboard, menu bar, and module pages, while each tool's switch controls only whether its global keyboard shortcut is active; Image Studio now opens centered in a `960×640` native resizable macOS window with minimize/zoom controls, sheet-based file pickers, focus restoration without surfacing the Dashboard on close, a two-pane inspector layout, reorganized settings sections, and inline acronym guides for JPEG, PNG, HEIC, AVIF, EXIF, GPS, and IPTC
+- **Image Studio (`⌃ ⌥ ⌘ I`)** — 100% offline, zero-permission floating drop zone, batch compressor, resizer (`Max Side`, `Scale %`, `Exact W×H` with aspect lock, `Target Size`), and crop/rotate studio supporting JPEG, PNG, HEIC, WebP (fallback), TIFF, GIF, and AVIF (when supported by macOS), EXIF/GPS metadata stripping (with optional IPTC title/copyright preservation), alpha flattening onto white or black, atomic Overwrite Originals with Trash backup, and `⌘Z` / `⇧⌘Z` crop/rotate undo
+- **Quick Screenshot & Clipboard `Compress & Copy`** — new explicit `Compress` action in the Quick Screenshot editor output bar (`Compress & Copy`, `Save Compressed`, `Open in Image Studio`) and `Compress & Copy` on Clipboard Image History items routed through Image Studio
+
+### Changed
+- **Image Studio** — closing the window (close button, `⌘W`, Esc, or the hotkey) now clears the batch and preview cache, so the next time you open it starts with a clean session
+- **Image Studio** — added a **Compress To** preset row (Light ≤ 2 MB / Hard ≤ 500 KB / Aggressive ≤ 100 KB) at the top of the inspector; picking a preset switches to target-size mode with auto-tuned quality and shows an inline warning when quality could drop drastically (lossless formats warn that pixels, not quality, are reduced)
+- **Image Studio** — expanded tooltip & notification coverage: per-preset explanations, info buttons for the Quality, Resize, Compress-To, and Output-Format sections, hover help on the quality slider, save-behavior picker, Apply button, empty-state buttons, batch rows, resize/format pills and custom-value "Set" buttons, and the crop editor's back/action/aspect-preset controls, and a clearer Compress-To warning that names the alternative (Max Side) when the target is extreme (severity now based on per-image average ratio, not batch total)
+
+### Fixed
+- **Image Studio** — ratio-locked crop presets no longer cancel edge drags; dragging a side resizes proportionally with the opposite edge anchored
+
 ## [1.6.5] - 2026-11-27
 
 ### Added

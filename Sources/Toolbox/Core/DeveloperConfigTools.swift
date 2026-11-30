@@ -24,6 +24,8 @@ enum ToolboxConfigSection: String, CaseIterable, Identifiable, Sendable {
     case finderEnhancer
     case windowSwitcher
     case hyperKey
+    case quickScreenshot
+    case imageCompressor
 
     var id: String { rawValue }
 
@@ -43,6 +45,8 @@ enum ToolboxConfigSection: String, CaseIterable, Identifiable, Sendable {
         case .finderEnhancer: return "Finder Enhancer"
         case .windowSwitcher: return "Window Switcher"
         case .hyperKey: return "Hyper Key"
+        case .quickScreenshot: return "Quick Screenshot"
+        case .imageCompressor: return "Image Studio"
         }
     }
 }
@@ -105,6 +109,10 @@ final class ConfigCheckpointStore: ObservableObject {
             next.windowSwitcher = WindowSwitcherConfig()
         case .hyperKey:
             next.hyperKey = HyperKeyConfig()
+        case .quickScreenshot:
+            next.quickScreenshot = QuickScreenshotConfig()
+        case .imageCompressor:
+            next.imageCompressor = ImageCompressorConfig()
         }
         ConfigManager.shared.config = next
     }

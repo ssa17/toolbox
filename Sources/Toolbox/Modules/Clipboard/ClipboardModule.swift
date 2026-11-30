@@ -1132,4 +1132,10 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
             }
         }
     }
+
+    func compressAndCopyEntry(_ entry: ClipboardEntry) {
+        guard let metadata = entry.image else { return }
+        let sourceURL = imageStore.fullImageURL(for: metadata)
+        _ = ModuleRegistry.shared.imageCompressor.compressAndCopy(fileURL: sourceURL)
+    }
 }

@@ -21,6 +21,7 @@ final class ModuleRegistry: ObservableObject {
     let windowSwitcher = WindowSwitcherModule()
     let hyperKey = HyperKeyModule()
     let quickScreenshot = QuickScreenshotModule()
+    let imageCompressor = ImageCompressorModule()
 
     lazy var modules: [any ToolboxModule] = [
         dockMinimize,
@@ -36,7 +37,8 @@ final class ModuleRegistry: ObservableObject {
         finderEnhancer,
         windowSwitcher,
         hyperKey,
-        quickScreenshot
+        quickScreenshot,
+        imageCompressor
     ]
 
     @Published private(set) var revision: Int = 0

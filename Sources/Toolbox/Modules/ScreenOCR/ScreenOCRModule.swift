@@ -154,6 +154,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
     let accentColor = Color.mint
     let category: ModuleCategory = .developer
     let requiresAccessibility = false
+    let supportsEnableToggle = false
 
     static let maxRecentCaptures = 10
 
@@ -230,7 +231,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
     // MARK: - ToolboxModule
 
     func isEnabled(in config: ToolboxConfig) -> Bool {
-        config.screenOCR.enabled
+        true
     }
 
     func setEnabled(_ enabled: Bool, in config: inout ToolboxConfig) {
@@ -238,14 +239,19 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
     }
 
     func shortcutText(in config: ToolboxConfig) -> String? {
-        config.screenOCR.shortcut.isEmpty ? nil : config.screenOCR.shortcut.displayString
+        guard config.screenOCR.enabled, !config.screenOCR.shortcut.isEmpty else {
+            return nil
+        }
+        return config.screenOCR.shortcut.displayString
     }
 
     func statusText(in config: ToolboxConfig, accessibilityGranted: Bool) -> String {
-        if !isEnabled(in: config) { return "Disabled" }
         if !config.general.appEnabled { return "Paused" }
-        if !screenRecordingGranted { return "Needs Screen Access" }
-        return isRunning ? "Active" : "Standby"
+        if config.screenOCR.enabled {
+            if !screenRecordingGranted { return "Needs Screen Access" }
+            return isRunning ? "Active" : "Standby"
+        }
+        return "On Demand"
     }
 
     func start() {

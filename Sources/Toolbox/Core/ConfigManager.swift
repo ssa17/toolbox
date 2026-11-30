@@ -143,7 +143,8 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         "finder_enhancer",
         "window_switcher",
         "hyper_key",
-        "quick_screenshot"
+        "quick_screenshot",
+        "image_compressor"
     ]
 
     var appEnabled: Bool = true
@@ -3634,13 +3635,191 @@ struct QuickScreenshotConfig: Codable, Equatable, Sendable {
     }
 }
 
+enum ImageOutputFormat: String, Codable, CaseIterable, Sendable {
+    case keepOriginal = "keep_original"
+    case jpeg
+    case png
+    case heic
+    case avif
+
+    var label: String {
+        switch self {
+        case .keepOriginal: return "Keep Original"
+        case .jpeg: return "JPEG"
+        case .png: return "PNG"
+        case .heic: return "HEIC"
+        case .avif: return "AVIF"
+        }
+    }
+
+    var fileExtension: String? {
+        switch self {
+        case .keepOriginal: return nil
+        case .jpeg: return "jpg"
+        case .png: return "png"
+        case .heic: return "heic"
+        case .avif: return "avif"
+        }
+    }
+
+    var utTypeIdentifier: String? {
+        switch self {
+        case .keepOriginal: return nil
+        case .jpeg: return "public.jpeg"
+        case .png: return "public.png"
+        case .heic: return "public.heic"
+        case .avif: return "public.avif"
+        }
+    }
+}
+
+enum ImageSizingMode: String, Codable, CaseIterable, Sendable {
+    case noCap = "no_cap"
+    case maxDimension = "max_dimension"
+    case percentage = "percentage"
+    case exactDimensions = "exact_dimensions"
+    case targetSize = "target_size"
+
+    var label: String {
+        switch self {
+        case .noCap: return "Original"
+        case .maxDimension: return "Max Side"
+        case .percentage: return "Scale %"
+        case .exactDimensions: return "Exact W×H"
+        case .targetSize: return "Target Size"
+        }
+    }
+}
+
+enum ImageSaveBehavior: String, Codable, CaseIterable, Sendable {
+    case saveAlongsideWithSuffix = "save_alongside"
+    case copyToClipboard = "copy_to_clipboard"
+    case saveToFolder = "save_to_folder"
+    case overwriteOriginals = "overwrite_originals"
+
+    var label: String {
+        switch self {
+        case .saveAlongsideWithSuffix: return "Save Alongside with Suffix"
+        case .copyToClipboard: return "Copy to Clipboard"
+        case .saveToFolder: return "Save to Folder"
+        case .overwriteOriginals: return "Overwrite Originals"
+        }
+    }
+}
+
+enum ImageOpaqueBackground: String, Codable, CaseIterable, Sendable {
+    case white
+    case black
+
+    var label: String {
+        switch self {
+        case .white: return "White"
+        case .black: return "Black"
+        }
+    }
+}
+
+struct ImageCompressorConfig: Codable, Equatable, Sendable {
+    static let defaultShortcut = ShortcutSpec(key: "i", modifiers: [.control, .option, .command])
+
+    var enabled: Bool = false
+    var shortcut: ShortcutSpec = ImageCompressorConfig.defaultShortcut
+    var defaultOutputFormat: ImageOutputFormat = .keepOriginal
+    var compressionQuality: Double = 0.78
+    var sizingMode: ImageSizingMode = .noCap
+    var maxDimensionPixels: Int = 2048
+    var resizePercent: Int = 50
+    var exactWidthPixels: Int = 1280
+    var exactHeightPixels: Int = 720
+    var exactMaintainAspect: Bool = true
+    var allowUpscale: Bool = false
+    var targetSizeBytes: Int = 512 * 1024
+    var stripMetadata: Bool = true
+    var keepIPTCCopyright: Bool = false
+    var jpegAlphaBackground: ImageOpaqueBackground = .white
+    var saveBehavior: ImageSaveBehavior = .saveAlongsideWithSuffix
+    var filenameSuffix: String = "-compressed"
+    var defaultSaveDirectory: String = "~/Desktop"
+    var trashBackupOnOverwrite: Bool = true
+    var maxBatchItems: Int = 50
+    var recursiveFolderDrop: Bool = false
+    var closeAfterApply: Bool = true
+    var showToast: Bool = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        shortcut = try c.decodeIfPresent(ShortcutSpec.self, forKey: .shortcut) ?? Self.defaultShortcut
+        defaultOutputFormat = try c.decodeIfPresent(ImageOutputFormat.self, forKey: .defaultOutputFormat) ?? .keepOriginal
+        compressionQuality = Self.clampedQuality(try c.decodeIfPresent(Double.self, forKey: .compressionQuality) ?? 0.78)
+        sizingMode = try c.decodeIfPresent(ImageSizingMode.self, forKey: .sizingMode) ?? .noCap
+        maxDimensionPixels = Self.clampedMaxDimension(try c.decodeIfPresent(Int.self, forKey: .maxDimensionPixels) ?? 2048)
+        resizePercent = Self.clampedResizePercent(try c.decodeIfPresent(Int.self, forKey: .resizePercent) ?? 50)
+        exactWidthPixels = Self.clampedExactDimension(try c.decodeIfPresent(Int.self, forKey: .exactWidthPixels) ?? 1280)
+        exactHeightPixels = Self.clampedExactDimension(try c.decodeIfPresent(Int.self, forKey: .exactHeightPixels) ?? 720)
+        exactMaintainAspect = try c.decodeIfPresent(Bool.self, forKey: .exactMaintainAspect) ?? true
+        allowUpscale = try c.decodeIfPresent(Bool.self, forKey: .allowUpscale) ?? false
+        targetSizeBytes = Self.clampedTargetSizeBytes(try c.decodeIfPresent(Int.self, forKey: .targetSizeBytes) ?? (512 * 1024))
+        stripMetadata = try c.decodeIfPresent(Bool.self, forKey: .stripMetadata) ?? true
+        keepIPTCCopyright = try c.decodeIfPresent(Bool.self, forKey: .keepIPTCCopyright) ?? false
+        jpegAlphaBackground = try c.decodeIfPresent(ImageOpaqueBackground.self, forKey: .jpegAlphaBackground) ?? .white
+        saveBehavior = try c.decodeIfPresent(ImageSaveBehavior.self, forKey: .saveBehavior) ?? .saveAlongsideWithSuffix
+
+        let rawSuffix = try c.decodeIfPresent(String.self, forKey: .filenameSuffix) ?? "-compressed"
+        filenameSuffix = Self.sanitizedSuffix(rawSuffix)
+
+        let rawDir = (try c.decodeIfPresent(String.self, forKey: .defaultSaveDirectory) ?? "~/Desktop")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        defaultSaveDirectory = rawDir.isEmpty ? "~/Desktop" : rawDir
+
+        trashBackupOnOverwrite = try c.decodeIfPresent(Bool.self, forKey: .trashBackupOnOverwrite) ?? true
+        maxBatchItems = Self.clampedMaxBatchItems(try c.decodeIfPresent(Int.self, forKey: .maxBatchItems) ?? 50)
+        recursiveFolderDrop = try c.decodeIfPresent(Bool.self, forKey: .recursiveFolderDrop) ?? false
+        closeAfterApply = try c.decodeIfPresent(Bool.self, forKey: .closeAfterApply) ?? true
+        showToast = try c.decodeIfPresent(Bool.self, forKey: .showToast) ?? true
+    }
+
+    static func clampedQuality(_ value: Double) -> Double {
+        min(max(value, 0.10), 1.0)
+    }
+
+    static func clampedMaxDimension(_ value: Int) -> Int {
+        min(max(value, 64), 16384)
+    }
+
+    static func clampedResizePercent(_ value: Int) -> Int {
+        min(max(value, 10), 100)
+    }
+
+    static func clampedExactDimension(_ value: Int) -> Int {
+        min(max(value, 16), 16384)
+    }
+
+    static func clampedTargetSizeBytes(_ value: Int) -> Int {
+        min(max(value, 10 * 1024), 100 * 1024 * 1024)
+    }
+
+    static func clampedMaxBatchItems(_ value: Int) -> Int {
+        min(max(value, 5), 100)
+    }
+
+    static func sanitizedSuffix(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = trimmed.replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+        return cleaned.isEmpty ? "-compressed" : cleaned
+    }
+}
+
 struct ToolboxConfig: Codable, Equatable, Sendable {
     private enum LegacyCodingKeys: String, CodingKey {
         case audioGuard
         case windowSnapping
     }
 
-    var schemaVersion: Int = 18
+    var schemaVersion: Int = 20
     var general: GeneralConfig = GeneralConfig()
     var dockMinimize: DockMinimizeConfig = DockMinimizeConfig()
     var clipboard: ClipboardConfig = ClipboardConfig()
@@ -3656,6 +3835,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
     var windowSwitcher: WindowSwitcherConfig = WindowSwitcherConfig()
     var hyperKey: HyperKeyConfig = HyperKeyConfig()
     var quickScreenshot: QuickScreenshotConfig = QuickScreenshotConfig()
+    var imageCompressor: ImageCompressorConfig = ImageCompressorConfig()
     var extensions: [String: JSONValue] = [:]
 
     init() {}
@@ -3688,7 +3868,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         if decodedSchema < 8 {
             decodedCallControls.showFloatingPillOnlyDuringCalls = true
         }
-        schemaVersion = max(decodedSchema, 18)
+        schemaVersion = max(decodedSchema, 20)
         callControls = decodedCallControls
         windowSnapper = try c.decodeIfPresent(WindowSnapperConfig.self, forKey: .windowSnapper)
             ?? legacyContainer.decodeIfPresent(WindowSnapperConfig.self, forKey: .windowSnapping)
@@ -3697,6 +3877,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         windowSwitcher = try c.decodeIfPresent(WindowSwitcherConfig.self, forKey: .windowSwitcher) ?? WindowSwitcherConfig()
         hyperKey = try c.decodeIfPresent(HyperKeyConfig.self, forKey: .hyperKey) ?? HyperKeyConfig()
         quickScreenshot = try c.decodeIfPresent(QuickScreenshotConfig.self, forKey: .quickScreenshot) ?? QuickScreenshotConfig()
+        imageCompressor = try c.decodeIfPresent(ImageCompressorConfig.self, forKey: .imageCompressor) ?? ImageCompressorConfig()
         extensions = try c.decodeIfPresent([String: JSONValue].self, forKey: .extensions) ?? [:]
     }
 

@@ -36,15 +36,18 @@ struct ModuleDetailContainerView: View {
     }
 
     private var statusBadgeColor: Color {
-        let missingScreenPermission = (module as? ScreenOCRModule).map { !$0.screenRecordingGranted }
-            ?? (module as? QuickScreenshotModule).map { !$0.screenRecordingGranted }
+        let missingScreenPermission = (module as? ScreenOCRModule).map { configManager.config.screenOCR.enabled && !$0.screenRecordingGranted }
+            ?? (module as? QuickScreenshotModule).map { configManager.config.quickScreenshot.enabled && !$0.screenRecordingGranted }
             ?? false
         if !isEnabled { return .secondary }
         if !configManager.config.general.appEnabled { return .orange }
         if module.requiresAccessibility && !permissions.isAccessibilityGranted { return .orange }
         if missingScreenPermission { return .orange }
         if !module.supportsEnableToggle {
-            return module.isRunning ? .red : .blue
+            if module is CleanLockModule {
+                return module.isRunning ? .red : .blue
+            }
+            return module.isRunning ? .green : .blue
         }
         return .green
     }

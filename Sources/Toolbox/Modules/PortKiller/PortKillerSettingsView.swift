@@ -112,10 +112,28 @@ struct PortKillerSettingsView: View {
             subtitle: "Configure the floating Port Killer popover and scan behavior."
         ) {
             SettingRow(
-                "Global Popover Shortcut",
-                subtitle: "Opens the searchable Port Killer dropdown near your cursor."
+                "Floating Port Killer",
+                subtitle: "Open the searchable Port Killer popover anytime."
             ) {
-                HStack(spacing: 8) {
+                Button {
+                    module.showPopover()
+                } label: {
+                    Label("Open Popover", systemImage: "network")
+                }
+                .buttonStyle(.toolboxProminent(.purple))
+                .controlSize(.regular)
+                .disabled(!configManager.config.general.appEnabled)
+                .focusEffectDisabled()
+                .pointerCursor(configManager.config.general.appEnabled)
+            }
+
+            Divider()
+
+            SettingRow(
+                "Global Popover Shortcut",
+                subtitle: "Enable or disable the global shortcut; Port Killer is always available on demand."
+            ) {
+                HStack(spacing: 10) {
                     ShortcutRecorderView(
                         shortcut: configManager.config.portKiller.shortcut,
                         defaultShortcut: ShortcutSpec(key: "p", modifiers: [.control, .option, .command]),
@@ -123,16 +141,16 @@ struct PortKillerSettingsView: View {
                         registrationKey: module.hotKeyName
                     ) { newShortcut in
                         configManager.config.portKiller.shortcut = newShortcut
+                        if !newShortcut.isEmpty && !configManager.config.portKiller.enabled {
+                            configManager.config.portKiller.enabled = true
+                        }
                     }
-                    Button {
-                        module.showPopover()
-                    } label: {
-                        Label("Open Popover", systemImage: "arrow.up.right.square")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .focusEffectDisabled()
-                    .pointerCursor()
+
+                    Toggle("", isOn: $configManager.config.portKiller.enabled)
+                        .labelsHidden()
+                        .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .help(configManager.config.portKiller.enabled ? "Disable global shortcut" : "Enable global shortcut")
+                        .pointerCursor()
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }

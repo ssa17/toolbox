@@ -870,13 +870,19 @@ struct MainSplitView: View {
                                 if !module.isEnabled(in: configManager.config) {
                                     return Color.secondary.opacity(0.35)
                                 }
+                                let missingScreenOCR = (module as? ScreenOCRModule).map { configManager.config.screenOCR.enabled && !$0.screenRecordingGranted } ?? false
+                                let missingQuickShot = (module as? QuickScreenshotModule).map { configManager.config.quickScreenshot.enabled && !$0.screenRecordingGranted } ?? false
                                 if !configManager.config.general.appEnabled
                                     || (module.requiresAccessibility && !permissions.isAccessibilityGranted)
-                                    || (module as? ScreenOCRModule)?.screenRecordingGranted == false {
+                                    || missingScreenOCR
+                                    || missingQuickShot {
                                     return Color.orange
                                 }
                                 if !module.supportsEnableToggle {
-                                    return module.isRunning ? Color.red : Color.secondary.opacity(0.45)
+                                    if module is CleanLockModule {
+                                        return module.isRunning ? Color.red : Color.secondary.opacity(0.45)
+                                    }
+                                    return module.isRunning ? Color.green : Color.blue.opacity(0.75)
                                 }
                                 return Color.green
                             }()

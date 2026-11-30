@@ -1011,6 +1011,9 @@ struct ClipboardPopoverView: View {
                     inspectorAction("Copy", systemName: "square.on.square") {
                         module.copyEntry(entry)
                     }
+                    inspectorAction("Compress & Copy", systemName: "photo.badge.arrow.down", tint: .teal) {
+                        module.compressAndCopyEntry(entry)
+                    }
                     inspectorAction(entry.isPinned ? "Unpin" : "Pin", systemName: entry.isPinned ? "pin.fill" : "pin", tint: .teal) {
                         module.togglePin(entry)
                     }
@@ -1228,6 +1231,12 @@ struct ClipboardPopoverView: View {
         }
 
         if entry.kind == .image {
+            Button {
+                module.compressAndCopyEntry(entry)
+            } label: {
+                Label("Compress & Copy", systemImage: "photo.badge.arrow.down")
+            }
+
             Button {
                 module.saveImageAs(entry)
             } label: {

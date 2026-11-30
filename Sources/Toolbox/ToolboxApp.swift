@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // not accumulate across launches).
         ScreenOCRModule.sweepStaleTempFiles()
         QuickScreenshotModule.sweepStaleTempFiles()
+        ImageCompressorModule.sweepStaleTempFiles()
 
         let pendingReopenAt = UserDefaults.standard.double(forKey: ScreenOCRModule.pendingReopenToastKey)
         let didReopenAfterScreenGrant = pendingReopenAt > 0
@@ -148,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ModuleRegistry.shared.callControls.stop()
         ModuleRegistry.shared.screenOCR.stop()
         ModuleRegistry.shared.quickScreenshot.stop()
+        ModuleRegistry.shared.imageCompressor.stop()
         ModuleRegistry.shared.windowSnapper.stop()
         ModuleRegistry.shared.finderEnhancer.stop()
         ModuleRegistry.shared.windowSwitcher.stop()

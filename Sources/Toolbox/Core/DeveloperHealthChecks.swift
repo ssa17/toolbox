@@ -530,6 +530,7 @@ final class DeveloperHealthCheckRunner: ObservableObject {
             checkHotKeyRegistrations(),
             checkAccessibilityAndTaps(),
             checkModuleLifecycleConsistency(),
+            checkImageCompressorTempStorage(),
             checkSimulationAndIsolationState()
         ]
         items = results
@@ -912,6 +913,9 @@ final class DeveloperHealthCheckRunner: ObservableObject {
         if cfg.quickScreenshot.enabled && !cfg.quickScreenshot.shortcut.isEmpty {
             expectedNames.append(ModuleRegistry.shared.quickScreenshot.hotKeyName)
         }
+        if cfg.imageCompressor.enabled && !cfg.imageCompressor.shortcut.isEmpty {
+            expectedNames.append(ModuleRegistry.shared.imageCompressor.hotKeyName)
+        }
 
         let missing = expectedNames.filter { !hk.isRegistered(name: $0) }
         if missing.isEmpty {
@@ -1211,6 +1215,41 @@ final class DeveloperHealthCheckRunner: ObservableObject {
             severity: instances > 1 ? .fail : .warning,
             summary: warnings.joined(separator: " · "),
             detail: "PID \(ProcessInfo.processInfo.processIdentifier) · Check General settings or System Settings → Login Items."
+        )
+    }
+
+    private func checkImageCompressorTempStorage() -> HealthCheckItem {
+        let swept = ImageCompressorModule.lastLaunchSweptCount
+        let liveBytes = ModuleRegistry.shared.imageCompressor.liveSessionCacheBytes
+        let oneGB: Int64 = 1_073_741_824
+        let formattedLive = ByteCountFormatter.string(fromByteCount: liveBytes, countStyle: .file)
+        if liveBytes > oneGB {
+            return HealthCheckItem(
+                id: "image_compressor_temp",
+                title: "Image Studio Temp Storage",
+                category: "Storage",
+                severity: .warning,
+                summary: "Live session cache is \(formattedLive) (> 1 GB)",
+                detail: "Clear the Image Studio batch or close the popover to reclaim temporary preview storage."
+            )
+        }
+        if swept > 0 {
+            return HealthCheckItem(
+                id: "image_compressor_temp",
+                title: "Image Studio Temp Storage",
+                category: "Storage",
+                severity: .pass,
+                summary: "Swept \(swept) stale temp dir(s) at launch · Live cache \(formattedLive)",
+                detail: nil
+            )
+        }
+        return HealthCheckItem(
+            id: "image_compressor_temp",
+            title: "Image Studio Temp Storage",
+            category: "Storage",
+            severity: .pass,
+            summary: "Clean · Live cache \(formattedLive)",
+            detail: nil
         )
     }
 }

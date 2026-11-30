@@ -111,6 +111,22 @@ enum ShortcutCatalog {
         ))
 
         result.append(ShortcutDescriptor(
+            id: "image_compressor",
+            moduleID: "image_compressor",
+            moduleName: "Image Studio",
+            actionTitle: "Open Image Studio",
+            subtitle: "Compress, resize, convert, strip EXIF/GPS metadata, and crop images offline.",
+            registrationKey: "image_compressor.toggle",
+            isPrimary: true,
+            defaultSpec: ImageCompressorConfig().shortcut,
+            conflictDisplayLabel: "Image Studio",
+            isModuleEnabled: { $0.imageCompressor.enabled },
+            participatesInConflicts: { cfg, _ in cfg.imageCompressor.enabled },
+            read: { $0.imageCompressor.shortcut },
+            write: { spec, cfg in cfg.imageCompressor.shortcut = spec }
+        ))
+
+        result.append(ShortcutDescriptor(
             id: "keep_awake",
             moduleID: "keep_awake",
             moduleName: "Keep Awake",

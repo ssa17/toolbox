@@ -14,6 +14,7 @@ enum DeveloperEventCategory: String, CaseIterable, Identifiable, Sendable {
     case hyperKey = "Hyper Key"
     case ocr = "Screen OCR"
     case quickScreenshot = "Quick Screenshot"
+    case imageCompressor = "Image Studio"
     case config = "Config"
     case updates = "Updates"
 

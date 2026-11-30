@@ -146,6 +146,9 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             onSaveAs: { [weak self] in self?.saveAsWithPanel() },
             onShare: { [weak self] anchor in self?.shareFlattened(from: anchor) },
             onPin: { [weak self] in self?.pinFlattenedToScreen() },
+            onCompressCopy: { [weak self] in self?.compressAndCopyFlattened() },
+            onCompressSave: { [weak self] in self?.compressAndSaveFlattened() },
+            onOpenInCompressor: { [weak self] in self?.openFlattenedInImageCompressor() },
             onAutoRedact: { [weak self] in self?.runAutoRedact() },
             onCopyOCR: { [weak self] in self?.runOCRCopy() },
             onRequestClose: { [weak self] in self?.requestClose() }
@@ -415,6 +418,77 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                 tint: .red
             )
         }
+    }
+
+    func compressAndCopyFlattened() {
+        session.finishTextEditing()
+        guard let base = session.baseImage,
+              let flattened = ScreenshotRenderer.render(
+                baseImage: base,
+                annotations: session.annotations,
+                cropRect: session.cropRect,
+                beautify: session.beautify
+              ) else {
+            return
+        }
+        if ModuleRegistry.shared.imageCompressor.compressAndCopy(cgImage: flattened, sourceLabel: "Quick Screenshot") != nil {
+            session.markExported()
+            if ConfigManager.shared.config.quickScreenshot.closeEditorAfterCopy {
+                forceClose()
+            }
+        }
+    }
+
+    func compressAndSaveFlattened() {
+        session.finishTextEditing()
+        guard let base = session.baseImage,
+              let flattened = ScreenshotRenderer.render(
+                baseImage: base,
+                annotations: session.annotations,
+                cropRect: session.cropRect,
+                beautify: session.beautify
+              ) else {
+            return
+        }
+        let liveConfig = ConfigManager.shared.config.quickScreenshot
+        let defaultName = (ScreenshotRenderer.defaultFilename(format: liveConfig.saveFormat) as NSString)
+            .deletingPathExtension
+        switch ModuleRegistry.shared.imageCompressor.compressAndSave(
+            cgImage: flattened,
+            directoryPath: liveConfig.defaultSaveDirectory,
+            filenameStem: defaultName
+        ) {
+        case .success:
+            session.markExported()
+        case .failure(let err):
+            HUDToast.shared.show(
+                title: "Save failed: \(err.localizedDescription)",
+                symbol: "exclamationmark.triangle.fill",
+                tint: .orange
+            )
+        }
+    }
+
+    func openFlattenedInImageCompressor() {
+        session.finishTextEditing()
+        guard let base = session.baseImage,
+              let flattened = ScreenshotRenderer.render(
+                baseImage: base,
+                annotations: session.annotations,
+                cropRect: session.cropRect,
+                beautify: session.beautify
+              ) else {
+            return
+        }
+        let liveConfig = ConfigManager.shared.config.quickScreenshot
+        let title = (ScreenshotRenderer.defaultFilename(format: liveConfig.saveFormat) as NSString)
+            .deletingPathExtension
+        ModuleRegistry.shared.imageCompressor.open(
+            with: flattened,
+            title: title,
+            previousFrontmostApp: previousFrontmostApp
+        )
+        session.markExported()
     }
 
     func runAutoRedact() {
@@ -788,6 +862,9 @@ struct QuickScreenshotEditorView: View {
     let onSaveAs: () -> Void
     let onShare: (NSView?) -> Void
     var onPin: () -> Void = {}
+    var onCompressCopy: () -> Void = {}
+    var onCompressSave: () -> Void = {}
+    var onOpenInCompressor: () -> Void = {}
     let onAutoRedact: () -> Void
     let onCopyOCR: () -> Void
     let onRequestClose: () -> Void
@@ -2632,6 +2709,33 @@ struct QuickScreenshotEditorView: View {
             }
             .buttonStyle(.bordered)
             .editorTooltip("Pin floating reference window (⌘ P)")
+            .pointerCursor()
+
+            Menu {
+                Button {
+                    onCompressCopy()
+                } label: {
+                    Label("Compress & Copy", systemImage: "doc.on.clipboard")
+                }
+                Button {
+                    onCompressSave()
+                } label: {
+                    Label("Save Compressed", systemImage: "square.and.arrow.down")
+                }
+                Divider()
+                Button {
+                    onOpenInCompressor()
+                } label: {
+                    Label("Open in Image Studio…", systemImage: "photo.badge.arrow.down")
+                }
+            } label: {
+                Label("Compress", systemImage: "photo.badge.arrow.down")
+            } primaryAction: {
+                onCompressCopy()
+            }
+            .buttonStyle(.bordered)
+            .fixedSize(horizontal: true, vertical: false)
+            .editorTooltip("Compress with Image Studio defaults & copy (or choose Save / Open)")
             .pointerCursor()
 
             Button {

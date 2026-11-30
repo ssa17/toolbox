@@ -145,6 +145,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
     let accentColor = Color.indigo
     let category: ModuleCategory = .developer
     let requiresAccessibility = false
+    let supportsEnableToggle = false
 
     private(set) var isRunning = false
     @Published private(set) var ports: [ListeningPort] = []
@@ -176,7 +177,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
     }
 
     func isEnabled(in config: ToolboxConfig) -> Bool {
-        config.portKiller.enabled
+        true
     }
 
     func setEnabled(_ enabled: Bool, in config: inout ToolboxConfig) {
@@ -184,7 +185,18 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
     }
 
     func shortcutText(in config: ToolboxConfig) -> String? {
-        config.portKiller.shortcut.isEmpty ? nil : config.portKiller.shortcut.displayString
+        guard config.portKiller.enabled, !config.portKiller.shortcut.isEmpty else {
+            return nil
+        }
+        return config.portKiller.shortcut.displayString
+    }
+
+    func statusText(in config: ToolboxConfig, accessibilityGranted: Bool) -> String {
+        if !config.general.appEnabled { return "Paused" }
+        if config.portKiller.enabled {
+            return isRunning ? "Active" : "Standby"
+        }
+        return "On Demand"
     }
 
     func reload(with fullConfig: ToolboxConfig) {

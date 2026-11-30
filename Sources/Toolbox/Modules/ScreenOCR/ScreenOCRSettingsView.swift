@@ -73,9 +73,6 @@ struct ScreenOCRSettingsView: View {
                     : "Resume Toolbox in the top bar before capturing on-screen text or QR codes."
             ) {
                 Button {
-                    if !configManager.config.screenOCR.enabled {
-                        configManager.config.screenOCR.enabled = true
-                    }
                     module.captureRegion()
                 } label: {
                     HStack(spacing: 6) {
@@ -100,15 +97,26 @@ struct ScreenOCRSettingsView: View {
 
             SettingRow(
                 "Global Capture Shortcut",
-                subtitle: "Opens the crosshair region selector from anywhere. Release to copy; Esc cancels."
+                subtitle: "Enable or disable the global shortcut; Screen OCR is always available on demand."
             ) {
-                ShortcutRecorderView(
-                    shortcut: configManager.config.screenOCR.shortcut,
-                    defaultShortcut: ShortcutSpec(key: "0", modifiers: [.command, .shift]),
-                    sourceID: "screen_ocr",
-                    registrationKey: module.hotKeyName
-                ) { newShortcut in
-                    configManager.config.screenOCR.shortcut = newShortcut
+                HStack(spacing: 10) {
+                    ShortcutRecorderView(
+                        shortcut: configManager.config.screenOCR.shortcut,
+                        defaultShortcut: ShortcutSpec(key: "0", modifiers: [.command, .shift]),
+                        sourceID: "screen_ocr",
+                        registrationKey: module.hotKeyName
+                    ) { newShortcut in
+                        configManager.config.screenOCR.shortcut = newShortcut
+                        if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
+                            configManager.config.screenOCR.enabled = true
+                        }
+                    }
+
+                    Toggle("", isOn: $configManager.config.screenOCR.enabled)
+                        .labelsHidden()
+                        .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .help(configManager.config.screenOCR.enabled ? "Disable global shortcut" : "Enable global shortcut")
+                        .pointerCursor()
                 }
             }
 

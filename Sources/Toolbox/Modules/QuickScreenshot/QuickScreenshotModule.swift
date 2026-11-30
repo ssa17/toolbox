@@ -19,6 +19,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     let accentColor = Color.red
     let category: ModuleCategory = .productivity
     let requiresAccessibility = false
+    let supportsEnableToggle = false
 
     static let maxOpenEditors = 5
     static let maxPinnedWindows = 8
@@ -84,7 +85,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     // MARK: - ToolboxModule
 
     func isEnabled(in config: ToolboxConfig) -> Bool {
-        config.quickScreenshot.enabled
+        true
     }
 
     func setEnabled(_ enabled: Bool, in config: inout ToolboxConfig) {
@@ -92,14 +93,19 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     }
 
     func shortcutText(in config: ToolboxConfig) -> String? {
-        config.quickScreenshot.shortcut.isEmpty ? nil : config.quickScreenshot.shortcut.displayString
+        guard config.quickScreenshot.enabled, !config.quickScreenshot.shortcut.isEmpty else {
+            return nil
+        }
+        return config.quickScreenshot.shortcut.displayString
     }
 
     func statusText(in config: ToolboxConfig, accessibilityGranted: Bool) -> String {
-        if !isEnabled(in: config) { return "Disabled" }
         if !config.general.appEnabled { return "Paused" }
-        if !screenRecordingGranted { return "Needs Screen Access" }
-        return isRunning ? "Active" : "Standby"
+        if config.quickScreenshot.enabled {
+            if !screenRecordingGranted { return "Needs Screen Access" }
+            return isRunning ? "Active" : "Standby"
+        }
+        return "On Demand"
     }
 
     func start() {
