@@ -461,11 +461,7 @@ final class MenuBarController: NSObject {
             layoutRevision: layoutAnimator.revision,
             onOpenDashboard: { [weak self] destination in
                 self?.closeMenu()
-                if destination == .shortcuts {
-                    MainWindowController.shared.show(shortcutsAnchor: .hyperKey)
-                } else {
-                    MainWindowController.shared.show(destination: destination)
-                }
+                MainWindowController.shared.show(destination: destination)
             },
             onClosePopover: { [weak self] _ in
                 self?.closeMenu()
@@ -1685,7 +1681,7 @@ struct MenuBarPopoverView: View {
 
         return HStack(spacing: 9) {
             Button {
-                onOpenDashboard(module.id == "hyper_key" ? .shortcuts : .module(module.id))
+                onOpenDashboard(.module(module.id))
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: module.symbolName)

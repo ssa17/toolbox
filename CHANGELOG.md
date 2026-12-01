@@ -10,9 +10,10 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Added
-- **Deep-link navigation** — menu bar quick actions and Dashboard cards now jump straight to the relevant section: Hyper Key opens the Keyboard Shortcuts hub at the Hyper Key section, "Open Feature" from the hub opens the module's Shortcut section, and the Call Controls floating pill opens Settings at the Floating Pill section, each with a brief accent highlight flash
+- **Deep-link navigation** — "Open Feature" from the Keyboard Shortcuts hub opens the module's Shortcut section, and the Call Controls floating pill opens Settings at the Floating Pill section, each with a brief accent highlight flash
 
 ### Changed
+- **Status Bar Menu** — the Keyboard Shortcuts & Hyper Key row is no longer offered in the Status Bar Menu (the Hyper Key toggle and its page live in Keyboard Shortcuts)
 - **Keep Awake** — now an on-demand module (like Keyboard Lock) with no persistent enable switch; activate it by picking a timer. Timed sessions reset on real user activity (ignoring synthetic mouse jiggles) so they only expire after the chosen duration of inactivity (and always last at least the chosen duration from activation), the session shows a large 1s-updating countdown above a calmer Next Nudge status card, the Keep Awake / Allow Sleep button uses a compact inline prominent style with tactile press dip, smooth state transition, and rapid-toggle spam protection, and Detected Display Sleep auto-refreshes every 30 seconds while active
 - **Module settings pages** — Keep Awake, Scroll Direction, Window Snapper, and Port Killer now show their Shortcut section first, and every module's Shortcut section is a highlighted deep-link target
 - **Status Bar Menu** — slimmer default layout: only Screen OCR and Quick Screenshot rows show by default; Clipboard and Keep Awake stay as one-click Quick Action buttons. A "Customize Menu…" row at the bottom of the menu opens the Status Bar Menu customizer directly in Settings

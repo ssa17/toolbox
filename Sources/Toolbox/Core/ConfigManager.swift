@@ -142,7 +142,6 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         "window_snapper",
         "finder_enhancer",
         "window_switcher",
-        "hyper_key",
         "quick_screenshot",
         "image_compressor"
     ]
@@ -160,7 +159,6 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         "window_snapper",
         "finder_enhancer",
         "window_switcher",
-        "hyper_key",
         "image_compressor"
     ]
 
@@ -196,13 +194,13 @@ struct GeneralConfig: Codable, Equatable, Sendable {
             if id == "audio_guard" { return "call_controls" }
             if id == "window_snapping" { return "window_snapper" }
             return id
-        }
+        }.filter { $0 != "hyper_key" }
         let decodedHidden = try c.decodeIfPresent([String].self, forKey: .menuBarHiddenModules) ?? []
         menuBarHiddenModules = decodedHidden.map { id in
             if id == "audio_guard" { return "call_controls" }
             if id == "window_snapping" { return "window_snapper" }
             return id
-        }
+        }.filter { $0 != "hyper_key" }
         showQuickActionsInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showQuickActionsInMenuBar) ?? true
         showQuickCommandsInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showQuickCommandsInMenuBar) ?? true
         showModuleCardDetails = try c.decodeIfPresent(Bool.self, forKey: .showModuleCardDetails) ?? true

@@ -20,7 +20,7 @@ final class HyperKeyModule: ObservableObject, ToolboxModule {
     let category: ModuleCategory = .automation
     let requiresAccessibility = false
     let accessibilityReason = "Accessibility permission is required when Caps Lock Hyper Key is enabled."
-    let supportsMenuBar = true
+    let supportsMenuBar = false
     let supportsEnableToggle = true
 
     @Published private(set) var isRunning = false

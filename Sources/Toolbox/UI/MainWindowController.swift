@@ -852,11 +852,7 @@ struct MainSplitView: View {
                 case .dashboard:
                     DashboardView(
                         onSelectModule: { id in
-                            if id == "hyper_key" {
-                                navState.navigate(toShortcutsAnchor: .hyperKey)
-                            } else {
-                                navState.navigate(to: .module(id))
-                            }
+                            navState.navigate(to: .module(id))
                         }
                     )
                 case .shortcuts:
