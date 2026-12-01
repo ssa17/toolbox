@@ -4052,6 +4052,21 @@ final class ConfigManager: ObservableObject {
         config = ToolboxConfig()
     }
 
+    /// Replaces the user's home directory prefix with `~` only on full path-component boundaries.
+    nonisolated static func compactHomePath(
+        _ path: String,
+        home: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> String {
+        let normalizedHome = home.hasSuffix("/") && home.count > 1 ? String(home.dropLast()) : home
+        if path == normalizedHome {
+            return "~"
+        }
+        if path.hasPrefix(normalizedHome + "/") {
+            return "~" + String(path.dropFirst(normalizedHome.count))
+        }
+        return path
+    }
+
     private func startWatchingFile() {
         fileDescriptor = open(configURL.path, O_EVTONLY)
         guard fileDescriptor >= 0 else { return }

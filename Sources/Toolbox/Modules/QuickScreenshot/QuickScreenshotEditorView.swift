@@ -3702,10 +3702,12 @@ struct QuickScreenshotEditorView: View {
 
         switch uiState.dragMode {
         case .placeTap:
-            if session.activeTool == .step {
-                session.addStepBadge(at: endPixel)
-            } else if session.activeTool == .text {
-                session.beginTextCallout(at: endPixel)
+            if dragDistance < 4 {
+                if session.activeTool == .step {
+                    session.addStepBadge(at: endPixel)
+                } else if session.activeTool == .text {
+                    session.beginTextCallout(at: endPixel)
+                }
             }
         case .drawNew:
             if let draft = uiState.draftAnnotation, isMeaningfulAnnotation(draft) {

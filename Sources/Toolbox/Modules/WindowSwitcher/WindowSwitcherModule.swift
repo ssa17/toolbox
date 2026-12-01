@@ -547,8 +547,12 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
         hudStore.iconsByPID = Self.resolveAppIcons(for: initialSorted)
 
         let initialWinNumbers = initialSorted.compactMap(\.windowNumber)
+        let initialWinPIDs = Dictionary(
+            initialSorted.compactMap { item in item.windowNumber.map { ($0, item.pid) } },
+            uniquingKeysWith: { first, _ in first }
+        )
         hudStore.thumbnailsByWindowNumber = showThumbs && screenGranted
-            ? thumbnailProvider.cachedThumbnails(for: initialWinNumbers)
+            ? thumbnailProvider.cachedThumbnails(for: initialWinNumbers, windowPIDs: initialWinPIDs)
             : [:]
 
         hudStore.state.open(
@@ -562,6 +566,7 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
         if showThumbs && screenGranted {
             thumbnailProvider.captureThumbnails(
                 for: initialWinNumbers,
+                windowPIDs: initialWinPIDs,
                 showThumbnails: true,
                 permissionGranted: true
             ) { [weak self] winNum, image in
@@ -612,15 +617,20 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
 
                 if showThumbs && screenGranted {
                     let allWinNumbers = sorted.compactMap(\.windowNumber)
+                    let sortedWinPIDs = Dictionary(
+                        sorted.compactMap { item in item.windowNumber.map { ($0, item.pid) } },
+                        uniquingKeysWith: { first, _ in first }
+                    )
                     let missingThumbNumbers = allWinNumbers.filter { self.hudStore.thumbnailsByWindowNumber[$0] == nil }
                     if !missingThumbNumbers.isEmpty {
-                        for (winNum, img) in self.thumbnailProvider.cachedThumbnails(for: missingThumbNumbers) {
+                        for (winNum, img) in self.thumbnailProvider.cachedThumbnails(for: missingThumbNumbers, windowPIDs: sortedWinPIDs) {
                             self.hudStore.thumbnailsByWindowNumber[winNum] = img
                         }
                         let stillMissing = missingThumbNumbers.filter { self.hudStore.thumbnailsByWindowNumber[$0] == nil }
                         if !stillMissing.isEmpty {
                             self.thumbnailProvider.captureThumbnails(
                                 for: stillMissing,
+                                windowPIDs: sortedWinPIDs,
                                 showThumbnails: true,
                                 permissionGranted: true
                             ) { [weak self] winNum, image in

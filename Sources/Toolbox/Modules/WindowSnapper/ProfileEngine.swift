@@ -45,6 +45,8 @@ final class ProfileEngine: ObservableObject {
     private var launchTimeoutTasks: [String: Task<Void, Never>] = [:]
     private var activeRuleObservers: [pid_t: AXObserver] = [:]
     private var workspaceLaunchObserver: NSObjectProtocol?
+    private var workspaceTerminateObserver: NSObjectProtocol?
+    private var activeWatcherGeneration: UInt64 = 0
     private var activeWatchedRulesByBundleID: [String: (profile: WorkspaceProfile, rule: ProfileAppRule, config: WindowSnapperConfig)] = [:]
     private(set) var lastAutoTriggeredTopologyKey: String?
     private var placementTrackerTask: Task<Void, Never>?
@@ -93,6 +95,7 @@ final class ProfileEngine: ObservableObject {
     }
 
     private func stopActiveRuleWatchers() {
+        activeWatcherGeneration &+= 1
         for (_, obs) in activeRuleObservers {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .commonModes)
         }
@@ -101,6 +104,10 @@ final class ProfileEngine: ObservableObject {
         if let workspaceLaunchObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(workspaceLaunchObserver)
             self.workspaceLaunchObserver = nil
+        }
+        if let workspaceTerminateObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(workspaceTerminateObserver)
+            self.workspaceTerminateObserver = nil
         }
     }
 
@@ -1243,6 +1250,20 @@ final class ProfileEngine: ObservableObject {
                 self.attachActiveRuleObserver(for: app, bundleKey: bid)
             }
         }
+
+        workspaceTerminateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            let pid = app.processIdentifier
+            MainActor.assumeIsolated {
+                guard let self,
+                      let obs = self.activeRuleObservers.removeValue(forKey: pid) else { return }
+                CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .commonModes)
+            }
+        }
     }
 
     private func attachActiveRuleObserver(for app: NSRunningApplication, bundleKey: String) {
@@ -1273,10 +1294,13 @@ final class ProfileEngine: ObservableObject {
 
     private func handleNewWindowCreatedForActiveProfile(_ elBox: AXElementBox, pid: pid_t, bundleKey: String) {
         guard let entry = activeWatchedRulesByBundleID[bundleKey] else { return }
+        let gen = activeWatcherGeneration
         Task { @MainActor [weak self] in
             // Wait briefly for Electron/Chromium renderers to finalize standard subrole and initial frame
             try? await Task.sleep(nanoseconds: 120_000_000)
-            guard let self else { return }
+            guard let self,
+                  self.activeWatcherGeneration == gen,
+                  self.activeWatchedRulesByBundleID[bundleKey] != nil else { return }
             let displays = self.displayRegistry.connectedDisplays
             guard let resolvedTarget = Self.resolveTargetDisplay(
                 for: entry.rule.targetDisplay,

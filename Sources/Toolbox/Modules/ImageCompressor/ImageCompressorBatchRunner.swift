@@ -69,7 +69,6 @@ struct ImageBatchItem: Identifiable {
     let id: UUID
     let displayName: String
     let sourceURL: URL?
-    let resolvedURLPath: String?
     let dedupKey: String
     let pastedData: Data?
     let sourceExtension: String?
@@ -125,6 +124,9 @@ final class ImageCompressorBatchRunner: ObservableObject {
 
     private var activeTask: Task<Void, Never>?
     private var previewDebounceTask: Task<Void, Never>?
+    private var activePreviewWorkerTask: Task<(Result<ImageProcessingResult, ImageProcessingError>, URL?, NSImage?), Never>?
+    private var previewGeneration: UInt64 = 0
+    private var applyRunGeneration: UInt64 = 0
 
     init(engine: ImageProcessingEngine = .shared) {
         self.engine = engine
@@ -236,7 +238,6 @@ final class ImageCompressorBatchRunner: ObservableObject {
                 id: UUID(),
                 displayName: fileURL.lastPathComponent,
                 sourceURL: fileURL,
-                resolvedURLPath: fileURL.path != urls.first(where: { $0.lastPathComponent == fileURL.lastPathComponent })?.path ? fileURL.path : nil,
                 dedupKey: dedupKey,
                 pastedData: nil,
                 sourceExtension: fileURL.pathExtension.isEmpty ? nil : fileURL.pathExtension,
@@ -288,7 +289,6 @@ final class ImageCompressorBatchRunner: ObservableObject {
             id: UUID(),
             displayName: suggestedName,
             sourceURL: nil,
-            resolvedURLPath: nil,
             dedupKey: dedupKey,
             pastedData: data,
             sourceExtension: sourceExtension,
@@ -362,18 +362,23 @@ final class ImageCompressorBatchRunner: ObservableObject {
     }
 
     func schedulePreviewForItem(id: UUID, options: ImageCompressionOptions, immediate: Bool = false) {
+        previewGeneration &+= 1
+        let gen = previewGeneration
         previewDebounceTask?.cancel()
+        activePreviewWorkerTask?.cancel()
+        activePreviewWorkerTask = nil
         previewDebounceTask = Task { @MainActor [weak self] in
             if !immediate {
                 try? await Task.sleep(nanoseconds: 150_000_000)
             }
-            guard let self, !Task.isCancelled else { return }
-            await self.runSinglePreview(itemID: id, baseOptions: options)
+            guard let self, !Task.isCancelled, self.previewGeneration == gen else { return }
+            await self.runSinglePreview(itemID: id, baseOptions: options, generation: gen)
         }
     }
 
-    private func runSinglePreview(itemID: UUID, baseOptions: ImageCompressionOptions) async {
-        guard let idx = items.firstIndex(where: { $0.id == itemID }) else { return }
+    private func runSinglePreview(itemID: UUID, baseOptions: ImageCompressionOptions, generation: UInt64) async {
+        guard !Task.isCancelled, self.previewGeneration == generation,
+              let idx = items.firstIndex(where: { $0.id == itemID }) else { return }
         var itemOptions = baseOptions
         itemOptions.transform = items[idx].transform
 
@@ -389,9 +394,10 @@ final class ImageCompressorBatchRunner: ObservableObject {
         let itemSnapshot = items[idx]
         let engine = self.engine
         let sessionDir = self.sessionDirectoryURL
+        let capturedSessionID = self.sessionID
         let itemUUID = itemSnapshot.id
 
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (Result<ImageProcessingResult, ImageProcessingError>, URL?, NSImage?) in
+        let workerTask = Task.detached(priority: .userInitiated) { () -> (Result<ImageProcessingResult, ImageProcessingError>, URL?, NSImage?) in
             do {
                 let inputData = try itemSnapshot.loadInputData()
                 let processed = engine.process(
@@ -401,6 +407,9 @@ final class ImageCompressorBatchRunner: ObservableObject {
                 )
                 switch processed {
                 case .success(let result):
+                    if Task.isCancelled {
+                        return (.failure(.undecodable), nil, nil)
+                    }
                     let cacheURL = try? Self.writePreviewCache(
                         data: result.outputData,
                         sessionDir: sessionDir,
@@ -419,12 +428,18 @@ final class ImageCompressorBatchRunner: ObservableObject {
             } catch {
                 return (.failure(.undecodable), nil, nil)
             }
-        }.value
+        }
+        activePreviewWorkerTask = workerTask
+        let outcome = await workerTask.value
+        if self.previewGeneration == generation {
+            activePreviewWorkerTask = nil
+        }
 
-        guard let liveIdx = items.firstIndex(where: { $0.id == itemID }) else {
-            // The session was cleared (or the item removed) while the preview was in flight. The
-            // detached task may have recreated the old session directory and written the cache
-            // file, so clean up both to avoid leaking an orphaned toolbox-imgcomp-* directory.
+        guard !Task.isCancelled,
+              self.previewGeneration == generation,
+              self.sessionID == capturedSessionID,
+              let liveIdx = items.firstIndex(where: { $0.id == itemID }) else {
+            // The session was cleared (or the preview was superseded / item removed) while in flight.
             if let cacheURL = outcome.1 {
                 try? FileManager.default.removeItem(at: cacheURL)
             }
@@ -466,8 +481,15 @@ final class ImageCompressorBatchRunner: ObservableObject {
         trashBackupOnOverwrite: Bool,
         explicitTargetFolder: URL? = nil
     ) async -> BatchApplySummary {
+        previewGeneration &+= 1
         previewDebounceTask?.cancel()
+        activePreviewWorkerTask?.cancel()
+        activePreviewWorkerTask = nil
         activeTask?.cancel()
+
+        applyRunGeneration &+= 1
+        let runGen = applyRunGeneration
+        let runSessionID = sessionID
 
         isRunning = true
         lastSummary = nil
@@ -600,8 +622,6 @@ final class ImageCompressorBatchRunner: ObservableObject {
 
         activeTask = task
         await task.value
-        activeTask = nil
-        isRunning = false
 
         let summary = BatchApplySummary(
             processedCount: processedCount,
@@ -613,17 +633,29 @@ final class ImageCompressorBatchRunner: ObservableObject {
             savedURLs: savedURLs,
             detailNotes: detailNotes
         )
-        lastSummary = summary
+        if self.applyRunGeneration == runGen {
+            activeTask = nil
+            isRunning = false
+            if self.sessionID == runSessionID {
+                lastSummary = summary
+            }
+        }
         return summary
     }
 
     func cancelCurrentRun() {
+        previewGeneration &+= 1
         previewDebounceTask?.cancel()
+        activePreviewWorkerTask?.cancel()
+        activePreviewWorkerTask = nil
         activeTask?.cancel()
     }
 
     func clearSession() {
+        applyRunGeneration &+= 1
         cancelCurrentRun()
+        activeTask = nil
+        isRunning = false
         let oldDir = sessionDirectoryURL
         items.removeAll()
         lastSummary = nil

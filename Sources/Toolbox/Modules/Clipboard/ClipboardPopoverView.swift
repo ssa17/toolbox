@@ -1,6 +1,11 @@
 import AppKit
 import SwiftUI
 
+private final class ClipboardLoadedImageBox: @unchecked Sendable {
+    let image: NSImage?
+    init(_ image: NSImage?) { self.image = image }
+}
+
 @MainActor
 final class ClipboardPopoverUIState: ObservableObject {
     @Published var query = ""
@@ -26,10 +31,12 @@ final class ClipboardPopoverUIState: ObservableObject {
     @Published var openSequence = 0
     @Published var inspectorImage: NSImage?
     @Published var inspectorImageEntryID: UUID?
+    @Published var isLoadingInspectorImage = false
 
     private var activeDragCancelHandler: (() -> Void)?
     private var settleCleanupTask: Task<Void, Never>?
     private var reorderAnimRestoreTask: Task<Void, Never>?
+    var inspectorImageLoadTask: Task<Void, Never>?
 
     var isDragging: Bool { dragLayout != nil }
     var draggedEntryID: UUID? { dragLayout?.draggedItem.id }
@@ -182,8 +189,11 @@ final class ClipboardPopoverUIState: ObservableObject {
     }
 
     func releaseInspectorImage() {
+        inspectorImageLoadTask?.cancel()
+        inspectorImageLoadTask = nil
         inspectorImage = nil
         inspectorImageEntryID = nil
+        isLoadingInspectorImage = false
     }
 
     func selectedEntry(in list: [ClipboardEntry]) -> ClipboardEntry? {
@@ -505,10 +515,24 @@ struct ClipboardPopoverView: View {
             return
         }
         guard uiState.inspectorImageEntryID != entryID else { return }
+        uiState.inspectorImageLoadTask?.cancel()
         uiState.inspectorImageEntryID = entryID
-        // Keep only the currently inspected full image, and release it when the
-        // inspector closes. Thumbnails remain cached separately by the image store.
-        uiState.inspectorImage = module.fullImage(for: entry)
+        uiState.inspectorImage = module.thumbnail(for: entry)
+        guard let url = module.fullImageURL(for: entry) else {
+            uiState.isLoadingInspectorImage = false
+            return
+        }
+        uiState.isLoadingInspectorImage = true
+        uiState.inspectorImageLoadTask = Task { @MainActor [weak uiState] in
+            let box = await Task.detached(priority: .userInitiated) {
+                ClipboardLoadedImageBox(NSImage(contentsOf: url))
+            }.value
+            guard !Task.isCancelled,
+                  let uiState,
+                  uiState.inspectorImageEntryID == entryID else { return }
+            uiState.isLoadingInspectorImage = false
+            uiState.inspectorImage = box.image
+        }
     }
 
     private var activeFooterEntry: ClipboardEntry? {
@@ -982,6 +1006,9 @@ struct ClipboardPopoverView: View {
                         .interpolation(.high)
                         .scaledToFit()
                         .padding(8)
+                } else if uiState.isLoadingInspectorImage && uiState.inspectorImageEntryID == entry.id {
+                    ProgressView()
+                        .controlSize(.small)
                 } else {
                     VStack(spacing: 8) {
                         Image(systemName: "photo.badge.exclamationmark")

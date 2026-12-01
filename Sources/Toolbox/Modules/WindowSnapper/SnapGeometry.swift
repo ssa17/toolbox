@@ -564,8 +564,8 @@ enum SnapGeometry {
 
         var zones: [ResolvedZone]
         if layout?.presetKind == .leftMainRightStack,
-           division.columnWeights.count >= 2,
-           division.rowWeights.count >= 2,
+           division.columnWeights.count == 2,
+           division.rowWeights.count == 2,
            let leftMain = resolveSpannedZone(
                span: GridSpan(startCol: 0, endCol: 0, startRow: 0, endRow: 1),
                division: division,
@@ -619,8 +619,8 @@ enum SnapGeometry {
             }
             zones = composite
         } else if layout?.presetKind == .leftStackRightMain,
-                  division.columnWeights.count >= 2,
-                  division.rowWeights.count >= 2,
+                  division.columnWeights.count == 2,
+                  division.rowWeights.count == 2,
                   let rightMain = resolveSpannedZone(
                       span: GridSpan(startCol: 1, endCol: 1, startRow: 0, endRow: 1),
                       division: division,

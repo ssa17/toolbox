@@ -129,22 +129,59 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
         }
     }
 
-    nonisolated static func executeShellSync(_ command: String) -> (exitCode: Int32, output: String) {
+    nonisolated static func executeShellSync(_ command: String, timeoutSeconds: TimeInterval = 30) -> (exitCode: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
         process.arguments = ["-lc", command]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
+
+        let exitSem = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            exitSem.signal()
+        }
+
         do {
             try process.run()
-            process.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return (process.terminationStatus, output)
         } catch {
             return (-1, error.localizedDescription)
         }
+
+        // Close parent's write end so EOF is observed once the child exits.
+        try? pipe.fileHandleForWriting.close()
+
+        final class DataBox: @unchecked Sendable {
+            var data = Data()
+        }
+        let dataBox = DataBox()
+        let readGroup = DispatchGroup()
+        readGroup.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            dataBox.data = pipe.fileHandleForReading.readDataToEndOfFile()
+            readGroup.leave()
+        }
+
+        let effectiveTimeout = max(0.1, timeoutSeconds)
+        if exitSem.wait(timeout: .now() + effectiveTimeout) == .timedOut {
+            process.terminate()
+            if exitSem.wait(timeout: .now() + 0.2) == .timedOut {
+                let pid = process.processIdentifier
+                if pid > 0 {
+                    _ = Darwin.kill(pid, SIGKILL)
+                }
+                _ = exitSem.wait(timeout: .now() + 0.2)
+            }
+            _ = readGroup.wait(timeout: .now() + 0.5)
+            let formattedTimeout = effectiveTimeout.rounded() == effectiveTimeout
+                ? "\(Int(effectiveTimeout))s"
+                : String(format: "%.2fs", effectiveTimeout)
+            return (-1, "Command timed out after \(formattedTimeout)")
+        }
+
+        readGroup.wait()
+        let output = String(data: dataBox.data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return (process.terminationStatus, output)
     }
 
     func makeSettingsView() -> AnyView {

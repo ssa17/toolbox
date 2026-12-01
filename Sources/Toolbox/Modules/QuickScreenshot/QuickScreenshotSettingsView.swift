@@ -505,13 +505,7 @@ struct QuickScreenshotSettingsView: View {
         let current = (configManager.config.quickScreenshot.defaultSaveDirectory as NSString).expandingTildeInPath
         panel.directoryURL = URL(fileURLWithPath: current, isDirectory: true)
         if panel.runModal() == .OK, let url = panel.url {
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            if url.path.hasPrefix(home) {
-                let suffix = String(url.path.dropFirst(home.count))
-                configManager.config.quickScreenshot.defaultSaveDirectory = suffix.isEmpty ? "~" : "~\(suffix)"
-            } else {
-                configManager.config.quickScreenshot.defaultSaveDirectory = url.path
-            }
+            configManager.config.quickScreenshot.defaultSaveDirectory = ConfigManager.compactHomePath(url.path)
         }
     }
 }

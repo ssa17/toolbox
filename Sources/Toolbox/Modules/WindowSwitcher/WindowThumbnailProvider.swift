@@ -31,6 +31,7 @@ private final class SwitcherCGImageBox: @unchecked Sendable {
 final class WindowThumbnailProvider {
     private struct CacheEntry {
         let image: NSImage
+        let pid: pid_t?
         let capturedAt: Date
     }
 
@@ -57,18 +58,24 @@ final class WindowThumbnailProvider {
         return (min(maxWidth, evenW), min(maxHeight, evenH))
     }
 
-    func cachedThumbnails(for windowNumbers: [Int], now: Date = Date()) -> [Int: NSImage] {
+    func cachedThumbnails(
+        for windowNumbers: [Int],
+        windowPIDs: [Int: pid_t] = [:],
+        now: Date = Date()
+    ) -> [Int: NSImage] {
         var result: [Int: NSImage] = [:]
         for num in windowNumbers {
-            if let entry = cache[num], now.timeIntervalSince(entry.capturedAt) <= Self.cacheTTLSeconds {
-                result[num] = entry.image
+            if let entry = cache[num] {
+                if let expectedPID = windowPIDs[num], let cachedPID = entry.pid, cachedPID != expectedPID {
+                    cache.removeValue(forKey: num)
+                    continue
+                }
+                if now.timeIntervalSince(entry.capturedAt) <= Self.cacheTTLSeconds {
+                    result[num] = entry.image
+                }
             }
         }
         return result
-    }
-
-    func invalidateCache() {
-        cache.removeAll()
     }
 
     func cancelActiveCapture() {
@@ -79,6 +86,7 @@ final class WindowThumbnailProvider {
 
     func captureThumbnails(
         for windowNumbers: [Int],
+        windowPIDs: [Int: pid_t] = [:],
         showThumbnails: Bool,
         permissionGranted: Bool? = nil,
         onUpdate: @escaping @MainActor (Int, NSImage) -> Void
@@ -93,6 +101,10 @@ final class WindowThumbnailProvider {
         let uniqueNumbers = Array(NSOrderedSet(array: windowNumbers).array.compactMap { $0 as? Int }.prefix(Self.maxCaptureWindows))
         let uncachedOrStale = uniqueNumbers.filter { winNum in
             guard let entry = cache[winNum] else { return true }
+            if let expectedPID = windowPIDs[winNum], let cachedPID = entry.pid, cachedPID != expectedPID {
+                cache.removeValue(forKey: winNum)
+                return true
+            }
             return now.timeIntervalSince(entry.capturedAt) > Self.cacheTTLSeconds
         }
         guard !uncachedOrStale.isEmpty else { return }
@@ -111,15 +123,15 @@ final class WindowThumbnailProvider {
                         cgImage: box.cgImage,
                         size: NSSize(width: box.cgImage.width, height: box.cgImage.height)
                     )
-                    self.storeInCache(nsImage, for: winNum, capturedAt: capturedAt)
+                    self.storeInCache(nsImage, for: winNum, pid: windowPIDs[winNum], capturedAt: capturedAt)
                     onUpdate(winNum, nsImage)
                 }
             }
         }
     }
 
-    private func storeInCache(_ image: NSImage, for windowNumber: Int, capturedAt: Date) {
-        cache[windowNumber] = CacheEntry(image: image, capturedAt: capturedAt)
+    private func storeInCache(_ image: NSImage, for windowNumber: Int, pid: pid_t?, capturedAt: Date) {
+        cache[windowNumber] = CacheEntry(image: image, pid: pid, capturedAt: capturedAt)
         if cache.count > Self.maxCachedThumbnails {
             let sortedKeys = cache
                 .sorted { $0.value.capturedAt < $1.value.capturedAt }

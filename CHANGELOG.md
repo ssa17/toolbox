@@ -14,6 +14,17 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Status Bar Menu** — the one-click "Ports" Quick Action button was removed (Port Killer is disabled by default); re-enable the module in the Dashboard/Settings and make it visible in the Status Bar Menu customizer to reach it
 - **Status Bar Menu** — Call Controls' "Mic Live/Muted + Cycle Output" quick actions now appear only when Call Controls is enabled and visible in the menu (previously they appeared whenever the module was enabled, even with the row hidden)
 
+### Fixed
+- **Custom Commands** — commands that produce large output or run long no longer hang; long commands time out and report the timeout
+- **Custom Commands** — the "Show toast" toggle is now honored when adding a new command
+- **Window Switcher** — thumbnails refresh when a window closes and another reuses its number; Close/Minimize/Hide/Quit no longer target the wrong window
+- **Window Snapper** — Left Main/Right Stack and Left Stack/Right Main layouts on non-2×2 grids now place all cells instead of silently dropping some
+- **Image Studio** — the batch summary no longer reappears after the batch is cleared, and superseded previews no longer overwrite fresh results
+- **Quick Screenshot & Image Studio** — save-directory compaction respects full path boundaries (siblings of your home directory are no longer shown as `~...`)
+- **Port Killer** — a process is re-verified before it is killed, so a reused PID can no longer signal an unrelated process
+- **Clipboard** — the full image in the inspector loads off the main thread, so the popover stays responsive
+- **Quick Screenshot** — tap-to-place annotations no longer appear after a long drag; pinned windows close cleanly
+
 ## [1.6.6] - 2026-11-30
 
 ### Added

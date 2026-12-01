@@ -79,10 +79,6 @@ private struct PendingKeyboardSnapSession {
     var zone: ResolvedZone
 }
 
-private final class PreviewTapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 /// Active only during keyboard snap preview mode so Delete/Backspace, Forward Delete,
 /// and Escape cancel and consume the keypress before Carbon hotkeys or the focused app.
 final class KeyboardSnapPreviewTap: @unchecked Sendable {
@@ -135,7 +131,7 @@ final class KeyboardSnapPreviewTap: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = PreviewTapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -187,7 +183,22 @@ final class KeyboardSnapPreviewTap: @unchecked Sendable {
             }
             CGEvent.tapEnable(tap: newTap, enable: initiallyActive)
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.withLock {
+                    if self.tapThread === Thread.current {
+                        self.tap = nil
+                        self.runLoopSource = nil
+                        self.backgroundRunLoop = nil
+                    }
+                }
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -200,16 +211,16 @@ final class KeyboardSnapPreviewTap: @unchecked Sendable {
             self.tapExitSemaphore = exitSem
         }
         thread.start()
-        readySem.wait()
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             withLock {
                 self.tapThread = nil
                 self.tapExitSemaphore = nil
             }
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {
@@ -356,6 +367,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     private var pendingKeyboardSnap: PendingKeyboardSnapSession?
     private var keyboardLookupInFlight = false
     private var keyboardLookupGeneration: UInt64 = 0
+    private var stopGeneration: UInt64 = 0
     private var queuedKeyboardTriggers: [(target: KeyboardPreviewZoneTarget, requiredModifiers: [KeyModifier])] = []
     private var keyboardPreviewGlobalMonitor: Any?
     private var keyboardPreviewLocalMonitor: Any?
@@ -612,6 +624,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     }
 
     func stop() {
+        stopGeneration &+= 1
         cancelPendingKeyboardSnap()
         if let didBecomeActiveObserver {
             NotificationCenter.default.removeObserver(didBecomeActiveObserver)
@@ -1389,8 +1402,9 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             return
         }
 
+        let gen = stopGeneration
         axController.readWindowFrame(window.elementBox) { [weak self] readFrame in
-            guard let self else { return }
+            guard let self, self.isRunning, self.stopGeneration == gen else { return }
             let liveFrame = readFrame ?? window.frameAX
             if abs(liveFrame.width - originalFrameAX.width) <= 10
                 && abs(liveFrame.height - originalFrameAX.height) <= 10 {
@@ -1432,13 +1446,13 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 targetDisplayFrameAX: display.frameAX,
                 animationSpeed: self.config.windowAnimationSpeed
             ) { [weak self] _ in
-                guard let self else { return }
+                guard let self, self.isRunning, self.stopGeneration == gen else { return }
                 // Re-verify briefly after mouseUp in case WindowServer finalized a native drag loop and reverted size
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 45_000_000)
-                    guard let self else { return }
+                    guard let self, self.isRunning, self.stopGeneration == gen else { return }
                     self.axController.readWindowFrame(window.elementBox) { [weak self] postFrame in
-                        guard let self else { return }
+                        guard let self, self.isRunning, self.stopGeneration == gen else { return }
                         if let postFrame,
                            (abs(postFrame.width - originalFrameAX.width) > 10 || abs(postFrame.height - originalFrameAX.height) > 10) {
                             let retryTarget = computeClampedTarget(postFrame)

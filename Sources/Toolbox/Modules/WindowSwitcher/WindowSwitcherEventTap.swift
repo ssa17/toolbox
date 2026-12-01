@@ -42,10 +42,6 @@ struct WindowSwitcherTapState: Equatable, Sendable {
     var isFilterModeActive: Bool = false
 }
 
-private final class WindowSwitcherTapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 /// Dedicated background `CGEventTap` for `WindowSwitcherModule`.
 /// Intercepts the configured hold-and-cycle chord (`⌥ Tab` / `⌥ ⇧ Tab` by default)
 /// plus HUD navigation, quick actions, and modifier release (`flagsChanged`).
@@ -132,7 +128,7 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = WindowSwitcherTapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -183,7 +179,22 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
             self.backgroundRunLoop = rl
             self.fieldsLock.unlock()
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.fieldsLock.lock()
+                if self.tapThread === Thread.current {
+                    self.tap = nil
+                    self.runLoopSource = nil
+                    self.backgroundRunLoop = nil
+                }
+                self.fieldsLock.unlock()
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -196,16 +207,16 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
         tapExitSemaphore = exitSem
         fieldsLock.unlock()
         thread.start()
-        readySem.wait()
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             fieldsLock.lock()
             tapThread = nil
             tapExitSemaphore = nil
             fieldsLock.unlock()
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {
@@ -445,8 +456,10 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
         default:
             let handler = onDecision
             if let handler {
-                Task { @MainActor in
-                    handler(decision)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        handler(decision)
+                    }
                 }
             }
             return type == .flagsChanged ? Unmanaged.passUnretained(event) : nil

@@ -180,10 +180,6 @@ enum FinderKeyDecision: Equatable, Sendable {
     case renameSelected
 }
 
-private final class FinderTapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 /// Finder-scoped `CGEventTap` running on a dedicated background `Thread` + `CFRunLoop`.
 /// Translates `⌘ X` → `⌘ C` + armed move state, `⌘ V` (when armed) → `⌥ ⌘ V`,
 /// `Return` → `⌘ O`, and `F2` → `Return`, guarded by Accessibility text-input & modal checks.
@@ -300,7 +296,7 @@ final class FinderKeyInterceptor: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = FinderTapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -339,7 +335,22 @@ final class FinderKeyInterceptor: @unchecked Sendable {
                 self.backgroundRunLoop = rl
             }
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.withLock {
+                    if self.tapThread === Thread.current {
+                        self.tap = nil
+                        self.runLoopSource = nil
+                        self.backgroundRunLoop = nil
+                    }
+                }
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -352,16 +363,16 @@ final class FinderKeyInterceptor: @unchecked Sendable {
             self.tapExitSemaphore = exitSem
         }
         thread.start()
-        readySem.wait()
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             withLock {
                 self.tapThread = nil
                 self.tapExitSemaphore = nil
             }
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {
@@ -810,7 +821,7 @@ final class FinderKeyInterceptor: @unchecked Sendable {
 
         var focusedElement: AXUIElement?
         var axFailed = false
-        if focusedErr == .success, let ref = focusedRef {
+        if focusedErr == .success, let ref = focusedRef, CFGetTypeID(ref) == AXUIElementGetTypeID() {
             focusedElement = (ref as! AXUIElement)
         } else if focusedErr != .noValue && focusedErr != .attributeUnsupported {
             // Fallback to system-wide focused element if app-scoped query couldn't resolve.
@@ -822,7 +833,7 @@ final class FinderKeyInterceptor: @unchecked Sendable {
                 kAXFocusedUIElementAttribute as CFString,
                 &sysRef
             )
-            if sysErr == .success, let ref = sysRef {
+            if sysErr == .success, let ref = sysRef, CFGetTypeID(ref) == AXUIElementGetTypeID() {
                 focusedElement = (ref as! AXUIElement)
             } else if sysErr != .noValue && sysErr != .attributeUnsupported {
                 axFailed = true
@@ -837,7 +848,8 @@ final class FinderKeyInterceptor: @unchecked Sendable {
         if let focusedElement {
             var winRef: CFTypeRef?
             if AXUIElementCopyAttributeValue(focusedElement, kAXWindowAttribute as CFString, &winRef) == .success,
-               let winRef {
+               let winRef,
+               CFGetTypeID(winRef) == AXUIElementGetTypeID() {
                 windowElement = (winRef as! AXUIElement)
             }
         }
@@ -846,7 +858,8 @@ final class FinderKeyInterceptor: @unchecked Sendable {
             AXUIElementSetMessagingTimeout(appElem, axTimeoutSeconds)
             var winRef: CFTypeRef?
             if AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
-               let winRef {
+               let winRef,
+               CFGetTypeID(winRef) == AXUIElementGetTypeID() {
                 windowElement = (winRef as! AXUIElement)
             }
         }
@@ -913,7 +926,8 @@ final class FinderKeyInterceptor: @unchecked Sendable {
             AXUIElementSetMessagingTimeout(elem, axTimeoutSeconds)
             var parentRef: CFTypeRef?
             guard AXUIElementCopyAttributeValue(elem, kAXParentAttribute as CFString, &parentRef) == .success,
-                  let parentRef else {
+                  let parentRef,
+                  CFGetTypeID(parentRef) == AXUIElementGetTypeID() else {
                 break
             }
             current = (parentRef as! AXUIElement)

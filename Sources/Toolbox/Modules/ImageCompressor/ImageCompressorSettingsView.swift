@@ -409,12 +409,7 @@ struct ImageCompressorSettingsView: View {
 
         let applySelection: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK, let url = panel.url else { return }
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            if url.path.hasPrefix(home) {
-                configManager.config.imageCompressor.defaultSaveDirectory = "~" + String(url.path.dropFirst(home.count))
-            } else {
-                configManager.config.imageCompressor.defaultSaveDirectory = url.path
-            }
+            configManager.config.imageCompressor.defaultSaveDirectory = ConfigManager.compactHomePath(url.path)
         }
 
         if let hostWindow = MainWindowController.shared.currentWindow, hostWindow.isVisible {

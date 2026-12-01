@@ -400,6 +400,22 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             return
         }
 
+        guard PortScanner.isSameProcess(
+            pid: entry.pid,
+            expectedProcessName: entry.processName,
+            expectedExecutablePath: entry.executablePath
+        ) else {
+            killingPortKeys.remove(entry.id)
+            stuckPortKeys.remove(entry.id)
+            HUDToast.shared.show(
+                title: "Process on :\(entry.port) already exited or changed",
+                symbol: "arrow.triangle.2.circlepath",
+                tint: .orange
+            )
+            refreshPorts()
+            return
+        }
+
         killingPortKeys.insert(entry.id)
 
         if entry.requiresElevation {
@@ -473,8 +489,28 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
     private func killWithAdminPrivileges(entry: ListeningPort, signal: PortKillSignal) {
         let pid = entry.pid
         let sigNum = signal.posixNumber
+        let expectedName = entry.processName
+        let expectedPath = entry.executablePath
 
         Task.detached(priority: .userInitiated) {
+            guard PortScanner.isSameProcess(
+                pid: pid,
+                expectedProcessName: expectedName,
+                expectedExecutablePath: expectedPath
+            ) else {
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.killingPortKeys.remove(entry.id)
+                    self.stuckPortKeys.remove(entry.id)
+                    HUDToast.shared.show(
+                        title: "Process on :\(entry.port) already exited or changed",
+                        symbol: "arrow.triangle.2.circlepath",
+                        tint: .orange
+                    )
+                    self.refreshPorts()
+                }
+                return
+            }
             let outcome = Self.executeAdminKillScript(pid: pid, signalNumber: sigNum)
             await MainActor.run { [weak self] in
                 guard let self else { return }

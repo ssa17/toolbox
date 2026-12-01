@@ -607,11 +607,14 @@ struct CustomCommandsSettingsView: View {
             shortcut: draft.shortcut,
             kind: draft.kind,
             payload: cleanPayload,
-            showNotification: true
+            showNotification: draft.showNotification
         )
         configManager.config.customCommands.commands.append(cmd)
         draft.name = ""
         draft.payload = ""
+        draft.kind = .shell
+        draft.shortcut = ShortcutSpec(key: "r", modifiers: [.command, .option])
+        draft.showNotification = true
         draft.isAddingNew = false
     }
 

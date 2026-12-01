@@ -713,6 +713,11 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         return imageStore.fullImage(for: metadata)
     }
 
+    func fullImageURL(for entry: ClipboardEntry) -> URL? {
+        guard let metadata = entry.image else { return nil }
+        return imageStore.fullImageURL(for: metadata)
+    }
+
     func refreshImageDiskUsage() {
         imageDiskUsage = imageStore.diskUsage()
     }

@@ -667,7 +667,8 @@ enum WindowEnumerator {
         AXUIElementSetMessagingTimeout(winAX, axTimeoutSeconds)
         var closeBtnVal: AnyObject?
         guard AXUIElementCopyAttributeValue(winAX, kAXCloseButtonAttribute as CFString, &closeBtnVal) == .success,
-              let closeBtn = closeBtnVal else {
+              let closeBtn = closeBtnVal,
+              CFGetTypeID(closeBtn) == AXUIElementGetTypeID() else {
             return false
         }
         let closeElement = closeBtn as! AXUIElement
@@ -774,7 +775,7 @@ enum WindowEnumerator {
                 return win
             }
         }
-        return windows.first
+        return nil
     }
 
     nonisolated private static func matchCGEntry(
@@ -835,7 +836,9 @@ enum WindowEnumerator {
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posVal) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeVal) == .success,
               let posVal,
-              let sizeVal else {
+              let sizeVal,
+              CFGetTypeID(posVal) == AXValueGetTypeID(),
+              CFGetTypeID(sizeVal) == AXValueGetTypeID() else {
             return nil
         }
         var point = CGPoint.zero

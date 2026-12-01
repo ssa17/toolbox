@@ -9,6 +9,7 @@ final class PinnedScreenshotWindowController: NSObject, NSWindowDelegate {
     private let onClosed: (PinnedScreenshotWindowController) -> Void
     private var panel: PointerCursorNSPanel?
     nonisolated(unsafe) private var keyMonitor: Any?
+    private var isClosed = false
 
     init(image: CGImage, onClosed: @escaping (PinnedScreenshotWindowController) -> Void) {
         self.image = image
@@ -30,9 +31,11 @@ final class PinnedScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     func forceClose() {
+        guard !isClosed else { return }
         if let panel {
             panel.close()
         } else {
+            isClosed = true
             image = nil
             onClosed(self)
         }
@@ -146,6 +149,8 @@ final class PinnedScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        guard !isClosed else { return }
+        isClosed = true
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil

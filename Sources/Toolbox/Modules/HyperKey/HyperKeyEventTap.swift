@@ -207,10 +207,6 @@ private struct TapProtectedState: Sendable {
     var callControls = HyperKeyCallControlsBindings()
 }
 
-private final class HyperKeyTapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 /// Dedicated background `CGEventTap` intercepting `F18` (remapped Caps Lock) for dual-role Hyper Key behavior.
 final class HyperKeyEventTap: @unchecked Sendable {
     static let relevantModifierMask: CGEventFlags = [
@@ -303,7 +299,7 @@ final class HyperKeyEventTap: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = HyperKeyTapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -346,7 +342,22 @@ final class HyperKeyEventTap: @unchecked Sendable {
             self.backgroundRunLoop = rl
             self.fieldsLock.unlock()
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.fieldsLock.lock()
+                if self.tapThread === Thread.current {
+                    self.tap = nil
+                    self.runLoopSource = nil
+                    self.backgroundRunLoop = nil
+                }
+                self.fieldsLock.unlock()
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -359,18 +370,16 @@ final class HyperKeyEventTap: @unchecked Sendable {
         tapExitSemaphore = exitSem
         fieldsLock.unlock()
         thread.start()
-        // Bounded wait: the tap thread signals readySem on every setup path (success, failure, or
-        // missing self), so a timeout here means the thread is stuck before signaling.
-        _ = readySem.wait(timeout: .now() + 5.0)
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             fieldsLock.lock()
             tapThread = nil
             tapExitSemaphore = nil
             fieldsLock.unlock()
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {

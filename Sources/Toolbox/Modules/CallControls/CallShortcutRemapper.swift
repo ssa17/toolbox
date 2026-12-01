@@ -66,10 +66,6 @@ struct SimulatedCallContext: Equatable, Sendable {
     let osMuteShortcut: ShortcutSpec
 }
 
-private final class CallRemapperTapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 /// Context-aware background `CGEventTap` that translates the user's unified
 /// Mic / Video shortcuts into each enabled call app's native shortcut without
 /// interfering with other applications.
@@ -104,6 +100,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
     private var workspaceObservers: [NSObjectProtocol] = []
     private var windowTitleRefreshTimer: Timer?
+    private var workspaceObserverGeneration: UInt64 = 0
 
     var onRemapTriggered: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?) -> Void)?
     var onGlobalActionTriggered: (@Sendable (CallActionKind, Bool) -> Void)?
@@ -168,7 +165,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = CallRemapperTapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -209,7 +206,22 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 self.backgroundRunLoop = rl
             }
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.withLock {
+                    if self.tapThread === Thread.current {
+                        self.tap = nil
+                        self.runLoopSource = nil
+                        self.backgroundRunLoop = nil
+                    }
+                }
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -222,9 +234,9 @@ final class CallShortcutRemapper: @unchecked Sendable {
             self.tapExitSemaphore = exitSem
         }
         thread.start()
-        readySem.wait()
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             removeWorkspaceObserversOnMain()
             withLock {
@@ -233,7 +245,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 self.tapExitSemaphore = nil
             }
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {
@@ -275,8 +287,13 @@ final class CallShortcutRemapper: @unchecked Sendable {
     // MARK: - Workspace & Window Context Caching
 
     private func installWorkspaceObserversOnMain() {
+        let gen: UInt64 = withLock {
+            workspaceObserverGeneration &+= 1
+            return workspaceObserverGeneration
+        }
         let setup = { [weak self] in
             guard let self else { return }
+            guard self.withLock({ self.workspaceObserverGeneration == gen }) else { return }
             self.removeWorkspaceObserversLockedOnMain()
 
             let nc = NSWorkspace.shared.notificationCenter
@@ -316,11 +333,17 @@ final class CallShortcutRemapper: @unchecked Sendable {
     }
 
     private func removeWorkspaceObserversOnMain() {
+        let gen: UInt64 = withLock {
+            workspaceObserverGeneration &+= 1
+            return workspaceObserverGeneration
+        }
         if Thread.isMainThread {
             removeWorkspaceObserversLockedOnMain()
         } else {
             DispatchQueue.main.async { [weak self] in
-                self?.removeWorkspaceObserversLockedOnMain()
+                guard let self,
+                      self.withLock({ self.workspaceObserverGeneration == gen }) else { return }
+                self.removeWorkspaceObserversLockedOnMain()
             }
         }
     }
@@ -1324,7 +1347,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
         if !isBrowser && !hasTitleGate {
             var mbRef: CFTypeRef?
             if AXUIElementCopyAttributeValue(appElem, kAXMenuBarAttribute as CFString, &mbRef) == .success,
-               let mb = mbRef {
+               let mb = mbRef,
+               CFGetTypeID(mb) == AXUIElementGetTypeID() {
                 if let menuResult = searchMenuForMuteState(mb as! AXUIElement, depthRemaining: 4, pathDepth: 0) {
                     return (menuResult, true)
                 }
@@ -1690,7 +1714,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
         let appElem = AXUIElementCreateApplication(pid)
         var mbRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXMenuBarAttribute as CFString, &mbRef) == .success,
-              let mb = mbRef else {
+              let mb = mbRef,
+              CFGetTypeID(mb) == AXUIElementGetTypeID() else {
             return .notFound
         }
 
@@ -1892,7 +1917,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
         let appElem = AXUIElementCreateApplication(running.processIdentifier)
         var mbRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXMenuBarAttribute as CFString, &mbRef) == .success,
-              let mb = mbRef else {
+              let mb = mbRef,
+              CFGetTypeID(mb) == AXUIElementGetTypeID() else {
             return InspectedAppControls(
                 bundleIdentifier: bundleID,
                 isRunning: true,
@@ -1998,7 +2024,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
         let appElem = AXUIElementCreateApplication(pid)
         var focusedWindowRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &focusedWindowRef) == .success,
-              let windowElem = focusedWindowRef else {
+              let windowElem = focusedWindowRef,
+              CFGetTypeID(windowElem) == AXUIElementGetTypeID() else {
             return nil
         }
         return windowTitle(of: windowElem as! AXUIElement)

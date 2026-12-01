@@ -82,9 +82,10 @@ enum SelfTestRunner {
         testImageProcessingEngineFormatsSizingAndGuard()
         testImageCompressorFileOpsAndOverwrite()
         testImageCompressorBatchRunnerAndModuleLifecycle()
+        testAuditRegressionFixes()
 
         if failures.isEmpty {
-            print("All 65 self-test suites passed.")
+            print("All 66 self-test suites passed.")
             return 0
         } else {
             for f in failures {
@@ -11362,5 +11363,81 @@ enum SelfTestRunner {
         mod.reload(with: cfg)
         expect(!mod.isRunning && !HotKeyManager.shared.isRegistered(name: mod.hotKeyName), "Master pause must stop ImageCompressorModule and unregister hotkey")
         mod.stop()
+    }
+
+    private static func testAuditRegressionFixes() {
+        // 1. Large >64 KB shell output must not deadlock pipe, and timeout must abort promptly.
+        let bigRes = CustomCommandsModule.executeShellSync("head -c 131072 /dev/zero | tr '\\0' 'A'")
+        expect(bigRes.exitCode == 0 && bigRes.output.count == 131072,
+               "executeShellSync must handle >64 KB output without pipe deadlock (exit=\(bigRes.exitCode), len=\(bigRes.output.count))")
+
+        let timeoutStart = CFAbsoluteTimeGetCurrent()
+        let timeoutRes = CustomCommandsModule.executeShellSync("exec sleep 5", timeoutSeconds: 0.25)
+        let timeoutElapsed = CFAbsoluteTimeGetCurrent() - timeoutStart
+        expect(timeoutRes.exitCode != 0 && timeoutElapsed < 2.0,
+               "executeShellSync must enforce timeout promptly (exit=\(timeoutRes.exitCode), elapsed=\(timeoutElapsed)s)")
+
+        // 2. Home-path compaction must respect full path-component boundaries.
+        expect(ConfigManager.compactHomePath("/Users/syed2/Desktop", home: "/Users/syed") == "/Users/syed2/Desktop",
+               "Sibling home directory prefix must not be compacted to ~2")
+        expect(ConfigManager.compactHomePath("/Users/syed", home: "/Users/syed") == "~",
+               "Exact home path must compact to ~")
+        expect(ConfigManager.compactHomePath("/Users/syed/Desktop", home: "/Users/syed") == "~/Desktop",
+               "Home subdirectory must compact to ~/...")
+
+        // 3. SnapGeometry.resolveZones must not drop cells on non-2x2 grids with stack presets.
+        let div2x3 = DisplayDivision(columnWeights: [1, 1], rowWeights: [1, 1, 1])
+        let usable = CGRect(x: 0, y: 25, width: 1440, height: 875)
+        let gaps = GapConfig(outerMarginPoints: 8, innerGapPoints: 8)
+        for preset in [DisplayPresetKind.leftMainRightStack, DisplayPresetKind.leftStackRightMain] {
+            let layout = DisplayLayoutConfig(
+                display: DisplaySignature(),
+                presetID: preset.rawValue,
+                division: div2x3
+            )
+            let zones = SnapGeometry.resolveZones(
+                layout: layout,
+                usableAXRect: usable,
+                primaryScreenHeight: 900,
+                gaps: gaps
+            )
+            expect(zones.count == 6, "\(preset.rawValue) on a 2x3 division must return all 6 cells (got \(zones.count))")
+        }
+
+        // 4. PinnedScreenshotWindowController.forceClose() must be idempotent.
+        if let ctx = CGContext(
+            data: nil,
+            width: 4,
+            height: 4,
+            bitsPerComponent: 8,
+            bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let cgImg = ctx.makeImage() {
+            var closeCount = 0
+            let controller = PinnedScreenshotWindowController(image: cgImg) { _ in
+                closeCount += 1
+            }
+            controller.forceClose()
+            controller.forceClose()
+            expect(closeCount == 1, "PinnedScreenshotWindowController.forceClose() called twice must fire onClosed once (got \(closeCount))")
+        }
+
+        // 5. PortScanner.isSameProcess verifies live process identity and rejects mismatches/invalid PIDs.
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let selfName = ProcessInfo.processInfo.processName
+        expect(
+            PortScanner.isSameProcess(pid: selfPID, expectedProcessName: selfName, expectedExecutablePath: Bundle.main.executablePath),
+            "PortScanner.isSameProcess must match current process"
+        )
+        expect(
+            !PortScanner.isSameProcess(pid: selfPID, expectedProcessName: "__not_toolbox_process__", expectedExecutablePath: nil),
+            "PortScanner.isSameProcess must reject mismatched process name"
+        )
+        expect(
+            !PortScanner.isSameProcess(pid: -1, expectedProcessName: selfName, expectedExecutablePath: nil)
+                && !PortScanner.isSameProcess(pid: 99999999, expectedProcessName: selfName, expectedExecutablePath: nil),
+            "PortScanner.isSameProcess must reject invalid/non-existent PIDs"
+        )
     }
 }

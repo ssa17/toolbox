@@ -802,6 +802,16 @@ struct CallControlsSettingsView: View {
                         let cleanBundle = uiState.selectedBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !cleanName.isEmpty, !cleanBundle.isEmpty else { return }
 
+                        let existingBundles = Set(
+                            configManager.config.callControls.appShortcutMappings
+                                .flatMap(\.bundleIdentifiers)
+                                .map { $0.lowercased() }
+                        )
+                        guard !existingBundles.contains(cleanBundle.lowercased()) else {
+                            resetAddAppState()
+                            return
+                        }
+
                         let entry = CallAppShortcutMapping(
                             appName: cleanName,
                             bundleIdentifier: cleanBundle,

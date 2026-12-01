@@ -8,10 +8,6 @@ enum DragMoveConfirmation: Equatable, Sendable {
     case rejectedResizeOrSelection
 }
 
-private final class DragTapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 private final class DragEventCoalescer: @unchecked Sendable {
     private let lock = NSLock()
     private var pendingDrag: (CGPoint, CGEventFlags, TimeInterval)?
@@ -93,7 +89,7 @@ final class WindowDragTap: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = DragTapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -138,7 +134,22 @@ final class WindowDragTap: @unchecked Sendable {
                 self.backgroundRunLoop = rl
             }
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.withLock {
+                    if self.tapThread === Thread.current {
+                        self.tap = nil
+                        self.runLoopSource = nil
+                        self.backgroundRunLoop = nil
+                    }
+                }
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -151,16 +162,16 @@ final class WindowDragTap: @unchecked Sendable {
             self.tapExitSemaphore = exitSem
         }
         thread.start()
-        readySem.wait()
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             withLock {
                 self.tapThread = nil
                 self.tapExitSemaphore = nil
             }
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {
@@ -295,6 +306,8 @@ final class WindowDragMonitor {
     private var session: ActiveDragSession?
     private var lastSingleClickSnapshot: (windowNumber: Int, pid: pid_t, frameAX: CGRect, timestamp: TimeInterval)?
     private var escKeyMonitor: Any?
+    private var externalZoomDetectionTask: Task<Void, Never>?
+    private var lifecycleGeneration: UInt64 = 0
 
     var preSnapLookup: ((DiscoveredAXWindow) -> CGRect?)?
     var onSnapCommitted: ((DiscoveredAXWindow, ResolvedZone, ConnectedDisplay, TopEdgeTemplateSnapContext?) -> Void)?
@@ -370,6 +383,9 @@ final class WindowDragMonitor {
     }
 
     func stop() {
+        lifecycleGeneration &+= 1
+        externalZoomDetectionTask?.cancel()
+        externalZoomDetectionTask = nil
         dragCoalescer.clearPendingDrag()
         removeEscMonitor()
         session = nil
@@ -937,12 +953,14 @@ final class WindowDragMonitor {
             return true
         }
 
-        Task { @MainActor [weak self] in
+        externalZoomDetectionTask?.cancel()
+        let gen = lifecycleGeneration
+        externalZoomDetectionTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 180_000_000)
-            guard self != nil else { return }
+            guard !Task.isCancelled, let self, self.lifecycleGeneration == gen else { return }
             if evaluateNow() { return }
             try? await Task.sleep(nanoseconds: 220_000_000)
-            guard self != nil else { return }
+            guard !Task.isCancelled, self.lifecycleGeneration == gen else { return }
             _ = evaluateNow()
         }
     }

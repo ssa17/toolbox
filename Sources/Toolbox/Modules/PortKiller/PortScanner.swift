@@ -444,6 +444,64 @@ enum PortScanner {
         return nil
     }
 
+    // MARK: - Live Process Identity Verification
+
+    /// Verifies that `pid` is still alive and matches the scanned process identity before signaling.
+    static func isSameProcess(
+        pid: pid_t,
+        expectedProcessName: String,
+        expectedExecutablePath: String?
+    ) -> Bool {
+        guard pid > 1 else { return false }
+        if Darwin.kill(pid, 0) != 0 && errno == ESRCH {
+            return false
+        }
+
+        let live = inspectProcess(pid: pid)
+        if let expectedPath = expectedExecutablePath, !expectedPath.isEmpty,
+           let livePath = live.executablePath, !livePath.isEmpty {
+            return livePath == expectedPath
+        }
+
+        let expectedTrimmed = expectedProcessName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if expectedTrimmed == "pid \(pid)" {
+            return true
+        }
+
+        let liveName: String? = {
+            if let cmd = live.command, !cmd.isEmpty {
+                return cmd
+            }
+            if let path = live.executablePath, !path.isEmpty {
+                return URL(fileURLWithPath: path).lastPathComponent
+            }
+            let psOut = runCommand("/bin/ps", arguments: ["-p", "\(pid)", "-o", "comm="])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !psOut.isEmpty {
+                return URL(fileURLWithPath: psOut).lastPathComponent
+            }
+            return nil
+        }()
+
+        guard let liveName else { return false }
+        let liveLower = liveName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !expectedTrimmed.isEmpty, !liveLower.isEmpty else { return false }
+        if liveLower == expectedTrimmed {
+            return true
+        }
+        let minPrefixLen = min(expectedTrimmed.count, liveLower.count)
+        if minPrefixLen >= 3 && (liveLower.hasPrefix(expectedTrimmed) || expectedTrimmed.hasPrefix(liveLower)) {
+            return true
+        }
+        if let expectedPath = expectedExecutablePath, !expectedPath.isEmpty {
+            let expectedBase = URL(fileURLWithPath: expectedPath).lastPathComponent.lowercased()
+            if !expectedBase.isEmpty && liveLower == expectedBase {
+                return true
+            }
+        }
+        return false
+    }
+
     // MARK: - Subprocess & libproc
 
     private static func inspectProcess(pid: pid_t) -> ProcessMetadata {
@@ -510,9 +568,8 @@ enum PortScanner {
         process.arguments = arguments
 
         let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
         process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
+        process.standardError = FileHandle.nullDevice
 
         do {
             try process.run()
@@ -520,6 +577,7 @@ enum PortScanner {
             return ""
         }
 
+        try? stdoutPipe.fileHandleForWriting.close()
         let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return String(data: data, encoding: .utf8) ?? ""

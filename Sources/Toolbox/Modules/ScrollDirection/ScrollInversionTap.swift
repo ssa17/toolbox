@@ -3,10 +3,6 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-private final class TapStartState: @unchecked Sendable {
-    var succeeded = false
-}
-
 /// A session-level event tap that inverts scroll wheel events for one device class
 /// (mouse or trackpad) so the two point in opposite directions.
 ///
@@ -76,7 +72,7 @@ final class ScrollInversionTap: @unchecked Sendable {
 
         let readySem = DispatchSemaphore(value: 0)
         let exitSem = DispatchSemaphore(value: 0)
-        let startState = TapStartState()
+        let startState = EventTapStartState()
 
         let thread = Thread { [weak self] in
             guard let self else {
@@ -115,7 +111,22 @@ final class ScrollInversionTap: @unchecked Sendable {
                 self.backgroundRunLoop = rl
             }
 
-            startState.succeeded = true
+            guard startState.markSucceededIfNotTimedOut() else {
+                CGEvent.tapEnable(tap: newTap, enable: false)
+                CFRunLoopRemoveSource(rl, source, .commonModes)
+                CFMachPortInvalidate(newTap)
+                self.withLock {
+                    if self.tapThread === Thread.current {
+                        self.tap = nil
+                        self.runLoopSource = nil
+                        self.backgroundRunLoop = nil
+                    }
+                }
+                readySem.signal()
+                exitSem.signal()
+                return
+            }
+
             readySem.signal()
             CFRunLoopRun()
             exitSem.signal()
@@ -128,16 +139,16 @@ final class ScrollInversionTap: @unchecked Sendable {
             self.tapExitSemaphore = exitSem
         }
         thread.start()
-        readySem.wait()
+        let didSucceed = EventTapStartState.awaitStartup(semaphore: readySem, startState: startState)
 
-        if !startState.succeeded {
+        if !didSucceed {
             _ = exitSem.wait(timeout: .now() + 0.5)
             withLock {
                 self.tapThread = nil
                 self.tapExitSemaphore = nil
             }
         }
-        return startState.succeeded
+        return didSucceed
     }
 
     func uninstall() {
