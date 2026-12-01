@@ -112,6 +112,10 @@ struct DockMinimizeSettingsView: View {
                         configManager.config.dockMinimize.shortcut = newShortcut
                     }
                 }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
             }
             .id(ModuleFocusAnchor.shortcuts.rawValue)
 

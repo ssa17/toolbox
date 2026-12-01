@@ -37,7 +37,12 @@ struct CustomCommandsSettingsView: View {
         let showingBuilder = draft.isAddingNew || commands.isEmpty
 
         VStack(alignment: .leading, spacing: 22) {
-            FeatureSection("Configured Commands", subtitle: "Enable, customize, or run saved commands.") {
+            FeatureSection(
+                "Configured Commands",
+                subtitle: "Enable, customize, or run saved commands.",
+                highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                highlightColor: module.accentColor
+            ) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         if commands.isEmpty {

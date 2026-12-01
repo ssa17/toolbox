@@ -93,6 +93,27 @@ struct ScrollDirectionSettingsView: View {
                 }
             }
 
+            FeatureSection("Shortcut") {
+                SettingRow(
+                    "Toggle shortcut",
+                    subtitle: "Optional global shortcut to turn scroll inversion on or off."
+                ) {
+                    ShortcutRecorderView(
+                        shortcut: configManager.config.scrollDirection.shortcut,
+                        defaultShortcut: ShortcutSpec.none,
+                        sourceID: "scroll_direction",
+                        registrationKey: module.hotKeyName
+                    ) { newShortcut in
+                        configManager.config.scrollDirection.shortcut = newShortcut
+                    }
+                }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
+            }
+            .id(ModuleFocusAnchor.shortcuts.rawValue)
+
             FeatureSection(
                 "Interactive Scroll Test",
                 subtitle: "Hover and scroll with your mouse or trackpad to verify which device class macOS reports."
@@ -127,23 +148,6 @@ struct ScrollDirectionSettingsView: View {
                     }
                 }
             }
-
-            FeatureSection("Shortcut") {
-                SettingRow(
-                    "Toggle shortcut",
-                    subtitle: "Optional global shortcut to turn scroll inversion on or off."
-                ) {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.scrollDirection.shortcut,
-                        defaultShortcut: ShortcutSpec.none,
-                        sourceID: "scroll_direction",
-                        registrationKey: module.hotKeyName
-                    ) { newShortcut in
-                        configManager.config.scrollDirection.shortcut = newShortcut
-                    }
-                }
-            }
-            .id(ModuleFocusAnchor.shortcuts.rawValue)
         }
     }
 

@@ -165,7 +165,7 @@ struct DeveloperToolsView: View {
                             .toolboxFont(.callout.weight(.medium))
                         Spacer()
                         Button("View in Settings →") {
-                            MainWindowController.shared.show(destination: .settings)
+                            MainWindowController.shared.show(settingsAnchor: SoftwareUpdatesAnchorID)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)

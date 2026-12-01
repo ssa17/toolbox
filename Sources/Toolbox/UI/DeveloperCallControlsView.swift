@@ -107,7 +107,7 @@ struct DeveloperCallControlsView: View {
                                 configManager.config.callControls.showVideoInFloatingIndicator.toggle()
                             },
                             onOpenSettings: {
-                                MainWindowController.shared.show(destination: .module(callControls.id))
+                                MainWindowController.shared.show(module: callControls.id, focusing: .floatingPill)
                             },
                             onResetPosition: {
                                 callControls.resetFloatingPillPosition()

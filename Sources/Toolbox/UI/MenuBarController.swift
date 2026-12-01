@@ -461,7 +461,11 @@ final class MenuBarController: NSObject {
             layoutRevision: layoutAnimator.revision,
             onOpenDashboard: { [weak self] destination in
                 self?.closeMenu()
-                MainWindowController.shared.show(destination: destination)
+                if destination == .shortcuts {
+                    MainWindowController.shared.show(shortcutsAnchor: .hyperKey)
+                } else {
+                    MainWindowController.shared.show(destination: destination)
+                }
             },
             onClosePopover: { [weak self] _ in
                 self?.closeMenu()

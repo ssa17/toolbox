@@ -100,7 +100,7 @@ private final class ShortcutsHubUIState: ObservableObject {
         highlightClearTask?.cancel()
         highlightedDescriptorID = descriptorID
         highlightClearTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1.8))
+            try? await Task.sleep(for: .seconds(1.4))
             guard !Task.isCancelled else { return }
             if self?.highlightedDescriptorID == descriptorID {
                 self?.highlightedDescriptorID = nil
@@ -191,6 +191,7 @@ struct ShortcutsHubView: View {
                     )
 
                     CapsLockHyperKeySectionView()
+                        .id(ShortcutsHubAnchor.hyperKey.rawValue)
 
                     visualKeyMapSection(descriptors: descriptors, scrollProxy: scrollProxy)
 
@@ -199,6 +200,12 @@ struct ShortcutsHubView: View {
                     footerSection
                 }
                 .padding(22)
+            }
+            .onAppear {
+                handlePendingShortcutsAnchor(scrollProxy: scrollProxy)
+            }
+            .onChange(of: navState.pendingShortcutsAnchor) { _, _ in
+                handlePendingShortcutsAnchor(scrollProxy: scrollProxy)
             }
             .onDisappear {
                 uiState.stopPressKeyToFind()
@@ -855,7 +862,7 @@ struct ShortcutsHubView: View {
                         if index > 0 {
                             Divider()
                         }
-                        descriptorRow(descriptor)
+                        descriptorRow(descriptor, accentColor: module.accentColor)
                     }
 
                     if !secondary.isEmpty {
@@ -892,7 +899,7 @@ struct ShortcutsHubView: View {
                                 if index > 0 || !primary.isEmpty {
                                     Divider()
                                 }
-                                descriptorRow(descriptor)
+                                descriptorRow(descriptor, accentColor: module.accentColor)
                             }
                         }
                     }
@@ -901,7 +908,7 @@ struct ShortcutsHubView: View {
         }
     }
 
-    private func descriptorRow(_ descriptor: ShortcutDescriptor) -> some View {
+    private func descriptorRow(_ descriptor: ShortcutDescriptor, accentColor: Color) -> some View {
         let currentSpec = descriptor.read(configManager.config)
         let isHighlighted = uiState.highlightedDescriptorID == descriptor.id
 
@@ -919,17 +926,7 @@ struct ShortcutsHubView: View {
                 assignShortcut(next, to: descriptor)
             }
         }
-        .padding(.horizontal, isHighlighted ? 8 : 0)
-        .padding(.vertical, isHighlighted ? 4 : 0)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isHighlighted ? Color.indigo.opacity(0.16) : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isHighlighted ? Color.indigo.opacity(0.55) : Color.clear, lineWidth: 1)
-        )
-        .animation(.easeInOut(duration: 0.2), value: isHighlighted)
+        .toolboxRowHighlight(isHighlighted, color: accentColor)
         .id(descriptor.id)
     }
 
@@ -1001,6 +998,24 @@ struct ShortcutsHubView: View {
         DispatchQueue.main.async {
             withAnimation(.easeInOut(duration: 0.22)) {
                 scrollProxy.scrollTo(descriptor.id, anchor: .center)
+            }
+        }
+    }
+
+    private func handlePendingShortcutsAnchor(scrollProxy: ScrollViewProxy) {
+        guard let pending = navState.pendingShortcutsAnchor else { return }
+        let targetID = pending.anchor.rawValue
+        let requestID = pending.id
+        let highlightKey = AnchorHighlightState.shortcutsKey(pending.anchor)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            MainActor.assumeIsolated {
+                withAnimation(.easeInOut(duration: 0.24)) {
+                    scrollProxy.scrollTo(targetID, anchor: .top)
+                }
+                AnchorHighlightState.shared.flash(key: highlightKey)
+                if navState.pendingShortcutsAnchor?.id == requestID {
+                    navState.pendingShortcutsAnchor = nil
+                }
             }
         }
     }

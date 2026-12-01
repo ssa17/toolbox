@@ -314,11 +314,13 @@ struct ModuleDetailContainerView: View {
         }
         let targetID = pending.anchor.rawValue
         let requestID = pending.id
+        let highlightKey = AnchorHighlightState.moduleKey(moduleID: module.id, anchor: pending.anchor)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             MainActor.assumeIsolated {
                 withAnimation(.easeInOut(duration: 0.24)) {
                     scrollProxy.scrollTo(targetID, anchor: .top)
                 }
+                AnchorHighlightState.shared.flash(key: highlightKey)
                 if navState.pendingModuleFocus?.id == requestID {
                     navState.pendingModuleFocus = nil
                 }

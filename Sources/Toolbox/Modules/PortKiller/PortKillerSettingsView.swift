@@ -56,8 +56,8 @@ struct PortKillerSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            killSignalSection
             shortcutAndBehaviorSection
+            killSignalSection
             favoritePortsSection
             livePortsSection
         }
@@ -154,6 +154,10 @@ struct PortKillerSettingsView: View {
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
+            .toolboxRowAnchorHighlight(
+                key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                color: module.accentColor
+            )
 
             Divider()
 

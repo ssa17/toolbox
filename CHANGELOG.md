@@ -9,7 +9,11 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **Deep-link navigation** — menu bar quick actions and Dashboard cards now jump straight to the relevant section: Hyper Key opens the Keyboard Shortcuts hub at the Hyper Key section, "Open Feature" from the hub opens the module's Shortcut section, and the Call Controls floating pill opens Settings at the Floating Pill section, each with a brief accent highlight flash
+
 ### Changed
+- **Module settings pages** — Keep Awake, Scroll Direction, Window Snapper, and Port Killer now show their Shortcut section first, and every module's Shortcut section is a highlighted deep-link target
 - **Status Bar Menu** — slimmer default layout: only Screen OCR and Quick Screenshot rows show by default; Clipboard and Keep Awake stay as one-click Quick Action buttons. A "Customize Menu…" row at the bottom of the menu opens the Status Bar Menu customizer directly in Settings
 - **Status Bar Menu** — the one-click "Ports" Quick Action button was removed (Port Killer is disabled by default); re-enable the module in the Dashboard/Settings and make it visible in the Status Bar Menu customizer to reach it
 - **Status Bar Menu** — Call Controls' "Mic Live/Muted + Cycle Output" quick actions now appear only when Call Controls is enabled and visible in the menu (previously they appeared whenever the module was enabled, even with the row hidden)

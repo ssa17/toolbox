@@ -21,7 +21,9 @@ struct CapsLockHyperKeySectionView: View {
         let isEnabled = configManager.config.hyperKey.enabled
         FeatureSection(
             "Caps Lock Hyper Key",
-            subtitle: "Turn Caps Lock into a dual-role modifier key: hold for a chord, or tap quickly for Caps Lock or Escape."
+            subtitle: "Turn Caps Lock into a dual-role modifier key: hold for a chord, or tap quickly for Caps Lock or Escape.",
+            highlightKey: AnchorHighlightState.shortcutsKey(.hyperKey),
+            highlightColor: .indigo
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 SettingRow(

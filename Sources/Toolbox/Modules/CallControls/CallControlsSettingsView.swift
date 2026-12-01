@@ -298,7 +298,9 @@ struct CallControlsSettingsView: View {
 
         return FeatureSection(
             "MY MIC & VIDEO KEYBINDS",
-            subtitle: "Set your own Mic and Video shortcuts once and use them in any app to toggle your mic and override enabled call apps."
+            subtitle: "Set your own Mic and Video shortcuts once and use them in any app to toggle your mic and override enabled call apps.",
+            highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+            highlightColor: module.accentColor
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 keybindReadinessStrip(cfg: cfg)
@@ -388,6 +390,7 @@ struct CallControlsSettingsView: View {
                 }
             }
         }
+        .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
     private var overrideScopeSection: some View {
@@ -430,7 +433,6 @@ struct CallControlsSettingsView: View {
                 }
             }
         }
-        .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
     @ViewBuilder
@@ -1139,7 +1141,9 @@ struct CallControlsSettingsView: View {
     private var floatingPillAndNotificationsSection: some View {
         FeatureSection(
             "FLOATING PILL & NOTIFICATIONS",
-            subtitle: "Customize the floating Mic & Camera badge and HUD toast confirmations."
+            subtitle: "Customize the floating Mic & Camera badge and HUD toast confirmations.",
+            highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .floatingPill),
+            highlightColor: module.accentColor
         ) {
             VStack(spacing: 0) {
                 SettingRow(
@@ -1230,6 +1234,7 @@ struct CallControlsSettingsView: View {
                 }
             }
         }
+        .id(ModuleFocusAnchor.floatingPill.rawValue)
     }
 
     private var typingGuardAndFallbackSection: some View {

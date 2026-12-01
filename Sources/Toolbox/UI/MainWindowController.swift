@@ -37,6 +37,7 @@ enum WindowNavigationDirection: Equatable {
 
 enum ModuleFocusAnchor: String, Hashable, Sendable {
     case shortcuts = "toolbox.anchor.shortcuts"
+    case floatingPill = "toolbox.anchor.floatingPill"
 }
 
 struct PendingModuleFocus: Equatable, Sendable {
@@ -54,6 +55,9 @@ struct PendingModuleFocus: Equatable, Sendable {
 /// Scroll anchor used for the Status Bar Menu customizer section on the Settings page.
 let StatusBarMenuAnchorID = "toolbox.anchor.statusBarMenu"
 
+/// Scroll anchor used for the Software Updates section on the Settings page.
+let SoftwareUpdatesAnchorID = "toolbox.anchor.softwareUpdates"
+
 /// One-shot request to scroll the Settings page to a specific section.
 struct PendingSettingsAnchor: Equatable, Sendable {
     let id: UUID
@@ -65,6 +69,88 @@ struct PendingSettingsAnchor: Equatable, Sendable {
     }
 }
 
+enum ShortcutsHubAnchor: String, Hashable, Sendable {
+    case hyperKey = "toolbox.anchor.hyperKey"
+}
+
+/// One-shot request to scroll the Keyboard Shortcuts hub to a specific section.
+struct PendingShortcutsAnchor: Equatable, Sendable {
+    let id: UUID
+    let anchor: ShortcutsHubAnchor
+
+    init(id: UUID = UUID(), anchor: ShortcutsHubAnchor) {
+        self.id = id
+        self.anchor = anchor
+    }
+}
+
+/// Coordinates subtle accent-tinted highlight flashes after deep-link auto-scrolling lands.
+@MainActor
+final class AnchorHighlightState: ObservableObject {
+    static let shared = AnchorHighlightState()
+
+    @Published private(set) var activeKey: String? = nil
+
+    private var activeToken: UUID?
+    private var flashTask: Task<Void, Never>?
+
+    private init() {}
+
+    static func moduleKey(moduleID: String, anchor: ModuleFocusAnchor) -> String {
+        "\(moduleID).\(anchor.rawValue)"
+    }
+
+    static func settingsKey(_ anchorID: String) -> String {
+        "settings.\(anchorID)"
+    }
+
+    static func shortcutsKey(_ anchor: ShortcutsHubAnchor) -> String {
+        "shortcuts.\(anchor.rawValue)"
+    }
+
+    func flash(
+        key: String,
+        delay: Duration = .milliseconds(160),
+        hold: Duration = .milliseconds(1300)
+    ) {
+        flashTask?.cancel()
+        activeKey = nil
+        let token = UUID()
+        activeToken = token
+
+        if delay <= .zero {
+            activeKey = key
+            flashTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: hold)
+                guard !Task.isCancelled, let self, self.activeToken == token else { return }
+                if self.activeKey == key {
+                    self.activeKey = nil
+                }
+            }
+            return
+        }
+
+        flashTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.activeToken == token else { return }
+            self.activeKey = key
+
+            try? await Task.sleep(for: hold)
+            guard !Task.isCancelled, self.activeToken == token else { return }
+            if self.activeKey == key {
+                self.activeKey = nil
+            }
+        }
+    }
+
+    func clear() {
+        flashTask?.cancel()
+        flashTask = nil
+        activeToken = nil
+        activeKey = nil
+    }
+}
+
 @MainActor
 final class NavigationState: ObservableObject {
     private static let maxHistoryCount = 50
@@ -72,6 +158,7 @@ final class NavigationState: ObservableObject {
     @Published var selection: SidebarDestination = .dashboard
     @Published var pendingModuleFocus: PendingModuleFocus? = nil
     @Published var pendingSettingsAnchor: PendingSettingsAnchor? = nil
+    @Published var pendingShortcutsAnchor: PendingShortcutsAnchor? = nil
     @Published var isSidebarVisible: Bool = true
     @Published var isCompactDrawerOpen: Bool = false
     @Published var isCompactLayout: Bool = false
@@ -105,6 +192,7 @@ final class NavigationState: ObservableObject {
     }
 
     func navigate(to destination: SidebarDestination) {
+        AnchorHighlightState.shared.clear()
         isCompactDrawerOpen = false
         guard destination != selection else { return }
         pushHistory(selection)
@@ -117,15 +205,29 @@ final class NavigationState: ObservableObject {
         navigate(to: .module(moduleID))
     }
 
-    /// Open the Settings page scrolled to the Status Bar Menu customizer.
+    /// Open the Settings page scrolled to a specific section anchor.
     @MainActor
-    func navigate(toMenuCustomizer anchorID: String) {
+    func navigate(toSettingsAnchor anchorID: String) {
         pendingSettingsAnchor = PendingSettingsAnchor(anchorID: anchorID)
         navigate(to: .settings)
     }
 
+    /// Open the Settings page scrolled to the Status Bar Menu customizer.
+    @MainActor
+    func navigate(toMenuCustomizer anchorID: String) {
+        navigate(toSettingsAnchor: anchorID)
+    }
+
+    /// Open the Keyboard Shortcuts hub scrolled to a specific section anchor.
+    @MainActor
+    func navigate(toShortcutsAnchor anchor: ShortcutsHubAnchor) {
+        pendingShortcutsAnchor = PendingShortcutsAnchor(anchor: anchor)
+        navigate(to: .shortcuts)
+    }
+
     @discardableResult
     func goBack() -> Bool {
+        AnchorHighlightState.shared.clear()
         if let previous = history.popLast() {
             pushForward(selection)
             selection = previous
@@ -140,6 +242,7 @@ final class NavigationState: ObservableObject {
 
     @discardableResult
     func goForward() -> Bool {
+        AnchorHighlightState.shared.clear()
         guard let next = forwardHistory.popLast() else { return false }
         pushHistory(selection)
         selection = next
@@ -161,11 +264,13 @@ final class NavigationState: ObservableObject {
     }
 
     internal func resetHistoryForTesting(selection: SidebarDestination = .dashboard) {
+        AnchorHighlightState.shared.clear()
         history.removeAll()
         forwardHistory.removeAll()
         self.selection = selection
         pendingModuleFocus = nil
         pendingSettingsAnchor = nil
+        pendingShortcutsAnchor = nil
     }
 
     private func pushHistory(_ destination: SidebarDestination) {
@@ -485,6 +590,24 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Opens or focuses the main window on a module page scrolled to a specific section anchor.
+    func show(module moduleID: String, focusing anchor: ModuleFocusAnchor) {
+        navState.navigate(toModule: moduleID, focusing: anchor)
+        show(destination: nil)
+    }
+
+    /// Opens or focuses the main window on the Settings page scrolled to a specific section anchor.
+    func show(settingsAnchor anchorID: String) {
+        navState.navigate(toSettingsAnchor: anchorID)
+        show(destination: nil)
+    }
+
+    /// Opens or focuses the main window on the Keyboard Shortcuts hub scrolled to a specific section anchor.
+    func show(shortcutsAnchor anchor: ShortcutsHubAnchor) {
+        navState.navigate(toShortcutsAnchor: anchor)
+        show(destination: nil)
+    }
+
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         NSSize(
             width: max(frameSize.width, Self.minimumContentSize.width),
@@ -730,7 +853,7 @@ struct MainSplitView: View {
                     DashboardView(
                         onSelectModule: { id in
                             if id == "hyper_key" {
-                                navState.navigate(to: .shortcuts)
+                                navState.navigate(toShortcutsAnchor: .hyperKey)
                             } else {
                                 navState.navigate(to: .module(id))
                             }
@@ -1048,6 +1171,9 @@ struct MainSplitView: View {
                 .padding(12)
             }
             .background(Color.primary.opacity(0.03))
+            .onAppear {
+                proxy.scrollTo(navState.selection)
+            }
             .onChange(of: navState.selection) { _, destination in
                 proxy.scrollTo(destination)
             }

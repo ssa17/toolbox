@@ -388,7 +388,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         }
         floatingIndicator.onOpenSettings = { [weak self] in
             guard let self else { return }
-            MainWindowController.shared.show(destination: .module(self.id))
+            MainWindowController.shared.show(module: self.id, focusing: .floatingPill)
         }
         floatingIndicator.onHidePill = { [weak self] in
             guard let self else { return }

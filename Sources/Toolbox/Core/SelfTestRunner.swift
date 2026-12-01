@@ -9461,6 +9461,62 @@ enum SelfTestRunner {
             "navigate(toModule:focusing:) must set pendingModuleFocus for shortcuts anchor"
         )
 
+        // Targeted navigation to Call Controls floating pill anchor
+        nav.navigate(toModule: "call_controls", focusing: .floatingPill)
+        expect(nav.selection == .module("call_controls"), "navigate(toModule:focusing:.floatingPill) must select call_controls")
+        expect(
+            nav.pendingModuleFocus?.moduleID == "call_controls" && nav.pendingModuleFocus?.anchor == .floatingPill,
+            "navigate(toModule:focusing:.floatingPill) must set pendingModuleFocus for floatingPill anchor"
+        )
+
+        // Targeted navigation to Settings section anchors
+        nav.navigate(toSettingsAnchor: SoftwareUpdatesAnchorID)
+        expect(nav.selection == .settings, "navigate(toSettingsAnchor:) must select .settings")
+        expect(
+            nav.pendingSettingsAnchor?.anchorID == SoftwareUpdatesAnchorID,
+            "navigate(toSettingsAnchor:) must set pendingSettingsAnchor for SoftwareUpdatesAnchorID"
+        )
+
+        nav.navigate(toMenuCustomizer: StatusBarMenuAnchorID)
+        expect(nav.selection == .settings, "navigate(toMenuCustomizer:) must keep .settings selected")
+        expect(
+            nav.pendingSettingsAnchor?.anchorID == StatusBarMenuAnchorID,
+            "navigate(toMenuCustomizer:) must set pendingSettingsAnchor for StatusBarMenuAnchorID"
+        )
+
+        // Targeted navigation to Shortcuts Hub section anchors
+        nav.navigate(toShortcutsAnchor: .hyperKey)
+        expect(nav.selection == .shortcuts, "navigate(toShortcutsAnchor:) must select .shortcuts")
+        expect(
+            nav.pendingShortcutsAnchor?.anchor == .hyperKey,
+            "navigate(toShortcutsAnchor:) must set pendingShortcutsAnchor for .hyperKey"
+        )
+
+        nav.resetHistoryForTesting()
+        expect(
+            nav.pendingModuleFocus == nil && nav.pendingSettingsAnchor == nil && nav.pendingShortcutsAnchor == nil,
+            "resetHistoryForTesting must clear all pending focus anchors"
+        )
+
+        // AnchorHighlightState key builders, immediate flash, and clear on navigation
+        let modKey = AnchorHighlightState.moduleKey(moduleID: "port_killer", anchor: .shortcuts)
+        let settingsKey = AnchorHighlightState.settingsKey(SoftwareUpdatesAnchorID)
+        let shortcutsKey = AnchorHighlightState.shortcutsKey(.hyperKey)
+        expect(modKey == "port_killer.\(ModuleFocusAnchor.shortcuts.rawValue)", "AnchorHighlightState.moduleKey format mismatch")
+        expect(settingsKey == "settings.\(SoftwareUpdatesAnchorID)", "AnchorHighlightState.settingsKey format mismatch")
+        expect(shortcutsKey == "shortcuts.\(ShortcutsHubAnchor.hyperKey.rawValue)", "AnchorHighlightState.shortcutsKey format mismatch")
+
+        let highlightState = AnchorHighlightState.shared
+        highlightState.flash(key: modKey, delay: .zero, hold: .seconds(5))
+        expect(highlightState.activeKey == modKey, "AnchorHighlightState.flash(delay: .zero) must activate activeKey immediately")
+        nav.navigate(to: .module("clipboard"))
+        expect(highlightState.activeKey == nil, "NavigationState.navigate must clear AnchorHighlightState.activeKey")
+        highlightState.flash(key: settingsKey, delay: .zero, hold: .seconds(5))
+        expect(highlightState.activeKey == settingsKey, "AnchorHighlightState.flash(delay: .zero) must activate settingsKey")
+        highlightState.clear()
+        expect(highlightState.activeKey == nil, "AnchorHighlightState.clear() must reset activeKey to nil")
+        nav.resetHistoryForTesting()
+
         // Input Monitoring awaiting / quit-and-reopen guard under diagnostic mode
         let pm = PermissionsManager.shared
         expect(PermissionsManager.isRunningInDiagnosticMode, "--self-test must run under isRunningInDiagnosticMode")

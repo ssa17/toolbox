@@ -1002,15 +1002,21 @@ struct SectionCard<Content: View>: View {
 struct FeatureSection<Content: View>: View {
     let title: String
     var subtitle: String? = nil
+    var highlightKey: String? = nil
+    var highlightColor: Color = ToolboxTheme.accentBlue
     let content: () -> Content
 
     init(
         _ title: String,
         subtitle: String? = nil,
+        highlightKey: String? = nil,
+        highlightColor: Color = ToolboxTheme.accentBlue,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.highlightKey = highlightKey
+        self.highlightColor = highlightColor
         self.content = content
     }
 
@@ -1018,8 +1024,15 @@ struct FeatureSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             FeatureSectionHeader(title: title, subtitle: subtitle)
 
-            SectionCard {
-                content()
+            if let highlightKey {
+                SectionCard {
+                    content()
+                }
+                .modifier(ToolboxSectionAnchorHighlightModifier(key: highlightKey, color: highlightColor))
+            } else {
+                SectionCard {
+                    content()
+                }
             }
         }
     }
@@ -1889,5 +1902,69 @@ extension NSWindow {
             }
         }
         return nil
+    }
+}
+
+private struct ToolboxRowAnchorHighlightModifier: ViewModifier {
+    let key: String
+    let color: Color
+    let cornerRadius: CGFloat
+    @ObservedObject private var highlightState = AnchorHighlightState.shared
+
+    func body(content: Content) -> some View {
+        content.toolboxRowHighlight(
+            highlightState.activeKey == key,
+            color: color,
+            cornerRadius: cornerRadius
+        )
+    }
+}
+
+private struct ToolboxSectionAnchorHighlightModifier: ViewModifier {
+    let key: String
+    let color: Color
+    @ObservedObject private var highlightState = AnchorHighlightState.shared
+
+    func body(content: Content) -> some View {
+        let isHighlighted = highlightState.activeKey == key
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: ToolboxTheme.cardCornerRadius)
+                    .fill(color.opacity(isHighlighted ? 0.11 : 0))
+                    .allowsHitTesting(false)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ToolboxTheme.cardCornerRadius)
+                    .strokeBorder(color.opacity(isHighlighted ? 0.48 : 0), lineWidth: 1.25)
+                    .allowsHitTesting(false)
+            )
+            .animation(isHighlighted ? .easeOut(duration: 0.18) : .easeOut(duration: 0.55), value: isHighlighted)
+    }
+}
+
+extension View {
+    /// Applies a subtle, non-layout-shifting accent highlight pill behind a settings row.
+    func toolboxRowHighlight(_ isHighlighted: Bool, color: Color, cornerRadius: CGFloat = 8) -> some View {
+        self
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(color.opacity(isHighlighted ? 0.12 : 0))
+                    .padding(.horizontal, -8)
+                    .padding(.vertical, -5)
+                    .allowsHitTesting(false)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(color.opacity(isHighlighted ? 0.48 : 0), lineWidth: 1)
+                    .padding(.horizontal, -8)
+                    .padding(.vertical, -5)
+                    .allowsHitTesting(false)
+            )
+            .animation(isHighlighted ? .easeOut(duration: 0.18) : .easeOut(duration: 0.55), value: isHighlighted)
+    }
+
+    /// Highlights this row briefly whenever `AnchorHighlightState.shared.activeKey` matches `key`.
+    func toolboxRowAnchorHighlight(key: String, color: Color, cornerRadius: CGFloat = 8) -> some View {
+        modifier(ToolboxRowAnchorHighlightModifier(key: key, color: color, cornerRadius: cornerRadius))
     }
 }

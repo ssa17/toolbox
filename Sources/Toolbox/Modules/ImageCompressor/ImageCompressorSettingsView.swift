@@ -84,7 +84,12 @@ struct ImageCompressorSettingsView: View {
                         .pointerCursor()
                 }
             }
+            .toolboxRowAnchorHighlight(
+                key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                color: module.accentColor
+            )
         }
+        .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
     // MARK: - Format, Quality & Resize

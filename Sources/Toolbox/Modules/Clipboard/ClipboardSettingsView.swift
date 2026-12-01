@@ -123,6 +123,10 @@ struct ClipboardSettingsView: View {
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
 
                 Divider()
 
@@ -158,6 +162,7 @@ struct ClipboardSettingsView: View {
                     }
                 }
             }
+            .id(ModuleFocusAnchor.shortcuts.rawValue)
 
             FeatureCardGridSection(
                 "Copy Detection Speed",
@@ -215,7 +220,6 @@ struct ClipboardSettingsView: View {
                     }
                 }
             }
-            .id(ModuleFocusAnchor.shortcuts.rawValue)
 
             FeatureSection("History & Privacy", subtitle: "Control retention limits, password manager filtering, and local storage.") {
                 VStack(alignment: .leading, spacing: 8) {

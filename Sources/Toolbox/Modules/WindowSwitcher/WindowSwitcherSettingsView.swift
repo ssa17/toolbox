@@ -104,6 +104,10 @@ struct WindowSwitcherSettingsView: View {
                     configManager.config.windowSwitcher.currentAppOnlyShortcut = newShortcut
                 }
             }
+            .toolboxRowAnchorHighlight(
+                key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                color: module.accentColor
+            )
 
             Divider()
 

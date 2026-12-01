@@ -165,7 +165,9 @@ struct SettingsView: View {
 
                 FeatureSection(
                     "Status Bar Menu",
-                    subtitle: "Choose which features appear in the menu bar popover and reorder them."
+                    subtitle: "Choose which features appear in the menu bar popover and reorder them.",
+                    highlightKey: AnchorHighlightState.settingsKey(StatusBarMenuAnchorID),
+                    highlightColor: ToolboxTheme.accentBlue
                 ) {
                     statusBarMenuCustomizer
                 }
@@ -180,7 +182,12 @@ struct SettingsView: View {
                     }
                 }
 
-                FeatureSection("Software Updates", subtitle: "Checks GitHub Releases silently in the background.") {
+                FeatureSection(
+                    "Software Updates",
+                    subtitle: "Checks GitHub Releases silently in the background.",
+                    highlightKey: AnchorHighlightState.settingsKey(SoftwareUpdatesAnchorID),
+                    highlightColor: ToolboxTheme.accentBlue
+                ) {
                     SoftwareUpdateStatusContent()
 
                     if updateManager.isSparkleAvailable {
@@ -197,6 +204,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .id(SoftwareUpdatesAnchorID)
 
                 FeatureSection("About Toolbox") {
                     HStack(spacing: 14) {
@@ -309,11 +317,13 @@ struct SettingsView: View {
         guard let pending = navState.pendingSettingsAnchor else { return }
         let targetID = pending.anchorID
         let requestID = pending.id
+        let highlightKey = AnchorHighlightState.settingsKey(targetID)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             MainActor.assumeIsolated {
                 withAnimation(.easeInOut(duration: 0.24)) {
                     scrollProxy.scrollTo(targetID, anchor: .top)
                 }
+                AnchorHighlightState.shared.flash(key: highlightKey)
                 if navState.pendingSettingsAnchor?.id == requestID {
                     navState.pendingSettingsAnchor = nil
                 }

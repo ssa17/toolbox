@@ -105,6 +105,60 @@ struct KeepAwakeSettingsView: View {
                 }
             }
 
+            FeatureSection("Shortcut & Defaults") {
+                SettingRow("Toggle shortcut") {
+                    ShortcutRecorderView(
+                        shortcut: configManager.config.keepAwake.shortcut,
+                        defaultShortcut: ShortcutSpec(key: "k", modifiers: [.command, .option]),
+                        sourceID: "keep_awake",
+                        registrationKey: "keep_awake.toggle"
+                    ) { newShortcut in
+                        configManager.config.keepAwake.shortcut = newShortcut
+                    }
+                }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
+
+                Divider()
+
+                SettingRow("Default duration", subtitle: "Duration used when toggling Keep Awake from the shortcut or menu bar.") {
+                    HStack(spacing: 6) {
+                        ForEach(durations, id: \.minutes) { option in
+                            ToolboxPresetChip(
+                                label: option.shortLabel,
+                                isSelected: configManager.config.keepAwake.defaultDurationMinutes == option.minutes,
+                                accentColor: module.accentColor
+                            ) {
+                                configManager.config.keepAwake.defaultDurationMinutes = option.minutes
+                            }
+                        }
+                    }
+                }
+
+                if configManager.config.keepAwake.strategy != .smartMouseJiggle {
+                    Divider()
+
+                    SettingRow("Also prevent display sleep", subtitle: "Keeps your screen from dimming or turning off while Keep Awake is active.") {
+                        Toggle("", isOn: $configManager.config.keepAwake.preventDisplaySleep)
+                            .labelsHidden()
+                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                            .pointerCursor()
+                    }
+                }
+
+                Divider()
+
+                SettingRow("Activate when Toolbox launches") {
+                    Toggle("", isOn: $configManager.config.keepAwake.activeOnLaunch)
+                        .labelsHidden()
+                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                        .pointerCursor()
+                }
+            }
+            .id(ModuleFocusAnchor.shortcuts.rawValue)
+
             FeatureSection("Display Sleep & Timing", subtitle: "Reads your Mac power settings so nudges fire just before the screen turns off.") {
                 SettingRow("Detected Display Sleep", subtitle: module.powerInfo.summaryText) {
                     Button("Refresh") {
@@ -150,57 +204,7 @@ struct KeepAwakeSettingsView: View {
                     }
                 }
             }
-
-            FeatureSection("Shortcut & Defaults") {
-                SettingRow("Toggle shortcut") {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.keepAwake.shortcut,
-                        defaultShortcut: ShortcutSpec(key: "k", modifiers: [.command, .option]),
-                        sourceID: "keep_awake",
-                        registrationKey: "keep_awake.toggle"
-                    ) { newShortcut in
-                        configManager.config.keepAwake.shortcut = newShortcut
-                    }
-                }
-
-                Divider()
-
-                SettingRow("Default duration", subtitle: "Duration used when toggling Keep Awake from the shortcut or menu bar.") {
-                    HStack(spacing: 6) {
-                        ForEach(durations, id: \.minutes) { option in
-                            ToolboxPresetChip(
-                                label: option.shortLabel,
-                                isSelected: configManager.config.keepAwake.defaultDurationMinutes == option.minutes,
-                                accentColor: module.accentColor
-                            ) {
-                                configManager.config.keepAwake.defaultDurationMinutes = option.minutes
-                            }
-                        }
-                    }
-                }
-
-                if configManager.config.keepAwake.strategy != .smartMouseJiggle {
-                    Divider()
-
-                    SettingRow("Also prevent display sleep", subtitle: "Keeps your screen from dimming or turning off while Keep Awake is active.") {
-                        Toggle("", isOn: $configManager.config.keepAwake.preventDisplaySleep)
-                            .labelsHidden()
-                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                            .pointerCursor()
-                    }
-                }
-
-                Divider()
-
-                SettingRow("Activate when Toolbox launches") {
-                    Toggle("", isOn: $configManager.config.keepAwake.activeOnLaunch)
-                        .labelsHidden()
-                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                        .pointerCursor()
-                }
-            }
         }
-        .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
     private func strategyCard(

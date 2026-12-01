@@ -3133,46 +3133,6 @@ struct WindowSnapperSettingsView: View {
     private var shortcutsAndHistoryTab: some View {
         let cfg = configManager.config.windowSnapper
 
-        FeatureCardGridSection(
-            "Shortcut Preset",
-            subtitle: "Apply conflict-free Control + Option + Command chords or switch to classic Rectangle-style bindings."
-        ) {
-            ToolboxAdaptiveCardGrid(wideColumns: 3, narrowColumns: 1, wideMinWidth: 520, spacing: 10) {
-                SelectableOptionCard(
-                    title: WindowSnapperShortcutPreset.toolboxSafe.label,
-                    subtitle: "Control + Option + Command chords designed to avoid macOS, Terminal, and IDE shortcut collisions.",
-                    symbolName: "keyboard.badge.ellipsis",
-                    accentColor: module.accentColor,
-                    badge: "Conflict-Free",
-                    isSelected: cfg.hotKeys == WindowSnapperHotKeys.toolboxSafe
-                ) {
-                    module.applyShortcutPreset(.toolboxSafe)
-                }
-
-                SelectableOptionCard(
-                    title: WindowSnapperShortcutPreset.rectangleStyle.label,
-                    subtitle: "Familiar Control + Option arrow keys, Return to maximize, and classic corner or display chords.",
-                    symbolName: "rectangle.split.2x1",
-                    accentColor: module.accentColor,
-                    badge: "Classic",
-                    isSelected: cfg.hotKeys == WindowSnapperHotKeys.rectangleStyle
-                ) {
-                    module.applyShortcutPreset(.rectangleStyle)
-                }
-
-                SelectableOptionCard(
-                    title: WindowSnapperShortcutPreset.manual.label,
-                    subtitle: "Start with empty shortcut slots so you can bind only the specific window placements you want.",
-                    symbolName: "slider.horizontal.3",
-                    accentColor: module.accentColor,
-                    badge: "Unbound",
-                    isSelected: cfg.hotKeys == WindowSnapperHotKeys.unbound
-                ) {
-                    module.applyShortcutPreset(.manual)
-                }
-            }
-        }
-
         FeatureSection(
             "Keyboard Snapping Behavior",
             subtitle: "Hold shortcut modifiers to preview & cycle zones, release to snap, or press ⌫ Backspace to cancel."
@@ -3186,6 +3146,10 @@ struct WindowSnapperSettingsView: View {
                     .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .pointerCursor()
             }
+            .toolboxRowAnchorHighlight(
+                key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                color: module.accentColor
+            )
 
             Divider()
 
@@ -3231,6 +3195,47 @@ struct WindowSnapperSettingsView: View {
                         }
                         .help("Preview \(Int(round(w * 100)))% × \(Int(round(h * 100)))% centered window on screen")
                     }
+                }
+            }
+        }
+        .id(ModuleFocusAnchor.shortcuts.rawValue)
+
+        FeatureCardGridSection(
+            "Shortcut Preset",
+            subtitle: "Apply conflict-free Control + Option + Command chords or switch to classic Rectangle-style bindings."
+        ) {
+            ToolboxAdaptiveCardGrid(wideColumns: 3, narrowColumns: 1, wideMinWidth: 520, spacing: 10) {
+                SelectableOptionCard(
+                    title: WindowSnapperShortcutPreset.toolboxSafe.label,
+                    subtitle: "Control + Option + Command chords designed to avoid macOS, Terminal, and IDE shortcut collisions.",
+                    symbolName: "keyboard.badge.ellipsis",
+                    accentColor: module.accentColor,
+                    badge: "Conflict-Free",
+                    isSelected: cfg.hotKeys == WindowSnapperHotKeys.toolboxSafe
+                ) {
+                    module.applyShortcutPreset(.toolboxSafe)
+                }
+
+                SelectableOptionCard(
+                    title: WindowSnapperShortcutPreset.rectangleStyle.label,
+                    subtitle: "Familiar Control + Option arrow keys, Return to maximize, and classic corner or display chords.",
+                    symbolName: "rectangle.split.2x1",
+                    accentColor: module.accentColor,
+                    badge: "Classic",
+                    isSelected: cfg.hotKeys == WindowSnapperHotKeys.rectangleStyle
+                ) {
+                    module.applyShortcutPreset(.rectangleStyle)
+                }
+
+                SelectableOptionCard(
+                    title: WindowSnapperShortcutPreset.manual.label,
+                    subtitle: "Start with empty shortcut slots so you can bind only the specific window placements you want.",
+                    symbolName: "slider.horizontal.3",
+                    accentColor: module.accentColor,
+                    badge: "Unbound",
+                    isSelected: cfg.hotKeys == WindowSnapperHotKeys.unbound
+                ) {
+                    module.applyShortcutPreset(.manual)
                 }
             }
         }
@@ -3292,7 +3297,6 @@ struct WindowSnapperSettingsView: View {
                 .opacity(cfg.keyboardSnappingEnabled ? 1.0 : 0.62)
             }
         }
-        .id(ModuleFocusAnchor.shortcuts.rawValue)
 
         FeatureSection(
             "Workspace Profile Shortcuts",
