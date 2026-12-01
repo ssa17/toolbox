@@ -520,6 +520,24 @@ enum SnapshotRunner {
             to: outURL.appendingPathComponent("module_keep_awake_minwidth.png")
         )
 
+        // Active Keep Awake (Smart Mouse Jiggle): verify the prominent nudge
+        // countdown card renders. The session is activated briefly (the same
+        // enable-then-reload pattern as the README snapshot) and torn down right
+        // after the snapshot, so no state leaks into the real app.
+        let prevKeepAwakeConfig = configManager.config.keepAwake
+        configManager.config.keepAwake.strategy = .smartMouseJiggle
+        configManager.config.keepAwake.activeOnLaunch = false
+        registry.reloadAll(with: configManager.config)
+        registry.keepAwake.activate(minutes: 15)
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navKeepAwake),
+            size: NSSize(width: 940, height: 1040),
+            to: outURL.appendingPathComponent("module_keep_awake_active.png")
+        )
+        registry.keepAwake.deactivate()
+        configManager.config.keepAwake = prevKeepAwakeConfig
+        registry.reloadAll(with: configManager.config)
+
         let navCleanLock = NavigationState()
         navCleanLock.selection = .module("clean_lock")
         navCleanLock.isSidebarVisible = true

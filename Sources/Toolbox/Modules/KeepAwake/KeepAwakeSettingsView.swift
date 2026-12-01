@@ -5,6 +5,77 @@ private final class KeepAwakeSettingsDraft: ObservableObject {
     @Published var customMinutesText: String = ""
 }
 
+@MainActor
+private final class KeepAwakeToggleHoverState: ObservableObject {
+    @Published var isHovered = false
+}
+
+private struct KeepAwakeActionButtonStyle: ButtonStyle {
+    let isActive: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        KeepAwakeActionButtonBody(configuration: configuration, isActive: isActive)
+    }
+}
+
+private struct KeepAwakeActionButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isActive: Bool
+
+    @Environment(\.isEnabled) private var isEnabled
+    @StateObject private var hoverState = KeepAwakeToggleHoverState()
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let isHovered = isEnabled && hoverState.isHovered
+        let isPressed = isEnabled && configuration.isPressed
+        let toneFill = isActive ? ToolboxProminentTone.neutral.fillColor : ToolboxProminentTone.orange.fillColor
+
+        configuration.label
+            .toolboxFont(.callout.weight(.semibold))
+            .foregroundStyle(isEnabled ? Color.white : Color.white.opacity(0.45))
+            .tint(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6.5)
+            .background {
+                ZStack {
+                    shape.fill(isEnabled ? toneFill : toneFill.opacity(0.32))
+                        .animation(.easeInOut(duration: 0.22), value: isActive)
+                    if isEnabled {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.11), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    }
+                    shape.fill(Color.white.opacity(isHovered && !isPressed ? 0.08 : 0))
+                        .animation(.easeOut(duration: 0.12), value: isHovered)
+                    shape.fill(Color.black.opacity(isPressed ? 0.16 : 0))
+                }
+            }
+            .overlay(
+                shape.strokeBorder(
+                    Color.white.opacity(!isEnabled ? 0.08 : (isHovered ? 0.24 : 0.16)),
+                    lineWidth: 0.75
+                )
+            )
+            .scaleEffect(isPressed ? 0.97 : 1.0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.72), value: isPressed)
+            .contentShape(shape)
+            .onHover { hoverState.isHovered = isEnabled && $0 }
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled {
+                    hoverState.isHovered = false
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toolboxMenuBarPopoverDidClose)) { _ in
+                hoverState.isHovered = false
+            }
+    }
+}
+
 struct KeepAwakeSettingsView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject var module: KeepAwakeModule
@@ -35,19 +106,38 @@ struct KeepAwakeSettingsView: View {
                     subtitle: activeSubtitle
                 ) {
                     let canPress = module.isAwakeActive || appEnabled
-                    Button(module.isAwakeActive ? "Allow Sleep" : "Keep Awake (\(defaultDurationLabel))") {
-                        if !module.isAwakeActive && !configManager.config.keepAwake.enabled {
-                            configManager.config.keepAwake.enabled = true
-                        }
+                    Button {
                         module.toggle()
+                    } label: {
+                        ZStack {
+                            Label("Keep Awake (\(defaultDurationLabel))", systemImage: "bolt.fill")
+                                .opacity(module.isAwakeActive ? 0 : 1)
+                                .offset(y: module.isAwakeActive ? -7 : 0)
+                                .scaleEffect(module.isAwakeActive ? 0.94 : 1.0)
+                            Label("Allow Sleep", systemImage: "moon.zzz.fill")
+                                .opacity(module.isAwakeActive ? 1 : 0)
+                                .offset(y: module.isAwakeActive ? 0 : 7)
+                                .scaleEffect(module.isAwakeActive ? 1.0 : 0.94)
+                        }
+                        .frame(minWidth: 164)
+                        .clipped()
+                        .animation(.easeInOut(duration: 0.22), value: module.isAwakeActive)
                     }
-                    .buttonStyle(.toolboxProminent(module.isAwakeActive ? .neutral : .orange))
+                    .buttonStyle(KeepAwakeActionButtonStyle(isActive: module.isAwakeActive))
+                    .controlSize(.large)
+                    .focusEffectDisabled()
                     .disabled(!canPress)
                     .help(canPress ? "Toggle Keep Awake session" : "Resume Toolbox first to start Keep Awake")
                     .pointerCursor(canPress)
                 }
 
                 Divider()
+
+                if module.isAwakeActive {
+                    sessionCountdownCard
+
+                    Divider()
+                }
 
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
@@ -82,17 +172,33 @@ struct KeepAwakeSettingsView: View {
                         .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
                     } else {
                         HStack(spacing: 14) {
-                            Label("Idle: \(module.currentIdleSeconds)s", systemImage: "cursorarrow")
                             if let next = module.nextJiggleInSeconds {
-                                Label("Next nudge in \(formattedCountdown(next))", systemImage: "timer")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label("Next nudge", systemImage: "cursorarrow.motionlines")
+                                        .toolboxFont(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    Text(formattedCountdown(next))
+                                        .toolboxFont(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(.primary)
+                                }
+                                Divider()
+                                    .frame(height: 38)
                             }
-                            Label("Nudges: \(module.jiggleCount)", systemImage: "arrow.left.and.right")
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("Idle: \(module.currentIdleSeconds)s", systemImage: "cursorarrow")
+                                Label("Nudges: \(module.jiggleCount)", systemImage: "arrow.left.and.right")
+                            }
+                            .toolboxFont(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
                         }
-                        .toolboxFont(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .padding(10)
+                        .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                        )
                     }
                 }
             }
@@ -123,7 +229,7 @@ struct KeepAwakeSettingsView: View {
 
                 Divider()
 
-                SettingRow("Default duration", subtitle: "Duration used when toggling Keep Awake from the shortcut or menu bar.") {
+                SettingRow("Default duration", subtitle: "Duration used when toggling Keep Awake from the shortcut or menu bar. Resets while you're actively working; expires after this long of inactivity.") {
                     HStack(spacing: 6) {
                         ForEach(durations, id: \.minutes) { option in
                             ToolboxPresetChip(
@@ -161,13 +267,26 @@ struct KeepAwakeSettingsView: View {
 
             FeatureSection("Display Sleep & Timing", subtitle: "Reads your Mac power settings so nudges fire just before the screen turns off.") {
                 SettingRow("Detected Display Sleep", subtitle: module.powerInfo.summaryText) {
-                    Button("Refresh") {
-                        module.refreshMacSleepSettings()
+                    HStack(spacing: 10) {
+                        if module.isAwakeActive {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(module.accentColor)
+                                    .frame(width: 6, height: 6)
+                                Text("Live")
+                                    .toolboxFont(.caption.weight(.medium))
+                                    .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                            }
+                            .help("Auto-refreshing every 30 seconds while Keep Awake is active")
+                        }
+                        Button("Refresh") {
+                            module.refreshMacSleepSettings()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .focusEffectDisabled()
+                        .pointerCursor()
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .focusEffectDisabled()
-                    .pointerCursor()
                 }
 
                 if configManager.config.keepAwake.strategy != .powerAssertion {
@@ -238,9 +357,6 @@ struct KeepAwakeSettingsView: View {
                     accentColor: module.accentColor
                 ) {
                     guard appEnabled else { return }
-                    if !configManager.config.keepAwake.enabled {
-                        configManager.config.keepAwake.enabled = true
-                    }
                     module.activate(minutes: mins)
                 }
                 .disabled(!appEnabled)
@@ -295,11 +411,52 @@ struct KeepAwakeSettingsView: View {
         guard module.isAwakeActive else {
             return "Turn on anytime to block idle sleep."
         }
-        if let expiresAt = module.expiresAt {
-            let mins = max(1, Int(ceil(expiresAt.timeIntervalSinceNow / 60)))
-            return "Active (\(mins)m remaining) · Your Mac will stay awake according to your chosen strategy."
+        return "Your Mac will stay awake according to your chosen strategy."
+    }
+
+    @ViewBuilder
+    private var sessionCountdownCard: some View {
+        if let remaining = module.remainingSeconds {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Time remaining", systemImage: "timer")
+                    .toolboxFont(.caption.weight(.semibold))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                Text(formattedSessionCountdown(remaining))
+                    .toolboxFont(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                Text("Resets while you're actively working · expires after the chosen duration of inactivity")
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Time remaining", systemImage: "timer")
+                    .toolboxFont(.caption.weight(.semibold))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                Text("∞")
+                    .toolboxFont(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                Text("Until you turn it off · Your Mac will stay awake according to your chosen strategy")
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         }
-        return "Active indefinitely (∞) · Your Mac will stay awake according to your chosen strategy."
+    }
+
+    private func formattedSessionCountdown(_ totalSeconds: Int) -> String {
+        let hours = totalSeconds / 3600
+        let mins = (totalSeconds % 3600) / 60
+        let secs = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, mins, secs)
+        }
+        return String(format: "%02d:%02d", mins, secs)
     }
 
     private func formattedCountdown(_ totalSeconds: Int) -> String {
@@ -323,9 +480,6 @@ struct KeepAwakeSettingsView: View {
         if let mins = Int(draft.customMinutesText), mins > 0 {
             let clamped = min(mins, 1440)
             draft.customMinutesText = String(clamped)
-            if !configManager.config.keepAwake.enabled {
-                configManager.config.keepAwake.enabled = true
-            }
             module.activate(minutes: clamped)
         }
     }

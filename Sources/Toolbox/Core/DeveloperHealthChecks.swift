@@ -888,7 +888,7 @@ final class DeveloperHealthCheckRunner: ObservableObject {
         if !cfg.dockMinimize.shortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.dockMinimize.hotKeyName) }
         if cfg.clipboard.enabled && !cfg.clipboard.shortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.clipboard.hotKeyName) }
         if cfg.portKiller.enabled && !cfg.portKiller.shortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.portKiller.hotKeyName) }
-        if cfg.keepAwake.enabled && !cfg.keepAwake.shortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.keepAwake.hotKeyName) }
+        if !cfg.keepAwake.shortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.keepAwake.hotKeyName) }
         if !cfg.scrollDirection.shortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.scrollDirection.hotKeyName) }
         if cfg.callControls.enabled {
             if !cfg.callControls.osMuteShortcut.isEmpty { expectedNames.append(ModuleRegistry.shared.callControls.osMuteHotKeyName) }

@@ -31,37 +31,51 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     let featureTips = [
         "Use 'Smart Mouse Jiggle' if corporate screen-lock policies or Slack/Teams ignore standard sleep assertions.",
         "Use 'Power Assertion' when you want zero cursor movement while preventing idle sleep.",
+        "Timed sessions reset while you're actively working, like macOS display sleep. They expire after the chosen duration of inactivity, and always last at least the chosen duration from activation.",
         "Toggle anytime with your shortcut or from the Status Bar menu."
     ]
     let symbolName = "bolt.circle"
     let accentColor = Color.orange
     let category: ModuleCategory = .system
     let requiresAccessibility = false
+    // On-demand module (like Keyboard Lock): always available, activated explicitly
+    // by the user (button, shortcut, quick-start, or launch). No persistent toggle.
+    let supportsEnableToggle = false
     let accessibilityReason = "No Accessibility permission required."
 
-    @Published private(set) var isRunning = false
     @Published private(set) var isAwakeActive = false
+    /// Running == a session is active (on-demand activation model).
+    var isRunning: Bool { isAwakeActive }
     @Published private(set) var activePresetMinutes: Int?
     @Published private(set) var expiresAt: Date?
+    /// Whole seconds remaining in the timed session (nil when indefinite/inactive).
+    @Published private(set) var remainingSeconds: Int?
     @Published private(set) var powerInfo = MacPowerSleepInfo()
     @Published private(set) var currentIdleSeconds: Int = 0
     @Published private(set) var nextJiggleInSeconds: Int?
     @Published private(set) var jiggleCount: Int = 0
 
     let hotKeyName = "keep_awake.toggle"
+    static let toggleCooldownSeconds: TimeInterval = 0.4
     private var config = KeepAwakeConfig()
     private var assertionID: IOPMAssertionID = 0
     private var hasAssertion = false
-    private var expiryTimer: Timer?
-    private var jiggleMonitorTimer: Timer?
+    private var tickTimer: Timer?
+    private var powerInfoRefreshTimer: Timer?
+    private var lastKnownActivity: Date = .distantPast
+    private var lastSyntheticJiggleAt: Date = .distantPast
+    private var lastDisplayedStatusMinutes: Int?
+    private var lastToggleUptime: TimeInterval = -.greatestFiniteMagnitude
+    private var isRefreshingPowerInfo = false
+    private var hotKeyArmed = false
     private var didHandleInitialLaunch = false
 
     func isEnabled(in config: ToolboxConfig) -> Bool {
-        config.keepAwake.enabled
+        true
     }
 
     func setEnabled(_ enabled: Bool, in config: inout ToolboxConfig) {
-        config.keepAwake.enabled = enabled
+        // On-demand module: no persistent enable/disable toggle.
     }
 
     func shortcutText(in config: ToolboxConfig) -> String? {
@@ -69,7 +83,6 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     }
 
     func statusText(in config: ToolboxConfig, accessibilityGranted: Bool) -> String {
-        if !config.keepAwake.enabled { return "Disabled" }
         if !config.general.appEnabled { return "Paused" }
         if isAwakeActive {
             if let expiresAt {
@@ -78,43 +91,55 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
             }
             return "Awake (∞)"
         }
-        return "Standby"
+        return "On Demand"
     }
 
     func reload(with fullConfig: ToolboxConfig) {
         self.config = fullConfig.keepAwake
         refreshMacSleepSettings()
 
-        if config.enabled {
-            if !isRunning { start() } else { registerHotKey() }
-            if !didHandleInitialLaunch {
-                didHandleInitialLaunch = true
-                if config.activeOnLaunch {
-                    activate(minutes: config.defaultDurationMinutes)
-                }
-            } else if isAwakeActive {
-                // Re-apply strategy changes live
-                applyActiveStrategy()
+        // On-demand module: always armed (shortcut + session), like Keyboard Lock.
+        if !hotKeyArmed { start() } else { registerHotKey() }
+        if !didHandleInitialLaunch {
+            didHandleInitialLaunch = true
+            if config.activeOnLaunch {
+                activate(minutes: config.defaultDurationMinutes)
             }
-        } else {
-            if isRunning { stop() }
+        } else if isAwakeActive {
+            // Re-apply strategy changes live
+            applyActiveStrategy()
         }
     }
 
     func start() {
-        guard !isRunning else { return }
+        guard !hotKeyArmed else { return }
         registerHotKey()
         refreshMacSleepSettings()
-        isRunning = true
+        hotKeyArmed = true
     }
 
     func stop() {
         HotKeyManager.shared.unregister(name: hotKeyName)
+        hotKeyArmed = false
         deactivate()
-        isRunning = false
     }
 
     func toggle(showToast: Bool = true) {
+        _ = toggleWithCooldown(showToast: showToast)
+    }
+
+    @discardableResult
+    func toggleWithCooldown(
+        showToast: Bool = true,
+        nowUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        if nowUptime - lastToggleUptime < Self.toggleCooldownSeconds {
+            return false
+        }
+        if !isAwakeActive && !ConfigManager.shared.config.general.appEnabled {
+            return false
+        }
+        lastToggleUptime = nowUptime
         if isAwakeActive {
             deactivate()
             if showToast {
@@ -127,37 +152,44 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(title: "Keep Awake On (\(dur))", symbol: "bolt.fill", tint: .orange)
             }
         }
+        return true
     }
 
     func activate(minutes: Int) {
         deactivate()
         refreshMacSleepSettings()
 
+        let now = Date()
         isAwakeActive = true
         activePresetMinutes = minutes
         jiggleCount = 0
-        applyActiveStrategy()
-
+        // Treat activation as a fresh start: the session always lasts at least `minutes`.
+        lastKnownActivity = now
         if minutes > 0 {
-            let target = Date().addingTimeInterval(TimeInterval(minutes * 60))
-            expiresAt = target
-            expiryTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(minutes * 60), repeats: false) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.deactivate()
-                }
-            }
+            expiresAt = now.addingTimeInterval(TimeInterval(minutes * 60))
+            lastDisplayedStatusMinutes = minutes
+            remainingSeconds = minutes * 60
         } else {
             expiresAt = nil
+            lastDisplayedStatusMinutes = nil
+            remainingSeconds = nil
         }
+
+        applyActiveStrategy()
+        startPowerInfoRefreshTimer()
         ModuleRegistry.shared.notifyChanged()
     }
 
     func deactivate() {
-        expiryTimer?.invalidate()
-        expiryTimer = nil
-        jiggleMonitorTimer?.invalidate()
-        jiggleMonitorTimer = nil
+        tickTimer?.invalidate()
+        tickTimer = nil
+        powerInfoRefreshTimer?.invalidate()
+        powerInfoRefreshTimer = nil
+        lastKnownActivity = .distantPast
+        lastSyntheticJiggleAt = .distantPast
+        lastDisplayedStatusMinutes = nil
         expiresAt = nil
+        remainingSeconds = nil
         activePresetMinutes = nil
         nextJiggleInSeconds = nil
         currentIdleSeconds = 0
@@ -169,13 +201,114 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         }
     }
 
+    nonisolated static func updatedLastKnownActivity(
+        currentLastKnownActivity: Date,
+        now: Date,
+        idleSeconds: TimeInterval,
+        lastSyntheticJiggleAt: Date,
+        syntheticGraceSeconds: TimeInterval = 1.5
+    ) -> Date {
+        let measuredActivity = now.addingTimeInterval(-idleSeconds)
+        if measuredActivity <= lastSyntheticJiggleAt.addingTimeInterval(syntheticGraceSeconds) {
+            return currentLastKnownActivity
+        }
+        return max(currentLastKnownActivity, measuredActivity)
+    }
+
+    /// Single 1s tick driving the active session: idle readout, the activity-aware
+    /// countdown, and (for jiggle strategies) the nudge timer. Published values are
+    /// only reassigned when they actually change, so SwiftUI only re-renders on real
+    /// change; expiry itself fires on the exact deadline.
+    private func tickActiveSession() {
+        guard isAwakeActive else { return }
+        let now = Date()
+        let idle = Self.userIdleSeconds()
+        let idleInt = Int(idle)
+        if idleInt != currentIdleSeconds {
+            currentIdleSeconds = idleInt
+        }
+
+        // Activity-aware countdown: while the machine is being used, the deadline
+        // is pushed out to `minutes` after the last activity (same behavior as macOS
+        // display sleep). Only after `minutes` of inactivity does the session expire.
+        if let minutes = activePresetMinutes, minutes > 0 {
+            lastKnownActivity = Self.updatedLastKnownActivity(
+                currentLastKnownActivity: lastKnownActivity,
+                now: now,
+                idleSeconds: idle,
+                lastSyntheticJiggleAt: lastSyntheticJiggleAt
+            )
+            let deadline = lastKnownActivity.addingTimeInterval(TimeInterval(minutes * 60))
+            let displayedRemaining = max(1, Int(ceil(deadline.timeIntervalSince(now) / 60)))
+            if displayedRemaining != lastDisplayedStatusMinutes || expiresAt == nil {
+                lastDisplayedStatusMinutes = displayedRemaining
+                expiresAt = deadline
+                ModuleRegistry.shared.notifyChanged()
+            }
+            let remaining = max(0, Int(ceil(deadline.timeIntervalSince(now))))
+            if remaining != remainingSeconds {
+                remainingSeconds = remaining
+            }
+            if now >= deadline {
+                deactivate()
+                return
+            }
+        }
+
+        // Smart Mouse Jiggle: show the nudge countdown and fire the nudge just
+        // before macOS display sleep.
+        if usesJiggleStrategy {
+            let thresholdSeconds = effectiveJiggleThresholdSeconds()
+            let remaining = max(0, Int(ceil(Double(thresholdSeconds) - idle)))
+            if remaining != nextJiggleInSeconds {
+                nextJiggleInSeconds = remaining
+            }
+            if idle >= Double(thresholdSeconds) {
+                performTinyMouseJiggle()
+                lastSyntheticJiggleAt = Date()
+                jiggleCount += 1
+                DeveloperEventLog.shared.record(.keepAwake, "Smart mouse jiggle triggered", detail: "count: \(jiggleCount)")
+            }
+        }
+    }
+
+    private var usesJiggleStrategy: Bool {
+        config.strategy == .smartMouseJiggle || config.strategy == .both
+    }
+
+    private func syncTickTimer() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+        let needsTimer = isAwakeActive && ((activePresetMinutes ?? 0) > 0 || usesJiggleStrategy)
+        guard needsTimer else { return }
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.tickActiveSession()
+            }
+        }
+        // Populate the display immediately instead of waiting one interval.
+        tickActiveSession()
+    }
+
+    private func startPowerInfoRefreshTimer() {
+        powerInfoRefreshTimer?.invalidate()
+        powerInfoRefreshTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshMacSleepSettings()
+            }
+        }
+    }
+
     func refreshMacSleepSettings() {
+        guard !isRefreshingPowerInfo else { return }
+        isRefreshingPowerInfo = true
         Task.detached(priority: .utility) {
             let currentOut = Self.runPmset(["-g"])
             let customOut = Self.runPmset(["-g", "custom"])
             let parsed = Self.parsePmset(currentOutput: currentOut, customOutput: customOut)
             await MainActor.run {
                 self.powerInfo = parsed
+                self.isRefreshingPowerInfo = false
             }
         }
     }
@@ -241,19 +374,17 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
 
     private func applyActiveStrategy() {
         releaseAssertion()
-        jiggleMonitorTimer?.invalidate()
-        jiggleMonitorTimer = nil
 
         switch config.strategy {
         case .powerAssertion:
             acquireAssertion()
             nextJiggleInSeconds = nil
         case .smartMouseJiggle:
-            startSmartJiggleMonitor()
+            nextJiggleInSeconds = nil
         case .both:
             acquireAssertion()
-            startSmartJiggleMonitor()
         }
+        syncTickTimer()
     }
 
     private func acquireAssertion() {
@@ -288,33 +419,6 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
             hasAssertion = false
             assertionID = 0
             DeveloperEventLog.shared.record(.keepAwake, "IOPMAssertion released")
-        }
-    }
-
-    private func startSmartJiggleMonitor() {
-        jiggleMonitorTimer?.invalidate()
-        tickSmartJiggle()
-        jiggleMonitorTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.tickSmartJiggle()
-            }
-        }
-    }
-
-    private func tickSmartJiggle() {
-        let idle = Self.userIdleSeconds()
-        currentIdleSeconds = Int(idle)
-
-        let thresholdSeconds = effectiveJiggleThresholdSeconds()
-        let remaining = max(0, Int(ceil(Double(thresholdSeconds) - idle)))
-        nextJiggleInSeconds = remaining
-
-        if idle >= Double(thresholdSeconds) {
-            performTinyMouseJiggle()
-            jiggleCount += 1
-            currentIdleSeconds = 0
-            nextJiggleInSeconds = thresholdSeconds
-            DeveloperEventLog.shared.record(.keepAwake, "Smart mouse jiggle triggered", detail: "count: \(jiggleCount)")
         }
     }
 

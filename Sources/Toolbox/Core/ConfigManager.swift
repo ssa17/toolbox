@@ -358,8 +358,9 @@ struct ClipboardConfig: Codable, Equatable, Sendable {
     }
 }
 
+/// On-demand module config: no persistent enable/disable switch (like Keyboard Lock).
+/// Activation is always explicit (button, shortcut, quick-start, or launch).
 struct KeepAwakeConfig: Codable, Equatable, Sendable {
-    var enabled: Bool = false
     var activeOnLaunch: Bool = false
     var strategy: KeepAwakeStrategy = .both
     var shortcut: ShortcutSpec = ShortcutSpec(key: "k", modifiers: [.command, .option])
@@ -372,7 +373,6 @@ struct KeepAwakeConfig: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
         activeOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .activeOnLaunch) ?? false
         strategy = try c.decodeIfPresent(KeepAwakeStrategy.self, forKey: .strategy) ?? .both
         shortcut = try c.decodeIfPresent(ShortcutSpec.self, forKey: .shortcut)

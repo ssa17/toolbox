@@ -136,8 +136,9 @@ enum ShortcutCatalog {
             isPrimary: true,
             defaultSpec: KeepAwakeConfig().shortcut,
             conflictDisplayLabel: "Keep Awake",
-            isModuleEnabled: { $0.keepAwake.enabled },
-            participatesInConflicts: { cfg, _ in cfg.keepAwake.enabled },
+            // On-demand module: always armed (no persistent toggle).
+            isModuleEnabled: { _ in true },
+            participatesInConflicts: { _, _ in true },
             read: { $0.keepAwake.shortcut },
             write: { spec, cfg in cfg.keepAwake.shortcut = spec }
         ))

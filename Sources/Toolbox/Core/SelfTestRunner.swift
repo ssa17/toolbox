@@ -417,7 +417,7 @@ enum SelfTestRunner {
         expect(cfg.general.showInMenuBar, "Toolbox should show in Menu Bar by default")
         expect(cfg.general.openDashboardOnDockClick, "Toolbox should reopen Dashboard on Dock click by default")
         expect(cfg.general.dockQuitBehavior == .closeWindow, "Dock Quit behavior should default to closeWindow")
-        expect(!cfg.keepAwake.enabled, "KeepAwake should default to disabled (off by default)")
+        expect(cfg.keepAwake.shortcut == ShortcutSpec(key: "k", modifiers: [.command, .option]), "KeepAwake default shortcut should be ⌘ ⌥ K")
         expect(!cfg.screenOCR.enabled, "ScreenOCR should default to disabled (off by default)")
         expect(cfg.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.command, .shift]), "ScreenOCR default shortcut should be ⇧ ⌘ 0")
         expect(!cfg.customCommands.enabled, "CustomCommands should default to disabled (off by default)")
@@ -1179,7 +1179,6 @@ enum SelfTestRunner {
 
         var cfg = ToolboxConfig()
         cfg.clipboard.enabled = true
-        cfg.keepAwake.enabled = true
         cfg.keepAwake.shortcut = cfg.clipboard.shortcut
         let conflict = manager.inAppConflictDescription(
             for: cfg.keepAwake.shortcut,
@@ -1257,8 +1256,69 @@ enum SelfTestRunner {
         keepAwake.activate(minutes: 15)
         expect(keepAwake.isAwakeActive, "KeepAwake should become active")
         expect(keepAwake.expiresAt != nil, "KeepAwake with 15m should set expiresAt")
+        expect(keepAwake.remainingSeconds != nil, "KeepAwake with 15m should set remainingSeconds")
+        expect(
+            keepAwake.statusText(in: ToolboxConfig(), accessibilityGranted: true).hasPrefix("Awake (15m)"),
+            "KeepAwake statusText should report Awake (15m)"
+        )
         keepAwake.deactivate()
         expect(!keepAwake.isAwakeActive, "KeepAwake should deactivate cleanly")
+        expect(keepAwake.remainingSeconds == nil, "KeepAwake deactivate should clear remainingSeconds")
+
+        // Activity-aware countdown math: normal activity advances, fresh-start floor holds,
+        // and synthetic mouse jiggles do not extend the timed session deadline.
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        let normalNow = t0.addingTimeInterval(30)
+        let advanced = KeepAwakeModule.updatedLastKnownActivity(
+            currentLastKnownActivity: t0,
+            now: normalNow,
+            idleSeconds: 2,
+            lastSyntheticJiggleAt: .distantPast
+        )
+        expect(advanced == normalNow.addingTimeInterval(-2), "Real user activity should advance lastKnownActivity")
+
+        let staleMeasured = KeepAwakeModule.updatedLastKnownActivity(
+            currentLastKnownActivity: t0,
+            now: t0.addingTimeInterval(1),
+            idleSeconds: 600,
+            lastSyntheticJiggleAt: .distantPast
+        )
+        expect(staleMeasured == t0, "Fresh-start floor must ignore older pre-activation idle measurements")
+
+        let jiggleTime = t0.addingTimeInterval(300)
+        let afterJiggle = KeepAwakeModule.updatedLastKnownActivity(
+            currentLastKnownActivity: t0,
+            now: jiggleTime.addingTimeInterval(1),
+            idleSeconds: 1,
+            lastSyntheticJiggleAt: jiggleTime
+        )
+        expect(afterJiggle == t0, "Synthetic mouse jiggle must not advance lastKnownActivity")
+
+        let realInputAfterJiggle = KeepAwakeModule.updatedLastKnownActivity(
+            currentLastKnownActivity: t0,
+            now: jiggleTime.addingTimeInterval(5),
+            idleSeconds: 0.5,
+            lastSyntheticJiggleAt: jiggleTime
+        )
+        expect(
+            realInputAfterJiggle == jiggleTime.addingTimeInterval(4.5),
+            "Real user input after the synthetic jiggle grace window should advance lastKnownActivity"
+        )
+
+        // Toggle spam protection
+        let savedAppEnabled = ConfigManager.shared.config.general.appEnabled
+        ConfigManager.shared.config.general.appEnabled = true
+        defer {
+            keepAwake.deactivate()
+            ConfigManager.shared.config.general.appEnabled = savedAppEnabled
+        }
+
+        expect(keepAwake.toggleWithCooldown(showToast: false, nowUptime: 100.0), "First toggle should succeed")
+        expect(keepAwake.isAwakeActive, "First toggle should activate KeepAwake")
+        expect(!keepAwake.toggleWithCooldown(showToast: false, nowUptime: 100.1), "Rapid spam toggle inside cooldown should be ignored")
+        expect(keepAwake.isAwakeActive, "Ignored spam toggle must leave session active")
+        expect(keepAwake.toggleWithCooldown(showToast: false, nowUptime: 100.5), "Toggle after cooldown should succeed")
+        expect(!keepAwake.isAwakeActive, "Toggle after cooldown should deactivate KeepAwake")
     }
 
     private static func testMasterTogglePauseResumeAndInstantPopover() {
@@ -1266,7 +1326,6 @@ enum SelfTestRunner {
         expect(cfg.general.appEnabled, "GeneralConfig.appEnabled should default to true")
 
         let registry = ModuleRegistry.shared
-        cfg.keepAwake.enabled = true
         cfg.general.appEnabled = true
         registry.reloadAll(with: cfg)
         expect(registry.clipboard.isRunning == cfg.clipboard.enabled, "Registry reloadAll active state mismatch")
@@ -1279,7 +1338,7 @@ enum SelfTestRunner {
                 expect(module.statusText(in: cfg, accessibilityGranted: true) == "Paused", "Enabled module \(module.id) statusText should be Paused when appEnabled is false")
             }
         }
-        expect(cfg.keepAwake.enabled, "Per-module enabled state must stay preserved while paused")
+        expect(!cfg.keepAwake.shortcut.isEmpty, "KeepAwake shortcut must stay preserved while paused")
 
         let menuBar = MenuBarController()
         menuBar.setVisible(true, isActive: true)
