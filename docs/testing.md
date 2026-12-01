@@ -12,8 +12,10 @@ Follow this workflow when changing code, fixing UI bugs, or iterating on layout 
 | Final release, Developer ID signing, & Gatekeeper verify | `pkill -x Toolbox 2>/dev/null \|\| true && ./scripts/build-app.sh --notarize && ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test && spctl --assess --type execute --verbose ./build/Toolbox.app` |
 
 **Development vs. Release**:
+- Always build and sign through `./scripts/build-app.sh` (never hand-assemble or run raw `codesign` in-place against `./build/Toolbox.app`, and never pass `--allow-adhoc` against `./build/Toolbox.app`). `build-app.sh` stages, signs inside-out, and verifies signatures before atomically swapping `./build/Toolbox.app`.
 - Always iterate with `./scripts/build-app.sh --fast` (debug build, skips notarization) while fixing bugs and inspecting UI snapshots.
 - Reserve `./scripts/build-app.sh --notarize` for the final release build after all tests and visual checks pass.
+- Never launch `./build/Toolbox.app` if signing or `codesign --verify` fails; fix signing first.
 
 ---
 
@@ -27,13 +29,15 @@ Never let automated tests mutate live user configuration or focus/kill the user'
    - `--self-test` and `--snapshot-ui <dir>` automatically set `NSApp.setActivationPolicy(.prohibited)`, bypass the single-instance guard, disable file watching, and route `ConfigManager.shared` into a temporary directory under `NSTemporaryDirectory()`.
 2. **Manual isolated launch**:
    - Pass `TOOLBOX_CONFIG_DIR=/tmp/toolbox-dev` in the environment to test full app state changes without modifying `~/.config/toolbox/config.json`.
-3. **Avoid stale-binary confusion**:
-   - Before inspecting a live UI change, verify which binary is actually running:
+3. **Avoid stale-binary confusion (build → verify → test → clean restart)**:
+   - Because `build-app.sh` atomically swaps the bundle, any previously running `Toolbox` process stays mapped to the deleted `.Toolbox.app.old.*` inode until restarted. After building and passing `--self-test` / `--snapshot-ui`, restart cleanly and verify both the binary and running PID:
      ```bash
+     codesign --verify --deep --strict ./build/Toolbox.app
+     pkill -x Toolbox 2>/dev/null || true
+     open ./build/Toolbox.app
      pgrep -fl Toolbox
      stat -f "%Sm %N" ./build/Toolbox.app/Contents/MacOS/Toolbox
      ```
-   - Kill old processes (`pkill -x Toolbox || true`) before launching a freshly built `.app` bundle.
 
 ---
 

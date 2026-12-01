@@ -45,28 +45,42 @@ Instructions and conventions for human contributors and AI coding agents working
 
 See **[`docs/testing.md`](docs/testing.md)** for the full iterative debugging, isolated configuration (`TOOLBOX_CONFIG_DIR`, `--self-test`), and visual UI snapshot (`--snapshot-ui`) workflow.
 
-> **Signing & TCC Permission Invariant:** Never overwrite `./build/Toolbox.app` with an ad-hoc build (`codesign -s -` or `--allow-adhoc`). Switching `./build/Toolbox.app` between `Developer ID Application` and ad-hoc changes its Designated Requirement (`TeamIdentifier` vs `cdhash`) and breaks macOS Accessibility/Screen Recording TCC permissions. If running in an environment without Keychain access, build into an isolated path instead: `APP_BUNDLE=.work/Toolbox-dev.app ./scripts/build-app.sh --fast --allow-adhoc`.
+> **Signing & TCC Permission Invariant:**
+> - **Never overwrite or ad-hoc sign `./build/Toolbox.app`** (`codesign -s -` or `--allow-adhoc`). Switching `./build/Toolbox.app` between `Developer ID Application` and ad-hoc changes its Designated Requirement (`TeamIdentifier` vs `cdhash`) and breaks macOS Accessibility/Screen Recording TCC permissions. `scripts/build-app.sh` refuses `--allow-adhoc` on `./build/Toolbox.app`; for sandboxed/no-Keychain builds use an isolated path instead: `APP_BUNDLE=.work/Toolbox-dev.app ./scripts/build-app.sh --fast --allow-adhoc`.
+> - **Always build and sign through `./scripts/build-app.sh`** — never hand-assemble or run raw `codesign` in-place against `./build/Toolbox.app` while `Toolbox` is running. Exposing an unsigned bundle at `./build/Toolbox.app` triggers the running app's TCC poll + Gatekeeper scan write locks and intermittent `codesign` `Input/output error` (`EIO`). `build-app.sh` stages, strips detritus, signs inside-out, and verifies signatures in a hidden sibling directory before atomically swapping `./build/Toolbox.app`.
+> - **Never launch `./build/Toolbox.app` if signing or signature verification fails** — fix signing first so the live app never runs with a broken or downgraded signature.
 
-Always verify changes before finishing:
+Always follow these steps **in order** before finishing:
 
-1. Iterate quickly with debug builds & visual snapshots:
+1. **Build & sign** (inside-out in staging + verified before atomic swap):
+   - Fast debug iteration:
+     ```bash
+     ./scripts/build-app.sh --fast
+     ```
+   - Final release build & notarization (requires `Developer ID Application` cert and `notary-profile` keychain profile):
+     ```bash
+     pkill -x Toolbox 2>/dev/null || true
+     ./scripts/build-app.sh --notarize
+     ```
+2. **Confirm valid Developer ID signature** (`build-app.sh` verifies this automatically; re-check after any manual/post-build step):
    ```bash
-   ./scripts/build-app.sh --fast
-   ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test
-   ./build/Toolbox.app/Contents/MacOS/Toolbox --snapshot-ui .work/snapshots
+   codesign --verify --deep --strict ./build/Toolbox.app
+   codesign --verify --strict ./build/Toolbox.app/Contents/Library/Updater.app
+   codesign -dvv ./build/Toolbox.app 2>&1 | grep -E 'Authority=|TeamIdentifier=|Signature='
+   # Expected: Authority=Developer ID Application: ... and TeamIdentifier=5N87BS9C8P (never Signature=adhoc or TeamIdentifier=not set)
    ```
-2. Final release build & notarization (requires `Developer ID Application` cert and `notary-profile` keychain profile):
+   For `--notarize`, also run the Gatekeeper check:
    ```bash
-   pkill -x Toolbox 2>/dev/null || true
-   ./scripts/build-app.sh --notarize
-   ```
-3. Run built-in tests and Gatekeeper check:
-   ```bash
-   ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test
    spctl --assess --type execute --verbose ./build/Toolbox.app
    ```
-4. Relaunch and verify process:
+3. **Run automated checks**:
    ```bash
+   ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test
+   ./build/Toolbox.app/Contents/MacOS/Toolbox --snapshot-ui .work/snapshots   # when UI changed
+   ```
+4. **Restart the live app cleanly and verify the new process** (so the running PID never stays mapped to a deleted `.Toolbox.app.old.*` bundle):
+   ```bash
+   pkill -x Toolbox 2>/dev/null || true
    open ./build/Toolbox.app
-   pgrep -l Toolbox
+   pgrep -fl Toolbox
    ```
