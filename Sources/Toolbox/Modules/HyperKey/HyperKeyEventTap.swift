@@ -457,8 +457,10 @@ final class HyperKeyEventTap: @unchecked Sendable {
         switch type {
         case .keyDown:
             let isAutoRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            let registeredHotKeys = HotKeyManager.currentActiveBindingsSnapshot()
+            let isRecordingSuspended = HotKeyManager.isSuspendedForRecordingSnapshot()
+            let registeredHotKeys = isRecordingSuspended ? [] : HotKeyManager.currentActiveBindingsSnapshot()
             (decision, heldFlags) = stateLock.withLock { state in
+                let callControls = isRecordingSuspended ? HyperKeyCallControlsBindings() : state.callControls
                 let d = state.machine.handleKeyDown(
                     keyCode: keyCode,
                     flags: flags,
@@ -466,7 +468,7 @@ final class HyperKeyEventTap: @unchecked Sendable {
                     userData: userData,
                     timestampNs: timestampNs,
                     registeredHotKeys: registeredHotKeys,
-                    callControls: state.callControls
+                    callControls: callControls
                 )
                 return (d, state.machine.isHeld ? state.machine.holdMode.cgEventFlags : [])
             }

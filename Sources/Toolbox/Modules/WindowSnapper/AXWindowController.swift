@@ -1209,6 +1209,48 @@ final class AXWindowController: @unchecked Sendable {
         }
     }
 
+    func raiseWindowsAndFocusApp(
+        windowsBackToFront: [(pid: pid_t, elementBox: AXElementBox)],
+        primaryApp: NSRunningApplication?,
+        shouldActivateEachApp: Bool = true,
+        completion: (@MainActor () -> Void)? = nil
+    ) {
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        axQueue.async {
+            for (pid, box) in windowsBackToFront where !box.isSelfProcess && pid != selfPID {
+                Self.applyTimeout(to: box.element)
+                _ = AXUIElementSetAttributeValue(box.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+                _ = AXUIElementPerformAction(box.element, kAXRaiseAction as CFString)
+                if shouldActivateEachApp {
+                    let appAX = Self.applicationElement(for: pid)
+                    _ = AXUIElementSetAttributeValue(appAX, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+                }
+            }
+
+            Task { @MainActor in
+                for (pid, box) in windowsBackToFront where box.isSelfProcess || pid == selfPID {
+                    if let winNum = box.selfWindowNumber,
+                       let win = NSApp.window(withWindowNumber: winNum) {
+                        win.orderFront(nil)
+                    }
+                }
+                if let primaryApp, !primaryApp.isTerminated {
+                    if primaryApp.processIdentifier == selfPID {
+                        NSApp.activate(ignoringOtherApps: true)
+                    } else {
+                        if NSApp.isActive {
+                            NSApp.yieldActivation(to: primaryApp)
+                        }
+                        let primaryAX = Self.applicationElement(for: primaryApp.processIdentifier)
+                        _ = AXUIElementSetAttributeValue(primaryAX, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+                        _ = primaryApp.activate()
+                    }
+                }
+                completion?()
+            }
+        }
+    }
+
     func snapWindow(
         _ window: DiscoveredAXWindow,
         toAXFrame targetFrame: CGRect,
@@ -1446,6 +1488,13 @@ final class AXWindowController: @unchecked Sendable {
                         ?? displays.first
                     let usableAX = targetDisplay?.usableAX ?? item.initialFrameAX
                     let currentFrame = Self.copyFrameAX(of: targetElement) ?? item.afterFrameAX
+                    if abs(currentFrame.minX - item.initialFrameAX.minX) <= 2.0
+                        && abs(currentFrame.minY - item.initialFrameAX.minY) <= 2.0
+                        && abs(currentFrame.width - item.initialFrameAX.width) <= 2.0
+                        && abs(currentFrame.height - item.initialFrameAX.height) <= 2.0 {
+                        remoteRestored += 1
+                        continue
+                    }
                     let sourceDisplay = displays.first {
                         $0.frameAX.contains(CGPoint(x: currentFrame.midX, y: currentFrame.midY))
                     }

@@ -52,8 +52,9 @@ final class HyperKeyModule: ObservableObject, ToolboxModule {
         eventTap.onLiveEvent = { [weak self] event in
             self?.lastLiveEvent = event
         }
-        eventTap.onHoldModifiersChanged = { _ in
+        eventTap.onHoldModifiersChanged = { flags in
             ModuleRegistry.shared.windowSnapper.handleHyperKeyModifiersChanged()
+            ShortcutRecorderCoordinator.shared.handleHyperKeyModifiersChanged(flags)
         }
     }
 

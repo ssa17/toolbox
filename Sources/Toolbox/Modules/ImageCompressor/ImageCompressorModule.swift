@@ -249,7 +249,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
     func stop() {
         HotKeyManager.shared.unregister(name: hotKeyName)
         batchRunner.cancelCurrentRun()
-        hidePopover()
+        hidePopover(restoreFocus: false)
         isRunning = false
     }
 
@@ -262,14 +262,20 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
             hasSyncedPopoverDefaults = true
         }
 
-        if fullConfig.general.appEnabled && fullConfig.imageCompressor.enabled {
+        guard fullConfig.general.appEnabled else {
+            stop()
+            return
+        }
+
+        if fullConfig.imageCompressor.enabled {
             if !wasRunning {
                 start()
             } else if prevShortcut != fullConfig.imageCompressor.shortcut {
                 registerHotKey()
             }
-        } else {
-            stop()
+        } else if wasRunning {
+            HotKeyManager.shared.unregister(name: hotKeyName)
+            isRunning = false
         }
     }
 
@@ -380,7 +386,30 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
         }
     }
 
-    func hidePopover() {
+    internal static func shouldRestoreFocusOnHide(
+        wasVisible: Bool,
+        openedFromDashboard: Bool,
+        restoreFocus: Bool,
+        isMainWindowKey: Bool,
+        isDiagnosticMode: Bool = PermissionsManager.isRunningInDiagnosticMode
+    ) -> Bool {
+        !isDiagnosticMode && wasVisible && restoreFocus && !openedFromDashboard && !isMainWindowKey
+    }
+
+    private static func restorePreviousAppFocus(returnApp: NSRunningApplication?) {
+        if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible {
+            mainWin.orderBack(nil)
+        }
+        if let returnApp, !returnApp.isTerminated {
+            NSApp.yieldActivation(to: returnApp)
+            returnApp.activate()
+        } else if ModuleRegistry.shared.quickScreenshot.openEditorCount == 0 {
+            NSApp.deactivate()
+        }
+    }
+
+    func hidePopover(restoreFocus: Bool = true) {
+        let wasVisible = isPopoverVisible || (panel?.isVisible ?? false)
         tooltipState.setTooltip(nil)
         tooltipState.onPresent = nil
         hideTooltipPanel()
@@ -396,16 +425,14 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
         previousFrontmostApp = nil
         openedFromDashboard = false
 
-        if !PermissionsManager.isRunningInDiagnosticMode && !wasFromDashboard {
-            if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible {
-                mainWin.orderBack(nil)
-            }
-            if let returnApp, !returnApp.isTerminated {
-                NSApp.yieldActivation(to: returnApp)
-                returnApp.activate()
-            } else if ModuleRegistry.shared.quickScreenshot.openEditorCount == 0 {
-                NSApp.deactivate()
-            }
+        let isMainWindowKey = MainWindowController.shared.currentWindow?.isKeyWindow ?? false
+        if Self.shouldRestoreFocusOnHide(
+            wasVisible: wasVisible,
+            openedFromDashboard: wasFromDashboard,
+            restoreFocus: restoreFocus,
+            isMainWindowKey: isMainWindowKey
+        ) {
+            Self.restorePreviousAppFocus(returnApp: returnApp)
         }
     }
 
@@ -533,16 +560,14 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
 
     func windowDidMiniaturize(_ notification: Notification) {
         guard let win = notification.object as? NSWindow, win === panel else { return }
-        if !PermissionsManager.isRunningInDiagnosticMode && !openedFromDashboard {
-            if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible {
-                mainWin.orderBack(nil)
-            }
-            if let returnApp = previousFrontmostApp, !returnApp.isTerminated {
-                NSApp.yieldActivation(to: returnApp)
-                returnApp.activate()
-            } else if ModuleRegistry.shared.quickScreenshot.openEditorCount == 0 {
-                NSApp.deactivate()
-            }
+        let isMainWindowKey = MainWindowController.shared.currentWindow?.isKeyWindow ?? false
+        if Self.shouldRestoreFocusOnHide(
+            wasVisible: true,
+            openedFromDashboard: openedFromDashboard,
+            restoreFocus: true,
+            isMainWindowKey: isMainWindowKey
+        ) {
+            Self.restorePreviousAppFocus(returnApp: previousFrontmostApp)
         }
     }
 

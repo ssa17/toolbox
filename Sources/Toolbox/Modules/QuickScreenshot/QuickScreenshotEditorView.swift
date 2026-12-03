@@ -212,6 +212,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
 
         if !PermissionsManager.isRunningInDiagnosticMode,
            ModuleRegistry.shared.quickScreenshot.openEditorCount == 0,
+           !(MainWindowController.shared.currentWindow?.isKeyWindow ?? false),
            let returnApp = previousFrontmostApp,
            !returnApp.isTerminated {
             if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible {

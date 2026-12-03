@@ -61,7 +61,7 @@ private final class ShortcutsHubUIState: ObservableObject {
 
         keyFindMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             guard let self, self.isPressKeyToFindActive else { return event }
-            let mods = KeyModifier.from(eventFlags: event.modifierFlags)
+            let mods = ShortcutRecorderCoordinator.mergedModifiers(eventFlags: event.modifierFlags)
 
             if event.keyCode == UInt16(kVK_Escape) && mods.isEmpty {
                 self.stopPressKeyToFind()

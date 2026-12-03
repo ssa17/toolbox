@@ -724,30 +724,42 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     // MARK: - HotKey Registration
 
     private func syncHotKeys(appEnabled: Bool) {
-        HotKeyManager.shared.unregisterAll(prefix: "window_snapper.")
-        guard appEnabled, config.enabled else { return }
+        guard appEnabled, config.enabled else {
+            HotKeyManager.shared.unregisterAll(prefix: "window_snapper.")
+            return
+        }
+
+        var desiredNames = Set<String>()
 
         if config.keyboardSnappingEnabled {
             for action in WindowSnapperHotKeyAction.allCases {
                 let spec = config.hotKeys.shortcut(for: action)
                 guard !spec.isEmpty else { continue }
-                HotKeyManager.shared.register(name: action.registrationName, shortcut: spec) { [weak self] in
-                    self?.handleHotKeyAction(action)
+                let name = action.registrationName
+                desiredNames.insert(name)
+                if HotKeyManager.shared.registeredShortcut(forName: name) != spec {
+                    HotKeyManager.shared.register(name: name, shortcut: spec) { [weak self] in
+                        self?.handleHotKeyAction(action)
+                    }
                 }
             }
         }
 
         for profile in config.profiles where !profile.shortcut.isEmpty {
             let profileID = profile.id
-            HotKeyManager.shared.register(
-                name: "window_snapper.profile.\(profileID)",
-                shortcut: profile.shortcut
-            ) { [weak self] in
-                guard let self,
-                      let currentProfile = ConfigManager.shared.config.windowSnapper.profiles.first(where: { $0.id == profileID }) else {
-                    return
+            let name = "window_snapper.profile.\(profileID)"
+            desiredNames.insert(name)
+            if HotKeyManager.shared.registeredShortcut(forName: name) != profile.shortcut {
+                HotKeyManager.shared.register(
+                    name: name,
+                    shortcut: profile.shortcut
+                ) { [weak self] in
+                    guard let self,
+                          let currentProfile = ConfigManager.shared.config.windowSnapper.profiles.first(where: { $0.id == profileID }) else {
+                        return
+                    }
+                    self.triggerProfileShortcut(currentProfile)
                 }
-                self.triggerProfileShortcut(currentProfile)
             }
         }
 
@@ -755,13 +767,20 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             for zone in layout.customZones where !zone.shortcut.isEmpty {
                 let targetLayout = layout
                 let targetZone = zone
+                let name = "window_snapper.zone.\(layout.id).\(zone.id)"
+                desiredNames.insert(name)
                 HotKeyManager.shared.register(
-                    name: "window_snapper.zone.\(layout.id).\(zone.id)",
+                    name: name,
                     shortcut: zone.shortcut
                 ) { [weak self] in
                     self?.snapFocusedWindowToCustomZone(targetZone, preferredDisplay: targetLayout.display)
                 }
             }
+        }
+
+        for registered in HotKeyManager.shared.registeredHotKeys
+        where registered.name.hasPrefix("window_snapper.") && !desiredNames.contains(registered.name) {
+            HotKeyManager.shared.unregister(name: registered.name)
         }
     }
 
