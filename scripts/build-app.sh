@@ -129,7 +129,7 @@ lock_holder_is_alive() {
 }
 
 # Serialize builds for the same target bundle. Note: --notarize holds this lock
-# through xcrun notarytool + stapler staple (since stapling mutates $APP_BUNDLE),
+# through xcrun notarytool + stapler staple in staging before swapping $APP_BUNDLE,
 # so a concurrent --fast run will wait up to 60s and then time out loudly.
 acquire_build_lock() {
   local wait_steps=0
@@ -353,7 +353,21 @@ fi
 
 verify_bundle_signature "$STAGING_BUNDLE" "$CERT"
 
-# Atomically swap verified bundle into place
+if [[ "$NOTARIZE" != "0" ]]; then
+  echo "Notarizing + stapling (profile: $NOTARY_PROFILE)..."
+  NOTARIZE_ZIP="$STAGING_DIR/notarize.zip"
+  rm -f "$NOTARIZE_ZIP"
+  ditto -c -k --keepParent "$STAGING_BUNDLE" "$NOTARIZE_ZIP"
+  xcrun notarytool submit "$NOTARIZE_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  rm -f "$NOTARIZE_ZIP"
+  NOTARIZE_ZIP=""
+  xcrun stapler staple "$STAGING_BUNDLE"
+  xcrun stapler validate "$STAGING_BUNDLE" >/dev/null
+  verify_bundle_signature "$STAGING_BUNDLE" "$CERT"
+  codesign -vvvv -R="notarized" "$STAGING_BUNDLE" >/dev/null
+fi
+
+# Atomically swap verified (and notarized+stapled, if requested) bundle into place
 if [[ -e "$APP_BUNDLE" ]]; then
   BACKUP_BUNDLE="$APP_DIR/.${APP_BASE}.old.$$"
   mv "$APP_BUNDLE" "$BACKUP_BUNDLE"
@@ -367,16 +381,8 @@ rm -rf "$STAGING_DIR"
 STAGING_DIR=""
 
 verify_bundle_signature "$APP_BUNDLE" "$CERT"
-
 if [[ "$NOTARIZE" != "0" ]]; then
-  echo "Notarizing + stapling (profile: $NOTARY_PROFILE)..."
-  NOTARIZE_ZIP="$BUILD_DIR/notarize.zip"
-  rm -f "$NOTARIZE_ZIP"
-  ditto -c -k --keepParent "$APP_BUNDLE" "$NOTARIZE_ZIP"
-  xcrun notarytool submit "$NOTARIZE_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
-  rm -f "$NOTARIZE_ZIP"
-  NOTARIZE_ZIP=""
-  xcrun stapler staple "$APP_BUNDLE"
+  xcrun stapler validate "$APP_BUNDLE" >/dev/null
   codesign -vvvv -R="notarized" "$APP_BUNDLE" >/dev/null
   echo "Built + signed + notarized: $APP_BUNDLE"
 else
