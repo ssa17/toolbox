@@ -62,6 +62,7 @@ enum SelfTestRunner {
         testWindowDragMonitorEndToEndLifecycle()
         testFinderEnhancerConfigAndMigration()
         testFinderCutStateMachineAndKeyInterceptor()
+        testFinderMouseNavigationDecision()
         testLastWindowQuitEligibilityAndWindowCounting()
         testFinderEnhancerModuleLifecycleAndRegistry()
         testWindowSwitcherConfigAndMigration()
@@ -8175,6 +8176,9 @@ enum SelfTestRunner {
         expect(defaults.finderEnhancer.showCutToast, "showCutToast should default to true")
         expect(!defaults.finderEnhancer.enableReturnToOpen, "enableReturnToOpen should default to false")
         expect(!defaults.finderEnhancer.enableF2ToRename, "enableF2ToRename should default to false")
+        expect(!defaults.finderEnhancer.enableMouseBackForward, "enableMouseBackForward should default to false")
+        expect(defaults.finderEnhancer.mouseBackButtonNumber == 3, "mouseBackButtonNumber should default to 3")
+        expect(defaults.finderEnhancer.mouseForwardButtonNumber == 4, "mouseForwardButtonNumber should default to 4")
         expect(!defaults.finderEnhancer.enableAutoQuitOnLastWindowClose, "enableAutoQuitOnLastWindowClose should default to false")
         expect(defaults.finderEnhancer.autoQuitMode == .allowlistOnly, "autoQuitMode should default to .allowlistOnly")
         expect(defaults.finderEnhancer.autoQuitDelayMs == 500, "autoQuitDelayMs should default to 500")
@@ -8191,6 +8195,9 @@ enum SelfTestRunner {
         custom.finderEnhancer.showCutToast = false
         custom.finderEnhancer.enableReturnToOpen = true
         custom.finderEnhancer.enableF2ToRename = true
+        custom.finderEnhancer.enableMouseBackForward = true
+        custom.finderEnhancer.mouseBackButtonNumber = 5
+        custom.finderEnhancer.mouseForwardButtonNumber = 7
         custom.finderEnhancer.enableAutoQuitOnLastWindowClose = true
         custom.finderEnhancer.autoQuitMode = .allExceptExcluded
         custom.finderEnhancer.autoQuitDelayMs = 1250
@@ -8217,7 +8224,7 @@ enum SelfTestRunner {
 
         // Partial JSON + delay clamping
         let partialJSON = """
-        {"schemaVersion": 15, "finderEnhancer": {"enabled": true, "autoQuitDelayMs": 99999}}
+        {"schemaVersion": 15, "finderEnhancer": {"enabled": true, "autoQuitDelayMs": 99999, "mouseBackButtonNumber": 0, "mouseForwardButtonNumber": 99}}
         """
         if let data = partialJSON.data(using: .utf8),
            let decodedPartial = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
@@ -8227,6 +8234,9 @@ enum SelfTestRunner {
                 decodedPartial.finderEnhancer.autoQuitDelayMs == FinderEnhancerConfig.maxAutoQuitDelayMs,
                 "Out-of-range autoQuitDelayMs must clamp to \(FinderEnhancerConfig.maxAutoQuitDelayMs)"
             )
+            expect(!decodedPartial.finderEnhancer.enableMouseBackForward, "Partial finderEnhancer should fill enableMouseBackForward default")
+            expect(decodedPartial.finderEnhancer.mouseBackButtonNumber == 2, "Out-of-range mouseBackButtonNumber must clamp to minimum 2")
+            expect(decodedPartial.finderEnhancer.mouseForwardButtonNumber == 16, "Out-of-range mouseForwardButtonNumber must clamp to maximum 16")
         } else {
             failures.append("Failed to decode partial FinderEnhancer JSON")
         }
@@ -8505,6 +8515,245 @@ enum SelfTestRunner {
                 pasteboardHasFileURLs: false
             ) == .swallowOnly,
             "Key-repeat on intercepted Return must swallowOnly instead of spamming ⌘O"
+        )
+    }
+
+
+    private static func testFinderMouseNavigationDecision() {
+        var cfg = FinderEnhancerConfig()
+        cfg.enabled = true
+        cfg.enableMouseBackForward = true
+        cfg.mouseBackButtonNumber = 3
+        cfg.mouseForwardButtonNumber = 4
+
+        let finder = FinderKeyInterceptor.finderBundleID
+        let browserFocus = FinderFocusContext.browserItemFocused
+
+        // 1. Bare back/forward button presses in Finder translate to "back"/"forward".
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: browserFocus
+            ) == .back,
+            "Back button press in Finder must translate to back navigation"
+        )
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 4,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: browserFocus
+            ) == .forward,
+            "Forward button press in Finder must translate to forward navigation"
+        )
+
+        // 2. Direction maps to the correct synthetic key.
+        expect(
+            FinderKeyInterceptor.syntheticNavigationKey(for: .back).keyCode == CGKeyCode(kVK_ANSI_LeftBracket),
+            "Back direction must post ⌘["
+        )
+        expect(
+            FinderKeyInterceptor.syntheticNavigationKey(for: .forward).keyCode == CGKeyCode(kVK_ANSI_RightBracket),
+            "Forward direction must post ⌘]"
+        )
+        expect(
+            FinderKeyInterceptor.syntheticNavigationKey(for: .back).flags == .maskCommand,
+            "Back direction must post with command modifier"
+        )
+
+        // 3. Unrelated buttons, modifiers, synthetic events, and non-Finder apps pass through.
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 5,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: browserFocus
+            ) == nil,
+            "Unmapped button must pass through"
+        )
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: .maskCommand,
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: browserFocus
+            ) == nil,
+            "Modified back press must pass through"
+        )
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: [],
+                userData: FinderKeyInterceptor.syntheticEventTag,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: browserFocus
+            ) == nil,
+            "Synthetic events must always pass through"
+        )
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: "com.apple.TextEdit",
+                config: cfg,
+                focusContext: browserFocus
+            ) == nil,
+            "Non-Finder frontmost app must pass through"
+        )
+
+        // 4. Disabled feature and ambiguous (identical) buttons pass through.
+        var disabledCfg = cfg
+        disabledCfg.enableMouseBackForward = false
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: disabledCfg,
+                focusContext: browserFocus
+            ) == nil,
+            "Disabled mouse navigation must pass through"
+        )
+
+        var ambiguousCfg = cfg
+        ambiguousCfg.mouseForwardButtonNumber = ambiguousCfg.mouseBackButtonNumber
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: ambiguousCfg.mouseBackButtonNumber,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: ambiguousCfg,
+                focusContext: browserFocus
+            ) == nil,
+            "Identical back/forward button numbers must pass through (ambiguous)"
+        )
+
+        // 5. Text-input focus blocks navigation (typing in search/rename).
+        let textFieldFocus = FinderFocusContext(
+            focusedRole: "AXTextField",
+            focusedSubrole: nil,
+            windowRole: "AXWindow",
+            windowSubrole: "AXStandardWindow",
+            isWindowModal: false,
+            hasAttachedSheet: false,
+            isInSheetHierarchy: false,
+            axLookupFailed: false
+        )
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: textFieldFocus
+            ) == nil,
+            "Text-input focus must block mouse navigation"
+        )
+
+        // 6. Clamped button numbers are respected (out-of-range input clamps).
+        expect(FinderEnhancerConfig.clampedMouseButtonNumber(0) == 2, "Back button number clamps to minimum 2")
+        expect(FinderEnhancerConfig.clampedMouseButtonNumber(99) == 16, "Back button number clamps to maximum 16")
+
+        // 7. needsKeyTap / hasAnyFeatureEnabled are true when only mouse back/forward is enabled.
+        var mouseOnlyCfg = FinderEnhancerConfig()
+        mouseOnlyCfg.enableMouseBackForward = true
+        expect(mouseOnlyCfg.needsKeyTap, "needsKeyTap must be true when only mouse back/forward is enabled")
+        expect(mouseOnlyCfg.hasAnyFeatureEnabled, "hasAnyFeatureEnabled must be true when only mouse back/forward is enabled")
+
+        // 8. Benign modifiers (e.g. maskAlphaShift) still trigger navigation;
+        //    real modifier classes (shift/alternate/control) block it.
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: .maskAlphaShift,
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: browserFocus
+            ) == .back,
+            "Benign maskAlphaShift must still trigger navigation"
+        )
+        for benignBlocked in [CGEventFlags.maskShift, .maskAlternate, .maskControl] {
+            expect(
+                FinderKeyInterceptor.mouseNavigationDirection(
+                    buttonNumber: 3,
+                    flags: benignBlocked,
+                    userData: 0,
+                    frontmostBundleID: finder,
+                    config: cfg,
+                    focusContext: browserFocus
+                ) == nil,
+                "Modifier \(benignBlocked.rawValue) must block mouse navigation"
+            )
+        }
+
+        // 9. Focused interactive control (toolbar button, tab bar) does NOT block mouse navigation.
+        let toolbarFocus = FinderFocusContext(
+            focusedRole: "AXButton",
+            focusedSubrole: nil,
+            windowRole: "AXWindow",
+            windowSubrole: "AXStandardWindow",
+            isWindowModal: false,
+            hasAttachedSheet: false,
+            isInSheetHierarchy: false,
+            axLookupFailed: false
+        )
+        expect(
+            FinderKeyInterceptor.mouseNavigationDirection(
+                buttonNumber: 3,
+                flags: [],
+                userData: 0,
+                frontmostBundleID: finder,
+                config: cfg,
+                focusContext: toolbarFocus
+            ) == .back,
+            "Focused interactive control (toolbar button) must NOT block mouse navigation"
+        )
+
+        // 10. Window-under-cursor check ignores non-layer-0 and invisible windows, respects front-to-back order.
+        let cursorPoint = CGPoint(x: 300, y: 300)
+        let finderPID: pid_t = 100
+        let browserPID: pid_t = 200
+        let overlayPID: pid_t = 300
+        let windowFrame = CGRect(x: 100, y: 100, width: 600, height: 600)
+
+        let overlaysOverFinder: [FinderKeyInterceptor.WindowHitCandidate] = [
+            .init(ownerPID: overlayPID, layer: 25, alpha: 1.0, bounds: windowFrame),
+            .init(ownerPID: browserPID, layer: 0, alpha: 0.0, bounds: windowFrame),
+            .init(ownerPID: finderPID, layer: 0, alpha: 1.0, bounds: windowFrame)
+        ]
+        expect(
+            FinderKeyInterceptor.topmostVisibleLayerZeroWindowOwner(at: cursorPoint, in: overlaysOverFinder) == finderPID,
+            "Higher-layer overlays and zero-alpha windows must be skipped when resolving window under cursor"
+        )
+
+        let browserInFrontOfFinder: [FinderKeyInterceptor.WindowHitCandidate] = [
+            .init(ownerPID: browserPID, layer: 0, alpha: 1.0, bounds: windowFrame),
+            .init(ownerPID: finderPID, layer: 0, alpha: 1.0, bounds: windowFrame)
+        ]
+        expect(
+            FinderKeyInterceptor.topmostVisibleLayerZeroWindowOwner(at: cursorPoint, in: browserInFrontOfFinder) == browserPID,
+            "Visible layer-0 non-Finder window in front at cursor must return non-Finder PID"
+        )
+
+        expect(
+            FinderKeyInterceptor.topmostVisibleLayerZeroWindowOwner(at: CGPoint(x: 20, y: 20), in: browserInFrontOfFinder) == nil,
+            "Cursor outside all window bounds must return nil"
         )
     }
 

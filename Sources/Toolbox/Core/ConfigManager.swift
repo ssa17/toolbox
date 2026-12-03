@@ -2609,6 +2609,10 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
     static let minAutoQuitDelayMs = 200
     static let maxAutoQuitDelayMs = 2000
     static let defaultAutoQuitDelayMs = 500
+    static let minMouseButtonNumber = 2
+    static let maxMouseButtonNumber = 16
+    static let defaultMouseBackButtonNumber = 3
+    static let defaultMouseForwardButtonNumber = 4
     static let defaultAllowlistBundleIDs: [String] = [
         "com.apple.Preview",
         "com.apple.TextEdit",
@@ -2623,6 +2627,9 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
     var showCutToast: Bool = true
     var enableReturnToOpen: Bool = false
     var enableF2ToRename: Bool = false
+    var enableMouseBackForward: Bool = false
+    var mouseBackButtonNumber: Int = FinderEnhancerConfig.defaultMouseBackButtonNumber
+    var mouseForwardButtonNumber: Int = FinderEnhancerConfig.defaultMouseForwardButtonNumber
     var enableAutoQuitOnLastWindowClose: Bool = false
     var autoQuitMode: AutoQuitAppMode = .allowlistOnly
     var autoQuitDelayMs: Int = FinderEnhancerConfig.defaultAutoQuitDelayMs
@@ -2630,7 +2637,7 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
     var autoQuitExcludedBundleIDs: [String] = []
 
     var needsKeyTap: Bool {
-        enableCutAndPaste || enableReturnToOpen || enableF2ToRename
+        enableCutAndPaste || enableReturnToOpen || enableF2ToRename || enableMouseBackForward
     }
 
     var hasAnyFeatureEnabled: Bool {
@@ -2646,6 +2653,11 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
         showCutToast = try c.decodeIfPresent(Bool.self, forKey: .showCutToast) ?? true
         enableReturnToOpen = try c.decodeIfPresent(Bool.self, forKey: .enableReturnToOpen) ?? false
         enableF2ToRename = try c.decodeIfPresent(Bool.self, forKey: .enableF2ToRename) ?? false
+        enableMouseBackForward = try c.decodeIfPresent(Bool.self, forKey: .enableMouseBackForward) ?? false
+        let rawBackButton = try c.decodeIfPresent(Int.self, forKey: .mouseBackButtonNumber) ?? Self.defaultMouseBackButtonNumber
+        mouseBackButtonNumber = Self.clampedMouseButtonNumber(rawBackButton)
+        let rawForwardButton = try c.decodeIfPresent(Int.self, forKey: .mouseForwardButtonNumber) ?? Self.defaultMouseForwardButtonNumber
+        mouseForwardButtonNumber = Self.clampedMouseButtonNumber(rawForwardButton)
         enableAutoQuitOnLastWindowClose = try c.decodeIfPresent(Bool.self, forKey: .enableAutoQuitOnLastWindowClose) ?? false
         autoQuitMode = try c.decodeIfPresent(AutoQuitAppMode.self, forKey: .autoQuitMode) ?? .allowlistOnly
         let rawDelay = try c.decodeIfPresent(Int.self, forKey: .autoQuitDelayMs) ?? Self.defaultAutoQuitDelayMs
@@ -2657,6 +2669,10 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
 
     static func clampedAutoQuitDelayMs(_ ms: Int) -> Int {
         min(max(ms, minAutoQuitDelayMs), maxAutoQuitDelayMs)
+    }
+
+    static func clampedMouseButtonNumber(_ number: Int) -> Int {
+        min(max(number, minMouseButtonNumber), maxMouseButtonNumber)
     }
 }
 

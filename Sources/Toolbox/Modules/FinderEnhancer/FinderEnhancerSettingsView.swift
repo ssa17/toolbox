@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 private final class FinderEnhancerSettingsInputState: ObservableObject {
     @Published var newBundleID = ""
     @Published var showManualBundleEntry = false
+    @Published var showAdvancedMouseNav = false
+    @Published var showAdvancedAutoQuit = false
     @Published var entryError: String?
 }
 
@@ -54,10 +56,6 @@ struct FinderEnhancerSettingsView: View {
                 }
             }
 
-            if cfg.enabled && configManager.config.general.appEnabled && permissions.isAccessibilityGranted {
-                liveStatusCard
-            }
-
             FeatureSection(
                 "Finder Cut & Paste",
                 subtitle: "Move files in Finder with familiar ⌘ X and ⌘ V shortcuts."
@@ -89,7 +87,7 @@ struct FinderEnhancerSettingsView: View {
 
             FeatureSection(
                 "Finder Navigation",
-                subtitle: "Customize Return and F2 in Finder file lists without interrupting inline renaming, search, or dialogs."
+                subtitle: "Customize Return, F2, and mouse side buttons in Finder file lists without interrupting inline renaming, search, or dialogs."
             ) {
                 SettingRow(
                     "Return opens selected item",
@@ -111,6 +109,109 @@ struct FinderEnhancerSettingsView: View {
                         .labelsHidden()
                         .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                         .pointerCursor()
+                }
+
+                Divider()
+
+                SettingRow(
+                    "Mouse back/forward buttons",
+                    subtitle: "Press a side/thumb button to navigate Finder history with ⌘[ and ⌘]."
+                ) {
+                    Toggle("", isOn: $configManager.config.finderEnhancer.enableMouseBackForward)
+                        .labelsHidden()
+                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                        .pointerCursor()
+                }
+
+                if cfg.enableMouseBackForward {
+                    Divider()
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            inputState.showAdvancedMouseNav.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("Advanced: custom button numbers")
+                                .toolboxFont(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .toolboxFont(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(inputState.showAdvancedMouseNav ? 90 : 0))
+                        }
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .pointerCursor()
+
+                    if inputState.showAdvancedMouseNav {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SettingRow(
+                                "Back button number",
+                                subtitle: "Button number of the mouse back button. Device-dependent; 3 for most mice."
+                            ) {
+                                HStack(spacing: 8) {
+                                    Text("Button \(cfg.mouseBackButtonNumber)")
+                                        .toolboxFont(.callout.monospacedDigit())
+                                        .foregroundStyle(.primary)
+                                    Stepper(
+                                        "",
+                                        value: Binding(
+                                            get: { cfg.mouseBackButtonNumber },
+                                            set: { newValue in
+                                                configManager.config.finderEnhancer.mouseBackButtonNumber = FinderEnhancerConfig.clampedMouseButtonNumber(newValue)
+                                            }
+                                        ),
+                                        in: FinderEnhancerConfig.minMouseButtonNumber...FinderEnhancerConfig.maxMouseButtonNumber
+                                    )
+                                    .labelsHidden()
+                                    .pointerCursor()
+                                }
+                            }
+
+                            Divider()
+
+                            SettingRow(
+                                "Forward button number",
+                                subtitle: "Button number of the mouse forward button. Device-dependent; 4 for most mice."
+                            ) {
+                                HStack(spacing: 8) {
+                                    Text("Button \(cfg.mouseForwardButtonNumber)")
+                                        .toolboxFont(.callout.monospacedDigit())
+                                        .foregroundStyle(.primary)
+                                    Stepper(
+                                        "",
+                                        value: Binding(
+                                            get: { cfg.mouseForwardButtonNumber },
+                                            set: { newValue in
+                                                configManager.config.finderEnhancer.mouseForwardButtonNumber = FinderEnhancerConfig.clampedMouseButtonNumber(newValue)
+                                            }
+                                        ),
+                                        in: FinderEnhancerConfig.minMouseButtonNumber...FinderEnhancerConfig.maxMouseButtonNumber
+                                    )
+                                    .labelsHidden()
+                                    .pointerCursor()
+                                }
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+
+                    if cfg.mouseBackButtonNumber == cfg.mouseForwardButtonNumber {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Text("Back and forward buttons are identical. Navigation will not trigger until they differ.")
+                                .toolboxFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, 2)
+                    }
                 }
             }
 
@@ -179,104 +280,54 @@ struct FinderEnhancerSettingsView: View {
                 }
                 .opacity(cfg.enableAutoQuitOnLastWindowClose ? 1.0 : 0.55)
 
-                Divider()
+                if cfg.enableAutoQuitOnLastWindowClose {
+                    Divider()
 
-                autoQuitAppListBlock
-            }
-        }
-    }
-
-    // MARK: - Live Status Card
-
-    private var liveStatusCard: some View {
-        SectionCard(accentTint: module.accentColor) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Label("Live Runtime Status", systemImage: "waveform.path.ecg")
-                        .toolboxFont(.callout.weight(.semibold))
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
-
-                    Spacer(minLength: 8)
-
-                    if module.armedCutItemCount > 0 {
-                        Button("Disarm Cut") {
-                            module.disarmCutState()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            inputState.showAdvancedAutoQuit.toggle()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("Advanced: app list")
+                                .toolboxFont(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Text("\(currentAppList.count)")
+                                .toolboxFont(.caption2.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(module.accentColor.opacity(0.18), in: Capsule())
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .toolboxFont(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(inputState.showAdvancedAutoQuit ? 90 : 0))
+                        }
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
                     }
-                }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .pointerCursor()
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        statusPill(
-                            title: "Finder Tap",
-                            value: cfg.needsKeyTap ? (module.isKeyTapInstalled ? "Active" : "Standby") : "Off",
-                            tint: (cfg.needsKeyTap && module.isKeyTapInstalled) ? .green : .secondary
-                        )
-                        statusPill(
-                            title: "Cut State",
-                            value: module.armedCutItemCount > 0 ? "Armed (\(module.armedCutItemCount))" : "Idle",
-                            tint: module.armedCutItemCount > 0 ? .blue : .secondary
-                        )
-                        statusPill(
-                            title: "Auto-Quit",
-                            value: cfg.enableAutoQuitOnLastWindowClose ? "Watching \(module.watchedAutoQuitAppCount)" : "Off",
-                            tint: cfg.enableAutoQuitOnLastWindowClose ? .mint : .secondary
-                        )
+                    if inputState.showAdvancedAutoQuit {
+                        autoQuitAppListBlock
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        statusPill(
-                            title: "Finder Tap",
-                            value: cfg.needsKeyTap ? (module.isKeyTapInstalled ? "Active" : "Standby") : "Off",
-                            tint: (cfg.needsKeyTap && module.isKeyTapInstalled) ? .green : .secondary
-                        )
-                        statusPill(
-                            title: "Cut State",
-                            value: module.armedCutItemCount > 0 ? "Armed (\(module.armedCutItemCount))" : "Idle",
-                            tint: module.armedCutItemCount > 0 ? .blue : .secondary
-                        )
-                        statusPill(
-                            title: "Auto-Quit",
-                            value: cfg.enableAutoQuitOnLastWindowClose ? "Watching \(module.watchedAutoQuitAppCount)" : "Off",
-                            tint: cfg.enableAutoQuitOnLastWindowClose ? .mint : .secondary
-                        )
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.shield")
+                            .toolboxFont(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("Finder, Dock, Toolbox, and macOS system UI processes are always protected and never auto-quit.")
+                            .toolboxFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-
-                let totalActions = module.movesCompletedCount + module.itemsOpenedCount + module.itemsRenamedCount + module.appsAutoQuitCount
-                if totalActions > 0 {
-                    Text("Session activity: \(module.movesCompletedCount) moved · \(module.itemsOpenedCount) opened · \(module.itemsRenamedCount) renamed · \(module.appsAutoQuitCount) auto-quit")
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
+                    .padding(.top, 2)
                 }
             }
         }
-    }
-
-    private func statusPill(title: String, value: String, tint: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(tint)
-                .frame(width: 7, height: 7)
-            Text("\(title):")
-                .toolboxFont(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .toolboxFont(.caption.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
-        )
     }
 
     // MARK: - Auto-Quit App List
@@ -381,17 +432,6 @@ struct FinderEnhancerSettingsView: View {
                     }
                 }
             }
-
-            HStack(spacing: 6) {
-                Image(systemName: "lock.shield")
-                    .toolboxFont(.caption)
-                    .foregroundStyle(.secondary)
-                Text("Finder, Dock, Toolbox, and macOS system UI processes are always protected and never auto-quit.")
-                    .toolboxFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, 2)
         }
         .onChange(of: cfg.autoQuitMode) {
             inputState.entryError = nil

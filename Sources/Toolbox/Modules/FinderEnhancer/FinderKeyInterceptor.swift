@@ -105,6 +105,14 @@ struct FinderFocusContext: Equatable, Sendable {
         return false
     }
 
+    /// Mouse back/forward is more forgiving than keyboard shortcuts: it must still yield to
+    /// text input and modals, but it should not be blocked by focus on toolbar buttons,
+    /// tab bar, sidebar disclosures, etc. (the user may be parked there while wanting
+    /// Finder history navigation).
+    var isSafeForMouseNavigation: Bool {
+        !axLookupFailed && !isTextInputFocused && !isModalOrNonBrowserWindow
+    }
+
     /// Returns `true` when Finder shortcuts must pass through untouched.
     /// - Parameter forNavigation: `true` for `Return` / `F2`, which must also yield to
     ///   dialogs, floating inspector windows (e.g., Get Info), and focused buttons/controls.
@@ -180,9 +188,15 @@ enum FinderKeyDecision: Equatable, Sendable {
     case renameSelected
 }
 
+enum FinderMouseNavigationDirection: String, Equatable, Sendable {
+    case back
+    case forward
+}
+
 /// Finder-scoped `CGEventTap` running on a dedicated background `Thread` + `CFRunLoop`.
 /// Translates `⌘ X` → `⌘ C` + armed move state, `⌘ V` (when armed) → `⌥ ⌘ V`,
-/// `Return` → `⌘ O`, and `F2` → `Return`, guarded by Accessibility text-input & modal checks.
+/// `Return` → `⌘ O`, `F2` → `Return`, and mouse back/forward side buttons → `⌘ [` / `⌘ ]`,
+/// guarded by Accessibility text-input & modal checks.
 final class FinderKeyInterceptor: @unchecked Sendable {
     static let syntheticEventTag: Int64 = 0x544C4258 // 'TLBX'
     static let finderBundleID = "com.apple.finder"
@@ -208,6 +222,7 @@ final class FinderKeyInterceptor: @unchecked Sendable {
     private var frontmostPID: pid_t?
     private var cutState = FinderCutStateMachine()
     private var cutPollGeneration: UInt64 = 0
+    private var swallowedSideButtons: Set<Int> = []
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -220,6 +235,8 @@ final class FinderKeyInterceptor: @unchecked Sendable {
     var onCutMoveExecuted: (@MainActor @Sendable () -> Void)?
     var onReturnOpenExecuted: (@MainActor @Sendable () -> Void)?
     var onF2RenameExecuted: (@MainActor @Sendable () -> Void)?
+    /// Called with the resolved direction when a mouse back/forward button is translated to ⌘[ / ⌘].
+    var onMouseNavigateExecuted: (@MainActor @Sendable (FinderMouseNavigationDirection) -> Void)?
 
     deinit {
         uninstall()
@@ -266,18 +283,6 @@ final class FinderKeyInterceptor: @unchecked Sendable {
         }
     }
 
-    func disarmCutState() {
-        var wasArmed = false
-        withLock {
-            cutPollGeneration &+= 1
-            wasArmed = cutState.isArmed
-            cutState.disarm()
-        }
-        if wasArmed {
-            notifyDisarmedOnMain()
-        }
-    }
-
     func reconcilePasteboard(currentChangeCount: Int) {
         let didDisarm = withLock {
             cutState.reconcile(currentChangeCount: currentChangeCount)
@@ -306,6 +311,8 @@ final class FinderKeyInterceptor: @unchecked Sendable {
             }
 
             let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+                | CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
+                | CGEventMask(1 << CGEventType.otherMouseUp.rawValue)
             let selfPtr = Unmanaged.passUnretained(self).toOpaque()
             guard let newTap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
@@ -391,6 +398,7 @@ final class FinderKeyInterceptor: @unchecked Sendable {
             tapExitSemaphore = nil
             cutPollGeneration &+= 1
             cutState.disarm()
+            swallowedSideButtons.removeAll()
             return values
         }
 
@@ -544,10 +552,66 @@ final class FinderKeyInterceptor: @unchecked Sendable {
         return .passThrough
     }
 
+    // MARK: - Mouse Back/Forward Decision Logic
+
+    /// Returns the mouse back/forward direction for a side-button press,
+    /// or `nil` when the event must pass through untouched.
+    static func mouseNavigationDirection(
+        buttonNumber: Int,
+        flags: CGEventFlags,
+        userData: Int64,
+        frontmostBundleID: String?,
+        config: FinderEnhancerConfig,
+        focusContext: FinderFocusContext
+    ) -> FinderMouseNavigationDirection? {
+        if userData == syntheticEventTag {
+            return nil
+        }
+        guard frontmostBundleID == finderBundleID else {
+            return nil
+        }
+        guard config.enableMouseBackForward else {
+            return nil
+        }
+        guard config.mouseBackButtonNumber != config.mouseForwardButtonNumber else {
+            return nil
+        }
+        // Require bare presses: no modifiers held (avoid swallowing ⌘-clicks and shortcut-like presses).
+        let mods = flags.intersection(relevantModifierMask)
+        if !mods.isEmpty {
+            return nil
+        }
+        let direction: FinderMouseNavigationDirection
+        if buttonNumber == config.mouseBackButtonNumber {
+            direction = .back
+        } else if buttonNumber == config.mouseForwardButtonNumber {
+            direction = .forward
+        } else {
+            return nil
+        }
+        if !focusContext.isSafeForMouseNavigation {
+            return nil
+        }
+        return direction
+    }
+
+    /// Maps a mouse navigation direction to the synthetic key to post (⌘[ / ⌘]).
+    static func syntheticNavigationKey(
+        for direction: FinderMouseNavigationDirection
+    ) -> (keyCode: CGKeyCode, flags: CGEventFlags) {
+        switch direction {
+        case .back:
+            return (CGKeyCode(kVK_ANSI_LeftBracket), .maskCommand)
+        case .forward:
+            return (CGKeyCode(kVK_ANSI_RightBracket), .maskCommand)
+        }
+    }
+
     // MARK: - Event Tap Handling
 
     private func handleTapEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            withLock { swallowedSideButtons.removeAll() }
             if PermissionsManager.shouldRearmEventTap(for: type), let current = withLock({ tap }) {
                 CGEvent.tapEnable(tap: current, enable: true)
             } else {
@@ -556,6 +620,14 @@ final class FinderKeyInterceptor: @unchecked Sendable {
                 }
             }
             return Unmanaged.passUnretained(event)
+        }
+
+        if type == .otherMouseDown {
+            return handleMouseDownEvent(event: event)
+        }
+
+        if type == .otherMouseUp {
+            return handleMouseUpEvent(event: event)
         }
 
         guard type == .keyDown else {
@@ -685,6 +757,133 @@ final class FinderKeyInterceptor: @unchecked Sendable {
             }
             return nil
         }
+    }
+
+    private func handleMouseDownEvent(event: CGEvent) -> Unmanaged<CGEvent>? {
+        let userData = event.getIntegerValueField(.eventSourceUserData)
+        if userData == Self.syntheticEventTag {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let buttonNumber = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+        let flags = event.flags
+
+        let (bundleID, pid, currentConfig) = withLock {
+            (frontmostBundleID, frontmostPID, config)
+        }
+
+        // Cheap pre-filter before any AX IPC: unmapped buttons, held modifiers, or ambiguous
+        // back/forward numbers must pass straight through.
+        guard bundleID == Self.finderBundleID,
+              currentConfig.enableMouseBackForward,
+              currentConfig.mouseBackButtonNumber != currentConfig.mouseForwardButtonNumber,
+              buttonNumber == currentConfig.mouseBackButtonNumber
+                  || buttonNumber == currentConfig.mouseForwardButtonNumber,
+              flags.intersection(Self.relevantModifierMask).isEmpty
+        else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        // Mouse events route to the window under the cursor, not necessarily the frontmost app.
+        // Only swallow/navigate when the cursor is over a Finder window (browser-style).
+        let targetPID = resolveFinderPID(preferred: pid)
+        guard let targetPID,
+              Self.windowUnderLocationBelongsToFinder(location: event.location, finderPID: targetPID)
+        else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let focusContext = Self.queryFinderFocusContext(finderPID: pid)
+
+        guard let direction = Self.mouseNavigationDirection(
+            buttonNumber: buttonNumber,
+            flags: flags,
+            userData: userData,
+            frontmostBundleID: bundleID,
+            config: currentConfig,
+            focusContext: focusContext
+        ) else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        withLock { swallowedSideButtons.insert(buttonNumber) }
+
+        let (keyCode, keyFlags) = Self.syntheticNavigationKey(for: direction)
+        postSyntheticKey(
+            keyCode: keyCode,
+            flags: keyFlags,
+            targetPID: targetPID
+        )
+        let callback = onMouseNavigateExecuted
+        if let callback {
+            Task { @MainActor in callback(direction) }
+        }
+        return nil
+    }
+
+    private func handleMouseUpEvent(event: CGEvent) -> Unmanaged<CGEvent>? {
+        let buttonNumber = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+        let swallowed = withLock { () -> Bool in
+            if swallowedSideButtons.contains(buttonNumber) {
+                swallowedSideButtons.remove(buttonNumber)
+                return true
+            }
+            return false
+        }
+        if swallowed {
+            return nil
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    struct WindowHitCandidate: Equatable, Sendable {
+        let ownerPID: pid_t
+        let layer: Int
+        let alpha: Double
+        let bounds: CGRect
+    }
+
+    /// Returns the owner PID of the topmost visible layer-0 window whose bounds contain `location`.
+    static func topmostVisibleLayerZeroWindowOwner(
+        at location: CGPoint,
+        in windows: [WindowHitCandidate]
+    ) -> pid_t? {
+        for entry in windows {
+            guard entry.layer == 0,
+                  entry.alpha > 0,
+                  entry.bounds.contains(location)
+            else {
+                continue
+            }
+            return entry.ownerPID
+        }
+        return nil
+    }
+
+    /// Returns `true` when the topmost visible layer-0 window under `location` belongs to Finder.
+    /// Fails closed: if the window list cannot be read, the event passes through untouched.
+    static func windowUnderLocationBelongsToFinder(location: CGPoint, finderPID: pid_t) -> Bool {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        let candidates: [WindowHitCandidate] = windowList.compactMap { entry in
+            guard let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
+                  let ownerPID = entry[kCGWindowOwnerPID as String] as? pid_t
+            else {
+                return nil
+            }
+            let layer = (entry[kCGWindowLayer as String] as? Int) ?? -1
+            let alpha = (entry[kCGWindowAlpha as String] as? Double) ?? 0
+            return WindowHitCandidate(
+                ownerPID: ownerPID,
+                layer: layer,
+                alpha: alpha,
+                bounds: bounds
+            )
+        }
+        return topmostVisibleLayerZeroWindowOwner(at: location, in: candidates) == finderPID
     }
 
     private func resolveFinderPID(preferred: pid_t?) -> pid_t? {

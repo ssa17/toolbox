@@ -699,6 +699,7 @@ enum SnapshotRunner {
         configManager.config.finderEnhancer.showCutToast = true
         configManager.config.finderEnhancer.enableReturnToOpen = true
         configManager.config.finderEnhancer.enableF2ToRename = false
+        configManager.config.finderEnhancer.enableMouseBackForward = true
         configManager.config.finderEnhancer.enableAutoQuitOnLastWindowClose = true
         let navFinderEnhancer = NavigationState()
         navFinderEnhancer.selection = .module("finder_enhancer")

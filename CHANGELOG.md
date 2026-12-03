@@ -9,6 +9,12 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **Finder Enhancer** — configurable mouse side/thumb buttons (default back = button 3, forward = button 4) now navigate Finder history with ⌘[ / ⌘] when the cursor is over a Finder window, guarded by the same text-input and modal checks as the keyboard shortcuts
+
+### Changed
+- **Finder Enhancer** — Settings page is quieter: custom button numbers and the auto-quit app list sit behind collapsed "Advanced" disclosures, and the redundant Live Runtime Status card is gone
+
 ## [1.6.7] - 2026-12-03
 
 ### Added

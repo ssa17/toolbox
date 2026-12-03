@@ -13,6 +13,12 @@ Finder and macOS window lifecycles surprise users—especially Windows switchers
 - **2. Finder Keyboard Tweaks (`Return` to Open, optional `F2` to Rename):**
   - When enabled and Finder is frontmost (with no text field or modal sheet focused), pressing `Return` translates to `⌘ O` (Open).
   - Optional `F2` to Rename translates `F2` into `Return` in Finder when not already editing a filename.
+- **2a. Finder Mouse Navigation (side/thumb buttons):**
+  - When enabled and Finder is frontmost, a configurable mouse back/forward button (`otherMouseDown` events; defaults back = button 3, forward = button 4) is swallowed and translated to a synthetic `⌘ [` / `⌘ ]` posted to Finder's PID — the same mechanism as the keyboard tweaks.
+  - The window under the cursor must belong to Finder (browser-style): if the cursor is over a background window, the press passes through untouched.
+  - Bare presses only (modifiers held pass through); bare = no command/alternate/control/shift held. Identical back/forward numbers are rejected (ambiguous).
+  - Focus safety: blocked on text-input focus (search bar, rename) and modals/sheets/dialogs, but NOT on interactive controls (toolbar buttons, tab bar, sidebar disclosures) — the user may be parked there while wanting history navigation.
+  - The paired `otherMouseUp` is swallowed alongside the down event for intercepted buttons (in-flight set, cleared on uninstall).
 - **3. Auto-Quit on Last Window Close:**
   - Watches window closures for `.regular` applications.
   - Defaults to **Allowlist Only** mode (pre-populated with safe single-document/utility apps: Preview, TextEdit, QuickTime Player, System Settings, Calculator, Font Book) so users never lose long-running browsers, terminals, or IDEs unexpectedly.
@@ -21,7 +27,7 @@ Finder and macOS window lifecycles surprise users—especially Windows switchers
 - **Settings View (`FinderEnhancerSettingsView.swift`):**
   - Built with `FeatureSection`, `SettingRow`, `Divider()`, and `.pointerCursor()` on all controls.
   - **Finder Cut & Paste** section: `Enable ⌘ X / ⌘ V file move` toggle, `Show toast on cut` toggle.
-  - **Finder Navigation** section: `Return opens selected item` toggle, `F2 renames selected item` toggle.
+  - **Finder Navigation** section: `Return opens selected item` toggle, `F2 renames selected item` toggle, `Mouse back/forward buttons` toggle with configurable back/forward button numbers (with an identical-number warning).
   - **Auto-Quit on Last Window Close** section: master toggle, mode picker (`Allowlist Only` vs `All Except Excluded`), grace delay slider (`200–2000 ms`), and app picker/list for allowlist or exclusions.
 
 ### Files to Create
@@ -41,7 +47,7 @@ Finder and macOS window lifecycles surprise users—especially Windows switchers
 
 ### Technical Design & macOS APIs
 1. **Finder-Scoped `CGEventTap` (`FinderKeyInterceptor`):**
-   - Run a `.cgSessionEventTap` (`.headInsertEventTap`, `.defaultTap`) on a dedicated background `Thread` + `CFRunLoop` listening to `keyDown`, active only when `enabled && appEnabled && AXIsProcessTrusted()`.
+   - Run a `.cgSessionEventTap` (`.headInsertEventTap`, `.defaultTap`) on a dedicated background `Thread` + `CFRunLoop` listening to `keyDown`, `otherMouseDown`, and `otherMouseUp` (mouse side buttons), active only when `enabled && appEnabled && AXIsProcessTrusted()`.
    - Cache `frontmostBundleID` via `NSWorkspace.didActivateApplicationNotification` (zero main-thread IPC inside the callback); if `frontmostBundleID != "com.apple.finder"`, pass through immediately.
    - Ignore synthetic events tagged with Toolbox's `0x544C4258` marker and re-arm on `tapDisabledByTimeout` / `tapDisabledByUserInput`.
 2. **Mandatory Text-Input Safety Gate (`isFocusedElementTextInput`):**
@@ -71,6 +77,9 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
     var showCutToast: Bool = true
     var enableReturnToOpen: Bool = false
     var enableF2ToRename: Bool = false
+    var enableMouseBackForward: Bool = false
+    var mouseBackButtonNumber: Int = 3
+    var mouseForwardButtonNumber: Int = 4
     var enableAutoQuitOnLastWindowClose: Bool = false
     var autoQuitMode: AutoQuitAppMode = .allowlistOnly
     var autoQuitDelayMs: Int = 500
@@ -94,6 +103,8 @@ struct FinderEnhancerConfig: Codable, Equatable, Sendable {
 - **Visual Snapshot (`SnapshotRunner`):** Render `module_finder_enhancer.png`.
 
 ### Edge Cases & Pitfalls
+- **Window under the cursor (mouse navigation):** mouse events route to the window under the cursor, not necessarily the frontmost app. The tap checks `CGWindowListCopyWindowInfo` for the topmost on-screen window containing the cursor and only swallows/navigates when it belongs to Finder; otherwise the press passes through (matching browser behavior).
+- **Non-US keyboard layouts:** `⌘ [` / `⌘ ]` post physical `kVK_ANSI_LeftBracket`/`kVK_ANSI_RightBracket` keycodes. On non-US layouts (ISO/German/French/Nordic) these physical codes produce different characters and Finder's Back/Forward binding may not fire — v1 trade-off, US layouts are the tested/expected case.
 - **Inline rename / Go to Folder / Get Info:** Text-input AX role check prevents `⌘ X` from breaking text editing or `Return` from opening files while renaming.
 - **Cross-app copy invalidation:** Copying text in Safari after pressing `⌘ X` in Finder bumps `changeCount` and drops `.fileURL`, so pasting back in Finder never moves old files accidentally.
 - **Read-only volumes & permissions:** Delegating the actual move to Finder's native `⌥ ⌘ V` ensures macOS handles volume boundaries, Trash/undo (`⌘ Z` in Finder), and auth prompts natively.

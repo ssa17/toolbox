@@ -6,11 +6,12 @@ import SwiftUI
 final class FinderEnhancerModule: ToolboxModule, ObservableObject {
     let id = "finder_enhancer"
     let name = "Finder Enhancer"
-    let tagline = "Add ⌘ X cut-and-paste and Return-to-open in Finder, plus optional auto-quit when an app's last window closes."
-    let aboutSummary = "macOS Finder normally requires copying with ⌘ C and moving with ⌥ ⌘ V, uses Return to rename instead of open, and leaves single-window apps sitting in the Dock after their last window closes. Finder Enhancer adds familiar ⌘ X → ⌘ V file moving, Return-to-open (and optional F2 rename), plus an allowlist-first Auto-Quit watcher, each guarded by Accessibility checks so typing, inline renaming, dialogs, and system apps are never interrupted."
+    let tagline = "Add ⌘ X cut-and-paste, Return-to-open, and mouse back/forward in Finder, plus optional auto-quit when an app's last window closes."
+    let aboutSummary = "macOS Finder normally requires copying with ⌘ C and moving with ⌥ ⌘ V, uses Return to rename instead of open, and leaves single-window apps sitting in the Dock after their last window closes. Finder Enhancer adds familiar ⌘ X → ⌘ V file moving, Return-to-open (and optional F2 rename), mouse back/forward buttons mapped to ⌘[ and ⌘], plus an allowlist-first Auto-Quit watcher, each guarded by Accessibility checks so typing, inline renaming, dialogs, and system apps are never interrupted."
     let featureTips = [
         "Pressing ⌘ X in Finder copies the selection and arms a one-shot move; pressing ⌘ V runs Finder's native Move Item Here (⌥ ⌘ V) so macOS handles permissions, volumes, and ⌘ Z undo.",
         "Pressing Esc, copying anything else in another app, or focusing a text field (inline rename, Search, Go to Folder) automatically disarms or passes keys straight through.",
+        "Mouse side/thumb buttons navigate Finder history via ⌘[ and ⌘]. Numbers are configurable in the advanced section; most mice use 3 (back) and 4 (forward).",
         "Auto-Quit defaults to Allowlist Only (Preview, TextEdit, QuickTime Player, System Settings, Calculator, Font Book) and always uses graceful termination so unsaved-document prompts stay intact."
     ]
     let symbolName = "folder.badge.gearshape"
@@ -22,11 +23,7 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var isKeyTapInstalled = false
     @Published private(set) var armedCutItemCount: Int = 0
-    @Published private(set) var watchedAutoQuitAppCount: Int = 0
-    @Published private(set) var movesCompletedCount: Int = 0
-    @Published private(set) var itemsOpenedCount: Int = 0
-    @Published private(set) var itemsRenamedCount: Int = 0
-    @Published private(set) var appsAutoQuitCount: Int = 0
+    private var watchedAutoQuitAppCount: Int = 0
     @Published private(set) var lastError: String? = nil
 
     private var config = FinderEnhancerConfig()
@@ -98,15 +95,6 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
         }
     }
 
-    func disarmCutState() {
-        keyInterceptor.disarmCutState()
-        if armedCutItemCount != 0 {
-            armedCutItemCount = 0
-            stopReconcileTimer()
-            ModuleRegistry.shared.notifyChanged()
-        }
-    }
-
     func makeSettingsView() -> AnyView {
         AnyView(FinderEnhancerSettingsView(module: self))
     }
@@ -144,7 +132,6 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
 
         keyInterceptor.onCutMoveExecuted = { [weak self] in
             guard let self else { return }
-            self.movesCompletedCount += 1
             self.armedCutItemCount = 0
             self.stopReconcileTimer()
             ModuleRegistry.shared.notifyChanged()
@@ -153,19 +140,24 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
 
         keyInterceptor.onReturnOpenExecuted = { [weak self] in
             guard let self else { return }
-            self.itemsOpenedCount += 1
             DeveloperEventLog.shared.record(.finderEnhancer, "Translated Return → ⌘ O in Finder")
         }
 
         keyInterceptor.onF2RenameExecuted = { [weak self] in
             guard let self else { return }
-            self.itemsRenamedCount += 1
             DeveloperEventLog.shared.record(.finderEnhancer, "Translated F2 → Return in Finder")
+        }
+
+        keyInterceptor.onMouseNavigateExecuted = { [weak self] direction in
+            guard let self else { return }
+            DeveloperEventLog.shared.record(
+                .finderEnhancer,
+                direction == .back ? "Mouse back → ⌘[ in Finder" : "Mouse forward → ⌘] in Finder"
+            )
         }
 
         quitWatcher.onAppAutoQuit = { [weak self] appName, bundleID in
             guard let self else { return }
-            self.appsAutoQuitCount += 1
             DeveloperEventLog.shared.record(
                 .finderEnhancer,
                 "Auto-quit \(appName)",
@@ -186,7 +178,7 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
                 if keyInterceptor.install() {
                     lastError = nil
                 } else {
-                    lastError = "Failed to install Finder keyboard tap (toggle Accessibility off/on in System Settings if you upgraded from an unsigned build)."
+                    lastError = "Failed to install Finder event tap (keyboard + mouse) (toggle Accessibility off/on in System Settings if you upgraded from an unsigned build)."
                 }
             } else {
                 lastError = nil
@@ -273,7 +265,6 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
                     return
                 }
                 self.keyInterceptor.reconcilePasteboard(currentChangeCount: NSPasteboard.general.changeCount)
-                self.watchedAutoQuitAppCount = self.quitWatcher.watchedAppCount
             }
         }
         RunLoop.main.add(timer, forMode: .common)
