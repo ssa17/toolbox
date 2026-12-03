@@ -23,12 +23,49 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
     let previousDisplayLayouts: [DisplayLayoutConfig]
     var preProfileWindows: [WindowSnapUndoItem]
     var preProfileElementsByUndoID: [String: AXElementBox]
+    let preVisibleWindowUndoIDs: [String]
+    var placedBundleIDs: Set<String>
     var unminimizedElements: [AXElementBox]
     var unhiddenBundleIDs: Set<String>
     var appsHiddenByProfile: Set<String>
     var newlyLaunchedBundleIDs: Set<String>
     let wasToolboxMainWindowVisible: Bool
+    let didHideToolboxMainWindow: Bool
     let previouslyFrontmostBundleID: String?
+
+    init(
+        profileID: String,
+        profileName: String,
+        previousActiveProfileID: String?,
+        previousDisplayLayouts: [DisplayLayoutConfig],
+        preProfileWindows: [WindowSnapUndoItem],
+        preProfileElementsByUndoID: [String: AXElementBox],
+        preVisibleWindowUndoIDs: [String] = [],
+        placedBundleIDs: Set<String> = [],
+        unminimizedElements: [AXElementBox],
+        unhiddenBundleIDs: Set<String>,
+        appsHiddenByProfile: Set<String>,
+        newlyLaunchedBundleIDs: Set<String>,
+        wasToolboxMainWindowVisible: Bool,
+        didHideToolboxMainWindow: Bool = false,
+        previouslyFrontmostBundleID: String?
+    ) {
+        self.profileID = profileID
+        self.profileName = profileName
+        self.previousActiveProfileID = previousActiveProfileID
+        self.previousDisplayLayouts = previousDisplayLayouts
+        self.preProfileWindows = preProfileWindows
+        self.preProfileElementsByUndoID = preProfileElementsByUndoID
+        self.preVisibleWindowUndoIDs = preVisibleWindowUndoIDs
+        self.placedBundleIDs = placedBundleIDs
+        self.unminimizedElements = unminimizedElements
+        self.unhiddenBundleIDs = unhiddenBundleIDs
+        self.appsHiddenByProfile = appsHiddenByProfile
+        self.newlyLaunchedBundleIDs = newlyLaunchedBundleIDs
+        self.wasToolboxMainWindowVisible = wasToolboxMainWindowVisible
+        self.didHideToolboxMainWindow = didHideToolboxMainWindow
+        self.previouslyFrontmostBundleID = previouslyFrontmostBundleID
+    }
 }
 
 @MainActor
@@ -380,6 +417,45 @@ final class ProfileEngine: ObservableObject {
         lastRestoreSnapshot = snapshot
     }
 
+    static func resolvedPreviousActiveProfileID(
+        currentActiveProfileID: String?,
+        applyingProfileID: String
+    ) -> String? {
+        currentActiveProfileID == applyingProfileID ? nil : currentActiveProfileID
+    }
+
+    static func windowUndoIDsToRaiseOnRestore(
+        preVisibleUndoIDs: [String],
+        preProfileWindows: [WindowSnapUndoItem],
+        placedBundleIDs: Set<String>,
+        rehiddenBundleIDs: Set<String>
+    ) -> [String] {
+        guard !preVisibleUndoIDs.isEmpty, !placedBundleIDs.isEmpty else {
+            return []
+        }
+        let normalizedPlaced = Set(placedBundleIDs.map { $0.lowercased() })
+        let normalizedRehidden = Set(rehiddenBundleIDs.map { $0.lowercased() })
+        let windowsByID = Dictionary(uniqueKeysWithValues: preProfileWindows.map { ($0.id, $0) })
+
+        var lowestPlacedIndex: Int?
+        for (idx, undoID) in preVisibleUndoIDs.enumerated() {
+            if let item = windowsByID[undoID],
+               normalizedPlaced.contains(item.bundleIdentifier.lowercased()) {
+                lowestPlacedIndex = idx
+            }
+        }
+        guard let lowestPlacedIndex, lowestPlacedIndex > 0 else {
+            return []
+        }
+
+        let coveringIDs = preVisibleUndoIDs[0..<lowestPlacedIndex].filter { undoID in
+            guard let item = windowsByID[undoID] else { return false }
+            let bid = item.bundleIdentifier.lowercased()
+            return !normalizedPlaced.contains(bid) && !normalizedRehidden.contains(bid)
+        }
+        return Array(coveringIDs.prefix(12)).reversed()
+    }
+
     func canRestorePreviousWorkspace(forProfileID profileID: String, config: WindowSnapperConfig) -> Bool {
         config.restorePreviousWorkspaceOnShortcutToggle
             && config.activeProfileID == profileID
@@ -424,6 +500,8 @@ final class ProfileEngine: ObservableObject {
             for app in NSWorkspace.shared.runningApplications where !app.isTerminated
                 && (app.bundleIdentifier?.caseInsensitiveCompare(bid) == .orderedSame) {
                 if app.isHidden {
+                    let appAX = AXWindowController.applicationElement(for: app.processIdentifier)
+                    _ = AXUIElementSetAttributeValue(appAX, kAXHiddenAttribute as CFString, kCFBooleanFalse)
                     _ = app.unhide()
                 }
             }
@@ -446,36 +524,65 @@ final class ProfileEngine: ObservableObject {
             }
 
             let finalizeVisibilityAndFocus: @MainActor () -> Void = {
-                for bid in snapshot.unhiddenBundleIDs.union(snapshot.newlyLaunchedBundleIDs) {
+                let rehiddenBIDs = snapshot.unhiddenBundleIDs.union(snapshot.newlyLaunchedBundleIDs)
+                for bid in rehiddenBIDs {
                     for app in NSWorkspace.shared.runningApplications where !app.isTerminated
                         && (app.bundleIdentifier?.caseInsensitiveCompare(bid) == .orderedSame) {
+                        let appAX = AXWindowController.applicationElement(for: app.processIdentifier)
+                        _ = AXUIElementSetAttributeValue(appAX, kAXHiddenAttribute as CFString, kCFBooleanTrue)
                         _ = app.hide()
                     }
                 }
 
-                if snapshot.wasToolboxMainWindowVisible,
-                   !PermissionsManager.isRunningInDiagnosticMode,
+                let selfID = Bundle.main.bundleIdentifier?.lowercased() ?? ""
+                let prevFrontLower = snapshot.previouslyFrontmostBundleID?.lowercased()
+                let wasToolboxFrontmost = prevFrontLower == selfID
+
+                if !PermissionsManager.isRunningInDiagnosticMode,
+                   (snapshot.didHideToolboxMainWindow || (wasToolboxFrontmost && snapshot.wasToolboxMainWindowVisible)),
                    let mainWin = MainWindowController.shared.currentWindow {
                     if mainWin.isMiniaturized {
                         mainWin.deminiaturize(nil)
                     }
-                    mainWin.makeKeyAndOrderFront(nil)
+                    if wasToolboxFrontmost {
+                        mainWin.makeKeyAndOrderFront(nil)
+                    } else {
+                        mainWin.orderFront(nil)
+                    }
                 }
 
-                if !PermissionsManager.isRunningInDiagnosticMode,
-                   let prevFrontBID = snapshot.previouslyFrontmostBundleID {
-                    let selfID = Bundle.main.bundleIdentifier?.lowercased() ?? ""
-                    if prevFrontBID.lowercased() == selfID {
-                        if snapshot.wasToolboxMainWindowVisible {
-                            NSApp.activate(ignoringOtherApps: true)
+                if !PermissionsManager.isRunningInDiagnosticMode {
+                    let undoIDsToRaise = Self.windowUndoIDsToRaiseOnRestore(
+                        preVisibleUndoIDs: snapshot.preVisibleWindowUndoIDs,
+                        preProfileWindows: snapshot.preProfileWindows,
+                        placedBundleIDs: snapshot.placedBundleIDs,
+                        rehiddenBundleIDs: rehiddenBIDs
+                    )
+                    let windowsByID = Dictionary(uniqueKeysWithValues: snapshot.preProfileWindows.map { ($0.id, $0) })
+                    let windowsBackToFront: [(pid: pid_t, elementBox: AXElementBox)] = undoIDsToRaise.compactMap { undoID in
+                        guard let item = windowsByID[undoID],
+                              let box = snapshot.preProfileElementsByUndoID[undoID] else {
+                            return nil
                         }
-                    } else if let prevApp = NSWorkspace.shared.runningApplications.first(where: {
-                        !$0.isTerminated && ($0.bundleIdentifier?.caseInsensitiveCompare(prevFrontBID) == .orderedSame)
-                    }) {
-                        if NSApp.isActive {
-                            NSApp.yieldActivation(to: prevApp)
+                        return (pid: item.pid, elementBox: box)
+                    }
+
+                    let prevApp: NSRunningApplication? = {
+                        guard let prevFrontLower else { return nil }
+                        if prevFrontLower == selfID {
+                            return snapshot.wasToolboxMainWindowVisible ? NSRunningApplication.current : nil
                         }
-                        _ = prevApp.activate()
+                        return NSWorkspace.shared.runningApplications.first(where: {
+                            !$0.isTerminated && ($0.bundleIdentifier?.lowercased() == prevFrontLower)
+                        })
+                    }()
+
+                    if !windowsBackToFront.isEmpty || prevApp != nil {
+                        self.axController.raiseWindowsAndFocusApp(
+                            windowsBackToFront: windowsBackToFront,
+                            primaryApp: prevApp,
+                            shouldActivateEachApp: true
+                        )
                     }
                 }
 
@@ -580,7 +687,10 @@ final class ProfileEngine: ObservableObject {
             )
         }
 
-        let previousActiveProfileID = initialCfg.activeProfileID
+        let previousActiveProfileID = Self.resolvedPreviousActiveProfileID(
+            currentActiveProfileID: initialCfg.activeProfileID,
+            applyingProfileID: profile.id
+        )
         let previousDisplayLayouts = initialCfg.displayLayouts
         let previouslyFrontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let selfID = Bundle.main.bundleIdentifier?.lowercased() ?? ""
@@ -595,6 +705,7 @@ final class ProfileEngine: ObservableObject {
             swapExternalDisplays: initialCfg.swapExternalDisplays
         )
         let targetBundleIDs = Set(enabledRules.map { $0.bundleIdentifier.lowercased() })
+        let didHideToolboxMainWindow = profile.hideUnlistedApps && !targetBundleIDs.contains(selfID) && wasToolboxMainWindowVisible
         let targetPIDs = NSWorkspace.shared.runningApplications
             .filter { !$0.isTerminated && targetBundleIDs.contains(($0.bundleIdentifier ?? "").lowercased()) }
             .map(\.processIdentifier)
@@ -607,6 +718,7 @@ final class ProfileEngine: ObservableObject {
                 guard let self, self.applyGeneration == gen else { return }
 
                 var snapshotWindows: [DiscoveredAXWindow] = preVisibleWindows
+                let preVisibleCount = preVisibleWindows.count
                 for (_, wins) in preTargetByPID {
                     for win in wins {
                         let alreadySeen = snapshotWindows.contains { existing in
@@ -646,6 +758,7 @@ final class ProfileEngine: ObservableObject {
                     preItems.append(item)
                     preElements[item.id] = win.elementBox
                 }
+                let preVisibleWindowUndoIDs = preItems.prefix(preVisibleCount).map(\.id)
 
                 var snapshot = WorkspaceProfileRestoreSnapshot(
                     profileID: profile.id,
@@ -654,31 +767,16 @@ final class ProfileEngine: ObservableObject {
                     previousDisplayLayouts: previousDisplayLayouts,
                     preProfileWindows: preItems,
                     preProfileElementsByUndoID: preElements,
+                    preVisibleWindowUndoIDs: preVisibleWindowUndoIDs,
+                    placedBundleIDs: [],
                     unminimizedElements: [],
                     unhiddenBundleIDs: [],
                     appsHiddenByProfile: [],
                     newlyLaunchedBundleIDs: [],
                     wasToolboxMainWindowVisible: wasToolboxMainWindowVisible,
+                    didHideToolboxMainWindow: didHideToolboxMainWindow,
                     previouslyFrontmostBundleID: previouslyFrontmostBundleID
                 )
-
-                // Phase B: Update config, unhide/unminimize target apps, and hide unlisted apps (including Toolbox)
-                var cfg = ConfigManager.shared.config.windowSnapper
-                cfg.activeProfileID = profile.id
-                for overrideLayout in effectiveOverrides {
-                    if let existingIdx = cfg.displayLayouts.firstIndex(where: {
-                        DisplayRegistry.matchDisplay(for: overrideLayout.display, among: [$0.display]) != nil
-                    }) {
-                        cfg.displayLayouts[existingIdx].presetID = overrideLayout.presetID
-                        cfg.displayLayouts[existingIdx].division = overrideLayout.division
-                        cfg.displayLayouts[existingIdx].customZones = overrideLayout.customZones
-                        cfg.displayLayouts[existingIdx].outerMarginPoints = overrideLayout.outerMarginPoints
-                        cfg.displayLayouts[existingIdx].innerGapPoints = overrideLayout.innerGapPoints
-                    } else {
-                        cfg.displayLayouts.append(overrideLayout)
-                    }
-                }
-                ConfigManager.shared.config.windowSnapper = cfg
 
                 var restoredAnyAppOrWindow = false
                 let alreadyVisibleTargetBIDs = Set(preVisibleWindows.map { $0.bundleIdentifier.lowercased() })
@@ -688,6 +786,8 @@ final class ProfileEngine: ObservableObject {
                     for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
                         let bid = (app.bundleIdentifier ?? "").lowercased()
                         if targetBundleIDs.contains(bid), app.isHidden {
+                            let appAX = AXWindowController.applicationElement(for: app.processIdentifier)
+                            _ = AXUIElementSetAttributeValue(appAX, kAXHiddenAttribute as CFString, kCFBooleanFalse)
                             _ = app.unhide()
                             snapshot.unhiddenBundleIDs.insert(bid)
                             enteringBundleIDs.insert(bid)
@@ -711,7 +811,7 @@ final class ProfileEngine: ObservableObject {
                             appsToHide.append(app)
                         }
                     }
-                    if cfg.windowAnimationSpeed.isAnimated {
+                    if initialCfg.windowAnimationSpeed.isAnimated {
                         for win in preVisibleWindows where hideBIDs.contains(win.bundleIdentifier.lowercased()) {
                             let disp = self.displayRegistry.display(containingAXRect: win.frameAX)
                                 ?? displays.first(where: \.isMain)
@@ -723,6 +823,28 @@ final class ProfileEngine: ObservableObject {
                         }
                     }
                 }
+
+                // Store snapshot BEFORE updating ConfigManager so reloadAll -> refreshRestoreAvailability()
+                // immediately observes the new restore snapshot for this active profile.
+                self.lastRestoreSnapshot = snapshot
+
+                // Phase B: Update config and hide unlisted apps (including Toolbox)
+                var cfg = ConfigManager.shared.config.windowSnapper
+                cfg.activeProfileID = profile.id
+                for overrideLayout in effectiveOverrides {
+                    if let existingIdx = cfg.displayLayouts.firstIndex(where: {
+                        DisplayRegistry.matchDisplay(for: overrideLayout.display, among: [$0.display]) != nil
+                    }) {
+                        cfg.displayLayouts[existingIdx].presetID = overrideLayout.presetID
+                        cfg.displayLayouts[existingIdx].division = overrideLayout.division
+                        cfg.displayLayouts[existingIdx].customZones = overrideLayout.customZones
+                        cfg.displayLayouts[existingIdx].outerMarginPoints = overrideLayout.outerMarginPoints
+                        cfg.displayLayouts[existingIdx].innerGapPoints = overrideLayout.innerGapPoints
+                    } else {
+                        cfg.displayLayouts.append(overrideLayout)
+                    }
+                }
+                ConfigManager.shared.config.windowSnapper = cfg
 
                 let continueAfterExit: @MainActor () -> Void = { [weak self] in
                     guard let self, self.applyGeneration == gen else { return }
@@ -741,10 +863,9 @@ final class ProfileEngine: ObservableObject {
                     ) { [weak self] unminimizedElements, _ in
                         guard let self, self.applyGeneration == gen else { return }
                         if !unminimizedElements.isEmpty {
-                            snapshot.unminimizedElements = unminimizedElements
+                            self.lastRestoreSnapshot?.unminimizedElements = unminimizedElements
                             restoredAnyAppOrWindow = true
                         }
-                        self.lastRestoreSnapshot = snapshot
 
                         let runPlacementPass: @MainActor () -> Void = { [weak self] in
                             self?.performInitialPlacementAndStartTracker(
@@ -813,6 +934,8 @@ final class ProfileEngine: ObservableObject {
                 var launchingNames: [String] = []
                 let group = DispatchGroup()
                 var firstPlacedApp: NSRunningApplication?
+                var placedWindowsInRuleOrder: [(pid: pid_t, elementBox: AXElementBox)] = []
+                var placedBundleIDs: Set<String> = []
 
                 for rule in enabledRules {
                     guard let resolvedTarget = Self.resolveTargetDisplay(
@@ -870,6 +993,8 @@ final class ProfileEngine: ObservableObject {
                         )
 
                         for (idx, win) in selected.enumerated() {
+                            placedWindowsInRuleOrder.append((pid: win.pid, elementBox: win.elementBox))
+                            placedBundleIDs.insert(win.bundleIdentifier.lowercased())
                             let targetFrame = frames[idx]
                             let sourceDisp = self.displayRegistry.display(containingAXRect: win.frameAX)
                             let isEntering = enteringBundleIDs.contains(win.bundleIdentifier.lowercased())
@@ -950,6 +1075,8 @@ final class ProfileEngine: ObservableObject {
                     }
                 }
 
+                self.lastRestoreSnapshot?.placedBundleIDs.formUnion(placedBundleIDs)
+
                 group.notify(queue: .main) { [weak self] in
                     guard let self, self.applyGeneration == gen else { return }
                     self.isApplyingProfile = false
@@ -964,13 +1091,12 @@ final class ProfileEngine: ObservableObject {
                     }
 
                     if !PermissionsManager.isRunningInDiagnosticMode,
-                       (profile.hideUnlistedApps || NSApp.isActive) {
-                        if let app = firstPlacedApp {
-                            if NSApp.isActive {
-                                NSApp.yieldActivation(to: app)
-                            }
-                            _ = app.activate()
-                        }
+                       (!placedWindowsInRuleOrder.isEmpty || firstPlacedApp != nil) {
+                        self.axController.raiseWindowsAndFocusApp(
+                            windowsBackToFront: Array(placedWindowsInRuleOrder.reversed()),
+                            primaryApp: firstPlacedApp,
+                            shouldActivateEachApp: true
+                        )
                     }
 
                     DeveloperEventLog.shared.record(
@@ -1155,6 +1281,7 @@ final class ProfileEngine: ObservableObject {
                             guard !alreadyPositioned else { continue }
 
                             self.recordPreSnapWindowIfUnseen(win)
+                            self.lastRestoreSnapshot?.placedBundleIDs.insert(win.bundleIdentifier.lowercased())
                             let sourceDisp = self.displayRegistry.display(containingAXRect: win.frameAX)
                             let entryStart = (entry.didTriggerLaunchOrReopen && entry.snapAttempts == 1 && cfg.windowAnimationSpeed.isAnimated)
                                 ? SnapGeometry.slideInStartFrame(for: targetFrame, inside: entry.targetDisplay.usableAX)
@@ -1171,6 +1298,13 @@ final class ProfileEngine: ObservableObject {
                                 guard let self, self.applyGeneration == gen, let execResult else { return }
                                 if execResult.clampedForMinSize {
                                     self.activeRulePlacements[ruleID]?.lastClampedFramesByIndex[idx] = execResult.appliedFrameAX
+                                }
+                                if !PermissionsManager.isRunningInDiagnosticMode {
+                                    self.axController.raiseWindowsAndFocusApp(
+                                        windowsBackToFront: [(pid: win.pid, elementBox: win.elementBox)],
+                                        primaryApp: nil,
+                                        shouldActivateEachApp: false
+                                    )
                                 }
                             }
                         }

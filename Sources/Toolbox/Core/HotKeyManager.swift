@@ -36,6 +36,7 @@ final class HotKeyManager: ObservableObject {
     @Published private(set) var isSuspendedForRecording: Bool = false
 
     nonisolated private static let sharedActiveBindingsLock = OSAllocatedUnfairLock<[ActiveHotKeyBinding]>(initialState: [])
+    nonisolated private static let sharedRecordingSuspendedLock = OSAllocatedUnfairLock<Bool>(initialState: false)
 
     private struct SymbolicHotKeyPair: Hashable {
         let keyCode: UInt32
@@ -143,6 +144,7 @@ final class HotKeyManager: ObservableObject {
     func setSuspendedForRecording(_ suspended: Bool) {
         guard suspended != isSuspendedForRecording else { return }
         isSuspendedForRecording = suspended
+        Self.sharedRecordingSuspendedLock.withLock { $0 = suspended }
 
         if suspended {
             for id in Array(registrationsByID.keys) {
@@ -163,6 +165,10 @@ final class HotKeyManager: ObservableObject {
             }
         }
         syncActiveBindingsSnapshot()
+    }
+
+    nonisolated static func isSuspendedForRecordingSnapshot() -> Bool {
+        sharedRecordingSuspendedLock.withLock { $0 }
     }
 
     private func syncActiveBindingsSnapshot() {
@@ -238,6 +244,10 @@ final class HotKeyManager: ObservableObject {
 
     func isRegistered(name: String) -> Bool {
         registrationsByName[name] != nil
+    }
+
+    func registeredShortcut(forName name: String) -> ShortcutSpec? {
+        registrationsByName[name].flatMap { registrationsByID[$0]?.shortcut }
     }
 
     var registeredHotKeys: [RegisteredHotKeySnapshot] {

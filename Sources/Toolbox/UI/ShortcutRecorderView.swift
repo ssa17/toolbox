@@ -3,7 +3,7 @@ import Carbon
 import SwiftUI
 
 @MainActor
-private final class ShortcutRecorderCoordinator: ObservableObject {
+internal final class ShortcutRecorderCoordinator: ObservableObject {
     static let shared = ShortcutRecorderCoordinator()
 
     @Published private(set) var activeRecorderID: String?
@@ -17,6 +17,20 @@ private final class ShortcutRecorderCoordinator: ObservableObject {
     private var windowCloseObserver: NSObjectProtocol?
     private var bareKeyHintTask: Task<Void, Never>?
 
+    static func mergedModifiers(
+        eventFlags: NSEvent.ModifierFlags,
+        hyperKeyFlags: CGEventFlags = HyperKeyEventTap.currentHeldModifierFlags()
+    ) -> [KeyModifier] {
+        let physical = KeyModifier.from(eventFlags: eventFlags)
+        let hyper = HyperKeyStateMachine.modifiers(from: hyperKeyFlags)
+        return HyperKeyStateMachine.orderedModifierUnion(physical, hyper)
+    }
+
+    func handleHyperKeyModifiersChanged(_ hyperFlags: CGEventFlags) {
+        guard activeRecorderID != nil else { return }
+        heldModifiers = Self.mergedModifiers(eventFlags: NSEvent.modifierFlags, hyperKeyFlags: hyperFlags)
+    }
+
     func beginRecording(
         id: String,
         anchorButtonFrameInWindow: @escaping () -> CGRect?,
@@ -25,7 +39,7 @@ private final class ShortcutRecorderCoordinator: ObservableObject {
         stopRecording()
 
         activeRecorderID = id
-        heldModifiers = KeyModifier.from(eventFlags: NSEvent.modifierFlags)
+        heldModifiers = Self.mergedModifiers(eventFlags: NSEvent.modifierFlags)
         bareKeyHint = nil
         HotKeyManager.shared.setSuspendedForRecording(true)
 
@@ -74,11 +88,11 @@ private final class ShortcutRecorderCoordinator: ObservableObject {
             guard let self, self.activeRecorderID == id else { return event }
 
             if event.type == .flagsChanged {
-                self.heldModifiers = KeyModifier.from(eventFlags: event.modifierFlags)
+                self.heldModifiers = Self.mergedModifiers(eventFlags: event.modifierFlags)
                 return event
             }
 
-            let mods = KeyModifier.from(eventFlags: event.modifierFlags)
+            let mods = Self.mergedModifiers(eventFlags: event.modifierFlags)
 
             // Escape with no modifiers cancels recording without changing shortcut.
             if event.keyCode == UInt16(kVK_Escape) && mods.isEmpty {

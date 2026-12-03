@@ -1169,13 +1169,65 @@ enum SelfTestRunner {
 
         let suspendOk = manager.register(name: "selftest.suspend", shortcut: shortcut) {}
         expect(suspendOk, "HotKeyManager failed to register suspend test shortcut")
+        expect(manager.registeredShortcut(forName: "selftest.suspend") == shortcut, "registeredShortcut(forName:) must return registered shortcut")
         manager.setSuspendedForRecording(true)
         expect(manager.isSuspendedForRecording, "HotKeyManager should report suspended for recording")
+        expect(HotKeyManager.isSuspendedForRecordingSnapshot(), "isSuspendedForRecordingSnapshot must reflect active recording suspension")
         expect(manager.isRegistered(name: "selftest.suspend"), "Suspended registration should remain tracked by name")
         manager.setSuspendedForRecording(false)
         expect(!manager.isSuspendedForRecording, "HotKeyManager should resume after recording")
+        expect(!HotKeyManager.isSuspendedForRecordingSnapshot(), "isSuspendedForRecordingSnapshot must clear after recording")
         expect(manager.isRegistered(name: "selftest.suspend"), "Resumed registration should remain active")
         manager.unregister(name: "selftest.suspend")
+        expect(manager.registeredShortcut(forName: "selftest.suspend") == nil, "registeredShortcut(forName:) must be nil after unregister")
+
+        // ShortcutRecorderCoordinator Hyper Key modifier merging & live feedback
+        let mergedOnlyHyper = ShortcutRecorderCoordinator.mergedModifiers(
+            eventFlags: [],
+            hyperKeyFlags: [.maskControl, .maskAlternate, .maskCommand]
+        )
+        expect(
+            mergedOnlyHyper == [.control, .option, .command],
+            "mergedModifiers must reflect held Hyper Key modifiers (got \(mergedOnlyHyper))"
+        )
+        let mergedPhysicalAndHyper = ShortcutRecorderCoordinator.mergedModifiers(
+            eventFlags: [.shift],
+            hyperKeyFlags: [.maskControl, .maskAlternate, .maskCommand]
+        )
+        expect(
+            mergedPhysicalAndHyper == [.control, .option, .shift, .command],
+            "mergedModifiers must canonically merge physical Shift with Hyper Key flags (got \(mergedPhysicalAndHyper))"
+        )
+        let recorderCoord = ShortcutRecorderCoordinator.shared
+        recorderCoord.stopRecording()
+        recorderCoord.handleHyperKeyModifiersChanged([.maskControl, .maskAlternate, .maskCommand])
+        expect(
+            recorderCoord.heldModifiers.isEmpty,
+            "handleHyperKeyModifiersChanged must be a no-op when no recorder is active"
+        )
+        recorderCoord.beginRecording(
+            id: "selftest.recorder",
+            anchorButtonFrameInWindow: { nil },
+            onCapture: { _ in }
+        )
+        let expectedHeldWithHyper = ShortcutRecorderCoordinator.mergedModifiers(
+            eventFlags: NSEvent.modifierFlags,
+            hyperKeyFlags: [.maskControl, .maskAlternate, .maskCommand]
+        )
+        recorderCoord.handleHyperKeyModifiersChanged([.maskControl, .maskAlternate, .maskCommand])
+        expect(
+            recorderCoord.heldModifiers == expectedHeldWithHyper
+                && recorderCoord.heldModifiers.contains(.control)
+                && recorderCoord.heldModifiers.contains(.option)
+                && recorderCoord.heldModifiers.contains(.command),
+            "handleHyperKeyModifiersChanged must update heldModifiers live while recording (got \(recorderCoord.heldModifiers))"
+        )
+        recorderCoord.handleHyperKeyModifiersChanged([])
+        expect(
+            recorderCoord.heldModifiers == KeyModifier.from(eventFlags: NSEvent.modifierFlags),
+            "handleHyperKeyModifiersChanged must clear Hyper Key modifiers on release"
+        )
+        recorderCoord.stopRecording(ifID: "selftest.recorder")
 
         var cfg = ToolboxConfig()
         cfg.clipboard.enabled = true
@@ -7122,6 +7174,61 @@ enum SelfTestRunner {
         )
         testProfileEngine.seedRestoreSnapshotForTesting(nil)
 
+        expect(
+            ProfileEngine.resolvedPreviousActiveProfileID(currentActiveProfileID: "p1", applyingProfileID: "p1") == nil,
+            "Re-applying already-active profile must not set previousActiveProfileID to itself"
+        )
+        expect(
+            ProfileEngine.resolvedPreviousActiveProfileID(currentActiveProfileID: "p0", applyingProfileID: "p1") == "p0",
+            "Applying a different profile must preserve previousActiveProfileID"
+        )
+        expect(
+            ProfileEngine.resolvedPreviousActiveProfileID(currentActiveProfileID: nil, applyingProfileID: "p1") == nil,
+            "Applying a profile with no prior active profile must keep previousActiveProfileID nil"
+        )
+
+        func makeUndoItem(id: String, bundleID: String) -> WindowSnapUndoItem {
+            WindowSnapUndoItem(
+                id: id,
+                pid: 100,
+                windowNumber: nil,
+                bundleIdentifier: bundleID,
+                appName: bundleID,
+                windowTitle: id,
+                initialFrameAX: CGRect(x: 0, y: 0, width: 800, height: 600),
+                afterFrameAX: CGRect(x: 0, y: 0, width: 800, height: 600),
+                displaySignature: nil,
+                zoneName: "Pre-Profile"
+            )
+        }
+        let zItems = [
+            makeUndoItem(id: "u1-chrome", bundleID: "com.google.Chrome"),
+            makeUndoItem(id: "u2-hidden", bundleID: "com.example.hidden"),
+            makeUndoItem(id: "u3-slack", bundleID: "com.tinyspeck.slackmacgap"),
+            makeUndoItem(id: "u4-placed", bundleID: "com.jetbrains.intellij"),
+            makeUndoItem(id: "u5-below", bundleID: "com.apple.Terminal")
+        ]
+        let raiseOrder = ProfileEngine.windowUndoIDsToRaiseOnRestore(
+            preVisibleUndoIDs: zItems.map(\.id),
+            preProfileWindows: zItems,
+            placedBundleIDs: ["com.jetbrains.intellij"],
+            rehiddenBundleIDs: ["com.example.hidden"]
+        )
+        expect(
+            raiseOrder == ["u3-slack", "u1-chrome"],
+            "windowUndoIDsToRaiseOnRestore must return covering windows back-to-front excluding placed/rehidden/lower windows (got \(raiseOrder))"
+        )
+        let emptyRaise = ProfileEngine.windowUndoIDsToRaiseOnRestore(
+            preVisibleUndoIDs: zItems.map(\.id),
+            preProfileWindows: zItems,
+            placedBundleIDs: ["com.not.visible.before"],
+            rehiddenBundleIDs: []
+        )
+        expect(
+            emptyRaise.isEmpty,
+            "windowUndoIDsToRaiseOnRestore must return empty when placed app was not previously visible"
+        )
+
         let selfPID = ProcessInfo.processInfo.processIdentifier
         let selfBox = AXElementBox(AXUIElementCreateApplication(selfPID))
         let remoteBox = AXElementBox(AXUIElementCreateApplication(selfPID + 50000))
@@ -11475,9 +11582,79 @@ enum SelfTestRunner {
         expect(registeredDragTypes.contains(NSPasteboard.PasteboardType(UTType.jpeg.identifier)), "Drop host must register JPEG dragged type")
         expect(registeredDragTypes.contains(NSPasteboard.PasteboardType(UTType.heic.identifier)), "Drop host must register HEIC dragged type")
 
+        expect(
+            !ImageCompressorModule.shouldRestoreFocusOnHide(
+                wasVisible: false,
+                openedFromDashboard: false,
+                restoreFocus: true,
+                isMainWindowKey: false,
+                isDiagnosticMode: false
+            ),
+            "Hidden Image Studio must never order back Dashboard or deactivate app"
+        )
+        expect(
+            !ImageCompressorModule.shouldRestoreFocusOnHide(
+                wasVisible: true,
+                openedFromDashboard: false,
+                restoreFocus: false,
+                isMainWindowKey: false,
+                isDiagnosticMode: false
+            ),
+            "restoreFocus=false must suppress focus restoration"
+        )
+        expect(
+            !ImageCompressorModule.shouldRestoreFocusOnHide(
+                wasVisible: true,
+                openedFromDashboard: true,
+                restoreFocus: true,
+                isMainWindowKey: false,
+                isDiagnosticMode: false
+            ),
+            "Image Studio opened from Dashboard must not order back Dashboard"
+        )
+        expect(
+            !ImageCompressorModule.shouldRestoreFocusOnHide(
+                wasVisible: true,
+                openedFromDashboard: false,
+                restoreFocus: true,
+                isMainWindowKey: true,
+                isDiagnosticMode: false
+            ),
+            "Active key Dashboard window must not be ordered back when hiding Image Studio"
+        )
+        expect(
+            !ImageCompressorModule.shouldRestoreFocusOnHide(
+                wasVisible: true,
+                openedFromDashboard: false,
+                restoreFocus: true,
+                isMainWindowKey: false,
+                isDiagnosticMode: true
+            ),
+            "Diagnostic mode must suppress focus restoration"
+        )
+        expect(
+            ImageCompressorModule.shouldRestoreFocusOnHide(
+                wasVisible: true,
+                openedFromDashboard: false,
+                restoreFocus: true,
+                isMainWindowKey: false,
+                isDiagnosticMode: false
+            ),
+            "Visible Image Studio opened from outside Dashboard must restore focus on hide"
+        )
+
+        mod.showPopover()
+        expect(mod.isPopoverVisible, "Image Studio must be visible after showPopover()")
+        cfg.general.appEnabled = true
+        cfg.imageCompressor.enabled = false
+        mod.reload(with: cfg)
+        expect(!mod.isRunning && !HotKeyManager.shared.isRegistered(name: mod.hotKeyName), "Disabling shortcut must stop hotkey registration")
+        expect(mod.isPopoverVisible, "Disabling Image Studio shortcut while appEnabled=true must not dismiss an open on-demand Image Studio window")
+
         cfg.general.appEnabled = false
         mod.reload(with: cfg)
         expect(!mod.isRunning && !HotKeyManager.shared.isRegistered(name: mod.hotKeyName), "Master pause must stop ImageCompressorModule and unregister hotkey")
+        expect(!mod.isPopoverVisible, "Master pause must dismiss open Image Studio window")
         mod.stop()
     }
 

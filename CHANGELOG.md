@@ -30,6 +30,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Port Killer** — a process is re-verified before it is killed, so a reused PID can no longer signal an unrelated process
 - **Clipboard** — the full image in the inspector loads off the main thread, so the popover stays responsive
 - **Quick Screenshot** — tap-to-place annotations no longer appear after a long drag; pinned windows close cleanly
+- **Dashboard & Image Studio** — toggling features or changing settings in the Dashboard no longer hides the window behind other apps when Image Studio's global shortcut is disabled
+- **Keyboard Shortcuts & Hyper Key** — holding Caps Lock (Hyper Key) while recording a shortcut now shows its modifier keys live and lets you record chords without triggering active Call Controls bindings
+- **Window Snapper** — workspace profiles now reliably raise and focus their apps when triggered via shortcut or menu bar, and restoring returns covered windows to their previous order and focus
 
 ## [1.6.6] - 2026-11-30
 
