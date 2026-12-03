@@ -3,26 +3,29 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.6</title>
-            <pubDate>Mon, 30 Nov 2026 12:33:14 +0000</pubDate>
-            <sparkle:version>1.6.6</sparkle:version>
-            <sparkle:shortVersionString>1.6.6</sparkle:shortVersionString>
+            <title>1.6.7</title>
+            <pubDate>Thu, 03 Dec 2026 17:56:13 +0000</pubDate>
+            <sparkle:version>1.6.7</sparkle:version>
+            <sparkle:shortVersionString>1.6.7</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
 ### Added
-- **Image Studio & always-ready utility tools** — Image Studio, Quick Screenshot, Screen OCR, and Port Killer are now always available on demand from the Dashboard, menu bar, and module pages; Image Studio opens centered in a `960×640` resizable native window (batch compressor, `Max Side` / `Scale %` / `Exact W×H` / `Target Size` resizer, crop/rotate studio with `⌘Z`/`⇧⌘Z` undo, EXIF/GPS stripping, atomic overwrite with Trash backup)
-- **Quick Screenshot & Clipboard `Compress & Copy`** — compress and copy directly from the Quick Screenshot editor output bar and from Clipboard Image History, routed through Image Studio
+- **Deep-Link Navigation** — "Open Feature" in Keyboard Shortcuts and the Call Controls floating pill jump straight to the matching settings section with an accent highlight flash, and module pages now lead with their Shortcut section
 
 ### Changed
-- **Image Studio** — closing the window now clears the batch and preview cache, so the next time you open it starts clean
-- **Image Studio** — new **Compress To** presets (Light ≤ 2 MB / Hard ≤ 500 KB / Aggressive ≤ 100 KB) at the top of the inspector with inline quality warnings, and expanded tooltips and help text across the studio
+- **Keep Awake** — redesigned as an on-demand timer with a live countdown, calmer Next Nudge status card, and inactivity reset that ignores synthetic cursor nudges
+- **Status Bar Menu** — slimmer default layout with a **Customize Menu…** shortcut, Call Controls quick actions tied to menu visibility, and Ports / Hyper Key rows removed from defaults
 
 ### Fixed
-- **Image Studio** — ratio-locked crop presets no longer cancel edge drags; dragging a side resizes proportionally with the opposite edge anchored
+- **Dashboard & Image Studio** — changing settings in the Dashboard no longer hides the window behind other apps when Image Studio's shortcut is off, and Image Studio no longer flashes stale previews or cleared batch summaries
+- **Window Snapper** — workspace profiles reliably raise and focus their apps from shortcuts or the menu bar, restoring returns covered windows to their prior order and focus, and asymmetric layouts place all cells on non-2×2 grids
+- **Keyboard Shortcuts & Hyper Key** — holding Caps Lock (Hyper Key) while recording a shortcut shows live modifier pills without triggering active Call Controls bindings
+- **Custom Commands & Port Killer** — long-running or verbose commands time out cleanly with "Show toast" honored, and Port Killer re-verifies processes before signaling them
+- **Window Switcher, Clipboard & Quick Screenshot** — fixed stale thumbnails/targeting on reused window numbers, moved full clipboard image loading off the main thread, and refined Quick Screenshot drag annotations, pinned window closing, and `~` path formatting
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.6/Toolbox-1.6.6.zip" length="10157088" type="application/octet-stream" sparkle:edSignature="xoK9LxKYEuRO/Ay+/g6aMoZfxUjQpxxsij1kOy34HaWvzHgwepMtgX2m7MGRwIpn6EdX+gUwgeoEWQQn1rTzCw=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.7/Toolbox-1.6.7.zip" length="10385026" type="application/octet-stream" sparkle:edSignature="xk1nfhatP5y1DbgtzoFA113ER9j5E+r/yRMdG2F9qQTv9qgIYyttfgzP5gOQ/Vcpup7nJcks9bMaPqP0xgEZDQ=="/>
         </item>
     </channel>
 </rss>

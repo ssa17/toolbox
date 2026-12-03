@@ -9,30 +9,21 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.6.7] - 2026-12-03
+
 ### Added
-- **Deep-link navigation** — "Open Feature" from the Keyboard Shortcuts hub opens the module's Shortcut section, and the Call Controls floating pill opens Settings at the Floating Pill section, each with a brief accent highlight flash
+- **Deep-Link Navigation** — "Open Feature" in Keyboard Shortcuts and the Call Controls floating pill jump straight to the matching settings section with an accent highlight flash, and module pages now lead with their Shortcut section
 
 ### Changed
-- **Status Bar Menu** — the Keyboard Shortcuts & Hyper Key row is no longer offered in the Status Bar Menu (the Hyper Key toggle and its page live in Keyboard Shortcuts)
-- **Keep Awake** — now an on-demand module (like Keyboard Lock) with no persistent enable switch; activate it by picking a timer. Timed sessions reset on real user activity (ignoring synthetic mouse jiggles) so they only expire after the chosen duration of inactivity (and always last at least the chosen duration from activation), the session shows a large 1s-updating countdown above a calmer Next Nudge status card, the Keep Awake / Allow Sleep button uses a compact inline prominent style with tactile press dip, smooth state transition, and rapid-toggle spam protection, and Detected Display Sleep auto-refreshes every 30 seconds while active
-- **Module settings pages** — Keep Awake, Scroll Direction, Window Snapper, and Port Killer now show their Shortcut section first, and every module's Shortcut section is a highlighted deep-link target
-- **Status Bar Menu** — slimmer default layout: only Screen OCR and Quick Screenshot rows show by default; Clipboard and Keep Awake stay as one-click Quick Action buttons. A "Customize Menu…" row at the bottom of the menu opens the Status Bar Menu customizer directly in Settings
-- **Status Bar Menu** — the one-click "Ports" Quick Action button was removed (Port Killer is disabled by default); re-enable the module in the Dashboard/Settings and make it visible in the Status Bar Menu customizer to reach it
-- **Status Bar Menu** — Call Controls' "Mic Live/Muted + Cycle Output" quick actions now appear only when Call Controls is enabled and visible in the menu (previously they appeared whenever the module was enabled, even with the row hidden)
+- **Keep Awake** — redesigned as an on-demand timer with a live countdown, calmer Next Nudge status card, and inactivity reset that ignores synthetic cursor nudges
+- **Status Bar Menu** — slimmer default layout with a **Customize Menu…** shortcut, Call Controls quick actions tied to menu visibility, and Ports / Hyper Key rows removed from defaults
 
 ### Fixed
-- **Custom Commands** — commands that produce large output or run long no longer hang; long commands time out and report the timeout
-- **Custom Commands** — the "Show toast" toggle is now honored when adding a new command
-- **Window Switcher** — thumbnails refresh when a window closes and another reuses its number; Close/Minimize/Hide/Quit no longer target the wrong window
-- **Window Snapper** — Left Main/Right Stack and Left Stack/Right Main layouts on non-2×2 grids now place all cells instead of silently dropping some
-- **Image Studio** — the batch summary no longer reappears after the batch is cleared, and superseded previews no longer overwrite fresh results
-- **Quick Screenshot & Image Studio** — save-directory compaction respects full path boundaries (siblings of your home directory are no longer shown as `~...`)
-- **Port Killer** — a process is re-verified before it is killed, so a reused PID can no longer signal an unrelated process
-- **Clipboard** — the full image in the inspector loads off the main thread, so the popover stays responsive
-- **Quick Screenshot** — tap-to-place annotations no longer appear after a long drag; pinned windows close cleanly
-- **Dashboard & Image Studio** — toggling features or changing settings in the Dashboard no longer hides the window behind other apps when Image Studio's global shortcut is disabled
-- **Keyboard Shortcuts & Hyper Key** — holding Caps Lock (Hyper Key) while recording a shortcut now shows its modifier keys live and lets you record chords without triggering active Call Controls bindings
-- **Window Snapper** — workspace profiles now reliably raise and focus their apps when triggered via shortcut or menu bar, and restoring returns covered windows to their previous order and focus
+- **Dashboard & Image Studio** — changing settings in the Dashboard no longer hides the window behind other apps when Image Studio's shortcut is off, and Image Studio no longer flashes stale previews or cleared batch summaries
+- **Window Snapper** — workspace profiles reliably raise and focus their apps from shortcuts or the menu bar, restoring returns covered windows to their prior order and focus, and asymmetric layouts place all cells on non-2×2 grids
+- **Keyboard Shortcuts & Hyper Key** — holding Caps Lock (Hyper Key) while recording a shortcut shows live modifier pills without triggering active Call Controls bindings
+- **Custom Commands & Port Killer** — long-running or verbose commands time out cleanly with "Show toast" honored, and Port Killer re-verifies processes before signaling them
+- **Window Switcher, Clipboard & Quick Screenshot** — fixed stale thumbnails/targeting on reused window numbers, moved full clipboard image loading off the main thread, and refined Quick Screenshot drag annotations, pinned window closing, and `~` path formatting
 
 ## [1.6.6] - 2026-11-30
 
