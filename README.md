@@ -49,7 +49,7 @@
 | **Audio, Input & Focus** | **Call Controls** | `⌃ ⌥ ⌘ M` / `V` | Unified global Mic & Video shortcuts across Teams, Zoom, Slack, Google Meet, Discord & FaceTime, plus a floating pill, auto-mute while typing, and Bluetooth stereo protection. |
 | | **Finder Enhancer** | `⌘ X` → `⌘ V` | Move files in Finder with `⌘ X` → `⌘ V`, open with `Return` (or rename with `F2`), and auto-quit allowlisted single-window apps when their last window closes. |
 | | **Scroll Direction** | *Mouse wheel* | Invert notched mouse wheel scrolling while keeping Apple trackpads and smooth-scroll mice on your system setting. |
-| | **Keep Awake** | `⌘ ⌥ K` | Reads your Mac's `pmset` display sleep timer and nudges the cursor just before sleep and/or holds an IOKit assertion for timed or indefinite sessions. |
+| | **Keep Awake** | `⌘ ⌥ K` | Reads your Mac's `pmset` display sleep timer and nudges the cursor just before sleep and/or holds an IOKit assertion for timed or indefinite sessions. A persistent toggle (dashboard, menu bar, header) arms Persistent Keep Awake that re-arms the timer each time you wake the Mac; the Temp Timer starts a temporary session. Temp Timer and Persistent Keep Awake use separate durations. |
 | | **Keyboard Lock** | *On demand* | Lock keyboard (including media, volume & brightness keys) and mouse/trackpad for `10s`–`5m` with a countdown HUD and `Hold ⌃ ⌥ ⌘ Esc (3s)` unlock. |
 | **Developer & Automation** | **Port Killer** | `⌃ ⌥ ⌘ P` | Inspect active listening TCP ports (including `root` / elevated listeners), pin favorite dev ports, and stop or force-kill stuck servers in one click. |
 | | **Shortcuts Hub & Hyper Key** | *Sidebar* | Search, test, and resolve conflicts across all Toolbox shortcuts with a Visual Key Map, plus turn Caps Lock into a dual-role Hyper Key. |
@@ -57,7 +57,7 @@
 
 ### Built-In Polish
 
-- **Menu Bar Popover:** Toggle Toolbox globally, switch individual tools, trigger Clipboard / Port Killer / Keep Awake / Workspace Profiles, and customize tool order.
+- **Menu Bar Popover:** Toggle Toolbox globally, switch individual tools, trigger Clipboard / Port Killer / Temp Timer / Workspace Profiles, and customize tool order.
 - **Responsive Window & Navigation:** Shrinks smoothly down to `340×300 pt` with an auto-collapsing sidebar, **Compact / Detailed** Dashboard cards, and back/forward history (`⌘ [` / `⌘ ]`, toolbar arrows, mouse buttons, trackpad swipes).
 - **Live Text Scaling:** Switch between **Small**, **Standard**, **Large**, and **Extra Large** typography live across windows, popovers, the JSON editor, and HUDs.
 
@@ -181,7 +181,7 @@ Manage every Toolbox shortcut from one command center in the sidebar:
       <h4>Menu Bar Popover</h4>
       <ul>
         <li><b>Master Active / Paused Switch:</b> Pause or resume every enabled tool in one click without losing settings.</li>
-        <li><b>Quick Triggers &amp; Profiles:</b> Jump to Clipboard, Port Killer, Keep Awake, or apply/restore Workspace Profiles right from the menu bar.</li>
+        <li><b>Quick Triggers &amp; Profiles:</b> Jump to Clipboard, Port Killer, Temp Timer, or apply/restore Workspace Profiles right from the menu bar.</li>
         <li><b>Customizable Layout:</b> Choose which tools and quick actions appear in the popover and drag to reorder them in Settings.</li>
         <li><b>Update Status:</b> Surfaces Sparkle update availability cleanly without modal interruptions.</li>
       </ul>
@@ -206,7 +206,7 @@ Manage every Toolbox shortcut from one command center in the sidebar:
         <li><b>Dock Click to Minimize:</b> Click an active app's Dock icon to hide its windows without cluttering the Dock tray, or click again to restore. Supports send-behind, minimize-tray, single/double-click, and per-app exclusions.</li>
         <li><b>Finder Enhancer:</b> Move files with <code>⌘ X</code> → <code>⌘ V</code> (using Finder's native Move Item Here with full <code>⌘ Z</code> undo), open with <code>Return</code>, optionally rename with <code>F2</code>, and auto-quit allowlisted apps when their last window closes.</li>
         <li><b>Screen OCR (<code>⇧ ⌘ 0</code>):</b> Drag-select any region to copy text or decode QR/barcodes locally with Apple Vision, fast/accurate modes, line-break preservation, and recent captures in Settings.</li>
-        <li><b>Keep Awake (<code>⌘ ⌥ K</code>):</b> Reads your Mac's <code>pmset</code> display sleep timeout and nudges the cursor just in time and/or holds an IOKit assertion (<code>15m</code>, <code>30m</code>, <code>1h</code>, <code>2h</code>, <code>4h</code>, custom, or indefinite).</li>
+        <li><b>Keep Awake (<code>⌘ ⌥ K</code>):</b> Reads your Mac's <code>pmset</code> display sleep timeout and nudges the cursor just in time and/or holds an IOKit assertion (<code>15m</code>, <code>30m</code>, <code>1h</code>, <code>2h</code>, <code>4h</code>, custom, or indefinite). Arm Persistent Keep Awake from the dashboard, menu bar, or page header to keep the Mac awake for its own set duration after each wake; the Temp Timer (quick action, shortcut, or button) starts a temporary session.</li>
         <li><b>Scroll Direction:</b> Inverts classic notched mouse wheels while leaving Apple trackpads and smooth-scroll mice on your system setting.</li>
         <li><b>Custom Commands:</b> Bind global hotkeys to shell commands, apps, URLs, or text snippets with optional toast notifications.</li>
       </ul>
@@ -229,7 +229,7 @@ Manage every Toolbox shortcut from one command center in the sidebar:
 | Toggle Port Killer | `⌃ ⌥ ⌘ P` | Port Killer |
 | Capture Quick Screenshot | `⌃ ⌥ ⌘ 5` | Quick Screenshot |
 | Capture Screen OCR / QR | `⇧ ⌘ 0` | Screen OCR |
-| Toggle Keep Awake | `⌘ ⌥ K` | Keep Awake |
+| Toggle Temp Timer | `⌘ ⌥ K` | Keep Awake |
 | Toggle Call Mic / Video | `⌃ ⌥ ⌘ M` / `⌃ ⌥ ⌘ V` | Call Controls |
 | Switch Open / Minimized Windows | `⌥ Tab` / `⌥ ⇧ Tab` | Window Switcher |
 | Emergency Unlock Keyboard Lock | `Hold ⌃ ⌥ ⌘ Esc (3s)` | Keyboard Lock |

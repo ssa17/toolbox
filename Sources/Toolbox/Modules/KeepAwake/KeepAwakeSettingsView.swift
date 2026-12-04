@@ -100,9 +100,28 @@ struct KeepAwakeSettingsView: View {
         let appEnabled = configManager.config.general.appEnabled
 
         VStack(alignment: .leading, spacing: 22) {
-            FeatureSection("Session Control", subtitle: "Start, stop, or pick a timed awake session.") {
+            FeatureSection("Persistent Keep Awake", subtitle: "Keeps your Mac awake for the set duration after each wake.") {
                 SettingRow(
-                    module.isAwakeActive ? "Keep Awake is active" : "Sleep behavior is normal",
+                    "Persistent duration",
+                    subtitle: "How long the Mac stays awake after each wake. Arm Persistent Keep Awake with the switch in the header — when the timer expires, the Mac can sleep, and the timer restarts when you wake the Mac."
+                ) {
+                    HStack(spacing: 6) {
+                        ForEach(durations, id: \.minutes) { option in
+                            ToolboxPresetChip(
+                                label: option.shortLabel,
+                                isSelected: configManager.config.keepAwake.persistentDurationMinutes == option.minutes,
+                                accentColor: module.accentColor
+                            ) {
+                                configManager.config.keepAwake.persistentDurationMinutes = option.minutes
+                            }
+                        }
+                    }
+                }
+            }
+
+            FeatureSection("Temp Timer", subtitle: "Start a temporary awake session.") {
+                SettingRow(
+                    module.isAwakeActive ? "Temp timer is active" : "Sleep behavior is normal",
                     subtitle: activeSubtitle
                 ) {
                     let canPress = module.isAwakeActive || appEnabled
@@ -110,7 +129,7 @@ struct KeepAwakeSettingsView: View {
                         module.toggle()
                     } label: {
                         ZStack {
-                            Label("Keep Awake (\(defaultDurationLabel))", systemImage: "bolt.fill")
+                            Label("Temp Timer (\(defaultDurationLabel))", systemImage: "timer")
                                 .opacity(module.isAwakeActive ? 0 : 1)
                                 .offset(y: module.isAwakeActive ? -7 : 0)
                                 .scaleEffect(module.isAwakeActive ? 0.94 : 1.0)
@@ -127,8 +146,27 @@ struct KeepAwakeSettingsView: View {
                     .controlSize(.large)
                     .focusEffectDisabled()
                     .disabled(!canPress)
-                    .help(canPress ? "Toggle Keep Awake session" : "Resume Toolbox first to start Keep Awake")
+                    .help(canPress ? "Start or stop the temp timer" : "Resume Toolbox first to start the temp timer")
                     .pointerCursor(canPress)
+                }
+
+                Divider()
+
+                SettingRow(
+                    "Temp duration",
+                    subtitle: "How long a temp session lasts. Resets while you're actively working; expires after this long of inactivity."
+                ) {
+                    HStack(spacing: 6) {
+                        ForEach(durations, id: \.minutes) { option in
+                            ToolboxPresetChip(
+                                label: option.shortLabel,
+                                isSelected: configManager.config.keepAwake.defaultDurationMinutes == option.minutes,
+                                accentColor: module.accentColor
+                            ) {
+                                configManager.config.keepAwake.defaultDurationMinutes = option.minutes
+                            }
+                        }
+                    }
                 }
 
                 Divider()
@@ -229,23 +267,7 @@ struct KeepAwakeSettingsView: View {
 
                 Divider()
 
-                SettingRow("Default duration", subtitle: "Duration used when toggling Keep Awake from the shortcut or menu bar. Resets while you're actively working; expires after this long of inactivity.") {
-                    HStack(spacing: 6) {
-                        ForEach(durations, id: \.minutes) { option in
-                            ToolboxPresetChip(
-                                label: option.shortLabel,
-                                isSelected: configManager.config.keepAwake.defaultDurationMinutes == option.minutes,
-                                accentColor: module.accentColor
-                            ) {
-                                configManager.config.keepAwake.defaultDurationMinutes = option.minutes
-                            }
-                        }
-                    }
-                }
-
                 if configManager.config.keepAwake.strategy != .smartMouseJiggle {
-                    Divider()
-
                     SettingRow("Also prevent display sleep", subtitle: "Keeps your screen from dimming or turning off while Keep Awake is active.") {
                         Toggle("", isOn: $configManager.config.keepAwake.preventDisplaySleep)
                             .labelsHidden()
@@ -256,11 +278,12 @@ struct KeepAwakeSettingsView: View {
 
                 Divider()
 
-                SettingRow("Activate when Toolbox launches") {
+                SettingRow("Activate when Toolbox launches", subtitle: configManager.config.keepAwake.persistentEnabled ? "Persistent Keep Awake already starts a session on launch." : nil) {
                     Toggle("", isOn: $configManager.config.keepAwake.activeOnLaunch)
                         .labelsHidden()
                         .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                         .pointerCursor()
+                        .disabled(configManager.config.keepAwake.persistentEnabled)
                 }
             }
             .id(ModuleFocusAnchor.shortcuts.rawValue)
@@ -398,7 +421,7 @@ struct KeepAwakeSettingsView: View {
             .controlSize(.small)
             .focusEffectDisabled()
             .disabled(!canStartCustom)
-            .help("Start custom Keep Awake timer (1–1440 min)")
+            .help("Start a custom temp timer (1–1440 min)")
             .pointerCursor(canStartCustom)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -406,10 +429,13 @@ struct KeepAwakeSettingsView: View {
 
     private var activeSubtitle: String {
         if !configManager.config.general.appEnabled && !module.isAwakeActive {
-            return "Resume Toolbox in the top bar before starting Keep Awake."
+            return "Resume Toolbox in the top bar before starting a temp session."
         }
         guard module.isAwakeActive else {
-            return "Turn on anytime to block idle sleep."
+            if configManager.config.keepAwake.persistentEnabled {
+                return "Persistent mode is armed — the timer restarts when you wake the Mac."
+            }
+            return "Start a temp session anytime to block idle sleep."
         }
         return "Your Mac will stay awake according to your chosen strategy."
     }

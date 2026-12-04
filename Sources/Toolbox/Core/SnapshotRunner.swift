@@ -538,6 +538,23 @@ enum SnapshotRunner {
         configManager.config.keepAwake = prevKeepAwakeConfig
         registry.reloadAll(with: configManager.config)
 
+        // Persistent Keep Awake: verify the persistent toggle renders on with an
+        // active session, then restore the previous config so no state leaks into the real app.
+        // Smart Mouse Jiggle (not the default .both) so no real power assertion is acquired.
+        let prevPersistentConfig = configManager.config.keepAwake
+        configManager.config.keepAwake.strategy = .smartMouseJiggle
+        configManager.config.keepAwake.persistentEnabled = true
+        configManager.config.keepAwake.persistentDurationMinutes = 60
+        configManager.config.keepAwake.defaultDurationMinutes = 15
+        registry.reloadAll(with: configManager.config)
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navKeepAwake),
+            size: NSSize(width: 940, height: 1040),
+            to: outURL.appendingPathComponent("module_keep_awake_persistent.png")
+        )
+        configManager.config.keepAwake = prevPersistentConfig
+        registry.reloadAll(with: configManager.config)
+
         let navCleanLock = NavigationState()
         navCleanLock.selection = .module("clean_lock")
         navCleanLock.isSidebarVisible = true

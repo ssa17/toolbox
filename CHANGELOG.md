@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Added
+- **Keep Awake** — persistent toggle in the dashboard, menu bar, and page header: arm Persistent Keep Awake to keep your Mac awake for its own set duration after each wake (the timer restarts when you wake the Mac), while the quick-action **Temp Timer** button starts a temporary session; the two use separate durations
 - **Finder Enhancer** — configurable mouse side/thumb buttons (default back = button 3, forward = button 4) now navigate Finder history with ⌘[ / ⌘] when the cursor is over a Finder window, guarded by the same text-input and modal checks as the keyboard shortcuts
 
 ### Changed

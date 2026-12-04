@@ -130,13 +130,14 @@ enum ShortcutCatalog {
             id: "keep_awake",
             moduleID: "keep_awake",
             moduleName: "Keep Awake",
-            actionTitle: "Toggle Keep Awake",
-            subtitle: "Start or stop preventing Mac and display sleep.",
+            actionTitle: "Toggle Temp Timer",
+            subtitle: "Start or stop a temporary awake session.",
             registrationKey: "keep_awake.toggle",
             isPrimary: true,
             defaultSpec: KeepAwakeConfig().shortcut,
-            conflictDisplayLabel: "Keep Awake",
-            // On-demand module: always armed (no persistent toggle).
+            conflictDisplayLabel: "Temp Timer",
+            // Persistent module: the shortcut toggles the temp timer; persistent
+            // mode is armed via the persistent toggle (header, dashboard, menu bar).
             isModuleEnabled: { _ in true },
             participatesInConflicts: { _, _ in true },
             read: { $0.keepAwake.shortcut },

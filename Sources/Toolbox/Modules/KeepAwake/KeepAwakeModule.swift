@@ -27,24 +27,29 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     let id = "keep_awake"
     let name = "Keep Awake"
     let tagline = "Reads your Mac's display sleep timer and nudges or holds an assertion just in time."
-    let aboutSummary = "Keeps your Mac awake during long builds, downloads, or presentations. Smart Mouse Jiggle reads your Mac's actual display sleep timeout via pmset and gently nudges the cursor 1px just before the screen would turn off, never interfering while you're actively working."
+    let aboutSummary = "Keeps your Mac awake during long builds, downloads, or presentations. Smart Mouse Jiggle reads your Mac's actual display sleep timeout via pmset and gently nudges the cursor 1px just before the screen would turn off, never interfering while you're actively working. Persistent mode re-arms the timer after each wake; the Temp Timer starts a temporary session."
     let featureTips = [
         "Use 'Smart Mouse Jiggle' if corporate screen-lock policies or Slack/Teams ignore standard sleep assertions.",
         "Use 'Power Assertion' when you want zero cursor movement while preventing idle sleep.",
         "Timed sessions reset while you're actively working, like macOS display sleep. They expire after the chosen duration of inactivity, and always last at least the chosen duration from activation.",
-        "Toggle anytime with your shortcut or from the Status Bar menu."
+        "Persistent mode keeps your Mac awake for the set duration after each wake. When the timer expires, the Mac can sleep; the timer restarts when you wake the Mac.",
+        "Temp Timer and Persistent Keep Awake use separate durations and controls.",
+        "Arm Persistent Keep Awake with the switch in the header, dashboard, or menu bar.",
+        "Toggle the temp timer anytime with your shortcut or from the Status Bar menu."
     ]
     let symbolName = "bolt.circle"
     let accentColor = Color.orange
     let category: ModuleCategory = .system
     let requiresAccessibility = false
-    // On-demand module (like Keyboard Lock): always available, activated explicitly
-    // by the user (button, shortcut, quick-start, or launch). No persistent toggle.
-    let supportsEnableToggle = false
+    // Persistent module: the toggle in the dashboard, menu bar, and module header
+    // arms persistent mode (`persistentEnabled`) — the Mac stays awake for the set
+    // duration after each wake, then can sleep, and the timer restarts on wake.
+    // The temp timer (button, shortcut, quick-start, or launch) stays on demand.
+    let supportsEnableToggle = true
     let accessibilityReason = "No Accessibility permission required."
 
     @Published private(set) var isAwakeActive = false
-    /// Running == a session is active (on-demand activation model).
+    /// Running == a session is active (temp session or persistent-mode session).
     var isRunning: Bool { isAwakeActive }
     @Published private(set) var activePresetMinutes: Int?
     @Published private(set) var expiresAt: Date?
@@ -54,6 +59,9 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     @Published private(set) var currentIdleSeconds: Int = 0
     @Published private(set) var nextJiggleInSeconds: Int?
     @Published private(set) var jiggleCount: Int = 0
+    /// Mirrors `config.persistentEnabled` as a published value so SwiftUI surfaces
+    /// (menu bar, status badge) re-render when the user toggles persistent mode.
+    @Published private(set) var persistentEnabled: Bool = false
 
     let hotKeyName = "keep_awake.toggle"
     static let toggleCooldownSeconds: TimeInterval = 0.4
@@ -69,13 +77,32 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     private var isRefreshingPowerInfo = false
     private var hotKeyArmed = false
     private var didHandleInitialLaunch = false
+    private var wakeObserver: NSObjectProtocol?
+    private var lastPersistentEnabled: Bool = false
+    private var lastAppEnabled: Bool = true
+    /// Set when the user explicitly ends the session (button/shortcut) while
+    /// persistent mode is armed — prevents a later config reload from re-arming.
+    private var userDisarmedSession = false
+
+    /// Whether the user armed persistent mode (Mac stays awake for the set duration
+    /// after each wake; the timer restarts when the Mac wakes).
+    var isPersistentModeEnabled: Bool { persistentEnabled }
+
+    /// Re-arm the session after the system wakes. No-op when persistent mode is off
+    /// or a session is already active.
+    func handleSystemWake() {
+        guard config.persistentEnabled else { return }
+        guard !isAwakeActive else { return }
+        userDisarmedSession = false
+        activate(minutes: config.persistentDurationMinutes)
+    }
 
     func isEnabled(in config: ToolboxConfig) -> Bool {
-        true
+        config.keepAwake.persistentEnabled
     }
 
     func setEnabled(_ enabled: Bool, in config: inout ToolboxConfig) {
-        // On-demand module: no persistent enable/disable toggle.
+        config.keepAwake.persistentEnabled = enabled
     }
 
     func shortcutText(in config: ToolboxConfig) -> String? {
@@ -91,36 +118,83 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
             }
             return "Awake (∞)"
         }
-        return "On Demand"
+        if config.keepAwake.persistentEnabled {
+            let mins = config.keepAwake.persistentDurationMinutes
+            let label = mins > 0 ? "\(mins)m" : "∞"
+            return "Armed (\(label))"
+        }
+        return "Off"
     }
 
     func reload(with fullConfig: ToolboxConfig) {
         self.config = fullConfig.keepAwake
+        persistentEnabled = config.persistentEnabled
         refreshMacSleepSettings()
 
-        // On-demand module: always armed (shortcut + session), like Keyboard Lock.
+        // Persistent module: always armed (shortcut + session); the persistent
+        // toggle is armed via the dashboard/menu bar/header toggle.
+        let wasPaused = !lastAppEnabled
+        lastAppEnabled = fullConfig.general.appEnabled
         if !hotKeyArmed { start() } else { registerHotKey() }
         if !didHandleInitialLaunch {
             didHandleInitialLaunch = true
-            if config.activeOnLaunch {
+            lastPersistentEnabled = config.persistentEnabled
+            userDisarmedSession = false
+            if config.persistentEnabled {
+                activate(minutes: config.persistentDurationMinutes)
+            } else if config.activeOnLaunch {
                 activate(minutes: config.defaultDurationMinutes)
             }
-        } else if isAwakeActive {
-            // Re-apply strategy changes live
-            applyActiveStrategy()
+        } else {
+            // Persistent-mode transitions: arming starts the session immediately;
+            // disarming ends it. No transition → keep the session running as-is.
+            if config.persistentEnabled != lastPersistentEnabled {
+                lastPersistentEnabled = config.persistentEnabled
+                userDisarmedSession = false
+                if config.persistentEnabled {
+                    activate(minutes: config.persistentDurationMinutes)
+                } else {
+                    deactivate()
+                }
+            } else if wasPaused && config.persistentEnabled && !isAwakeActive && !userDisarmedSession {
+                // App resumed from pause with persistent mode armed: re-arm the session.
+                activate(minutes: config.persistentDurationMinutes)
+            } else if isAwakeActive {
+                // Re-apply strategy changes live
+                applyActiveStrategy()
+            }
         }
     }
 
     func start() {
         guard !hotKeyArmed else { return }
         registerHotKey()
+        registerWakeObserver()
         refreshMacSleepSettings()
         hotKeyArmed = true
+    }
+
+    private func registerWakeObserver() {
+        guard wakeObserver == nil else { return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleSystemWake()
+            }
+        }
     }
 
     func stop() {
         HotKeyManager.shared.unregister(name: hotKeyName)
         hotKeyArmed = false
+        lastAppEnabled = false
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
         deactivate()
     }
 
@@ -142,14 +216,16 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         lastToggleUptime = nowUptime
         if isAwakeActive {
             deactivate()
+            if config.persistentEnabled { userDisarmedSession = true }
             if showToast {
-                HUDToast.shared.show(title: "Keep Awake Off", symbol: "bolt.slash", tint: .secondary)
+                HUDToast.shared.show(title: "Temp Timer Off", symbol: "timer.circle", tint: .secondary)
             }
         } else {
+            userDisarmedSession = false
             activate(minutes: config.defaultDurationMinutes)
             if showToast {
                 let dur = config.defaultDurationMinutes > 0 ? "\(config.defaultDurationMinutes)m" : "∞"
-                HUDToast.shared.show(title: "Keep Awake On (\(dur))", symbol: "bolt.fill", tint: .orange)
+                HUDToast.shared.show(title: "Temp Timer On (\(dur))", symbol: "timer.circle.fill", tint: .orange)
             }
         }
         return true
@@ -157,6 +233,7 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
 
     func activate(minutes: Int) {
         deactivate()
+        userDisarmedSession = false
         refreshMacSleepSettings()
 
         let now = Date()

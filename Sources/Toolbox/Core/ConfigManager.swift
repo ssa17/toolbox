@@ -150,6 +150,21 @@ struct GeneralConfig: Codable, Equatable, Sendable {
     /// in the Settings → Status Bar Menu customizer (and in the Dashboard).
     static let defaultHiddenMenuBarModules: [String] = [
         "clipboard",
+        "dock_minimize",
+        "port_killer",
+        "custom_commands",
+        "scroll_direction",
+        "call_controls",
+        "window_snapper",
+        "finder_enhancer",
+        "window_switcher",
+        "image_compressor"
+    ]
+
+    /// The default hidden set as of schema v21 (includes Keep Awake). Used only by the
+    /// v21 → v22 migration to detect untouched layouts; new defaults do not include it.
+    static let legacyDefaultHiddenMenuBarModules: [String] = [
+        "clipboard",
         "keep_awake",
         "dock_minimize",
         "port_killer",
@@ -356,26 +371,33 @@ struct ClipboardConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// On-demand module config: no persistent enable/disable switch (like Keyboard Lock).
-/// Activation is always explicit (button, shortcut, quick-start, or launch).
+/// Persistent module config: the toggle (dashboard, menu bar, module header) arms
+/// persistent mode, while the temp timer (button, shortcut, quick-start, or launch)
+/// stays on demand.
 struct KeepAwakeConfig: Codable, Equatable, Sendable {
     var activeOnLaunch: Bool = false
     var strategy: KeepAwakeStrategy = .both
     var shortcut: ShortcutSpec = ShortcutSpec(key: "k", modifiers: [.command, .option])
-    var defaultDurationMinutes: Int = 60 // 0 = indefinite
+    var defaultDurationMinutes: Int = 60 // 0 = indefinite (temp session)
+    var persistentDurationMinutes: Int = 60 // 0 = indefinite (persistent mode)
     var preventDisplaySleep: Bool = true
     var jiggleLeadSeconds: Int = 20
     var fallbackJiggleIntervalSeconds: Int = 240
+    /// Persistent mode: the Mac stays awake for `persistentDurationMinutes` after each
+    /// wake, then the Mac is allowed to sleep; the timer restarts when the Mac wakes.
+    var persistentEnabled: Bool = false
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         activeOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .activeOnLaunch) ?? false
+        persistentEnabled = try c.decodeIfPresent(Bool.self, forKey: .persistentEnabled) ?? false
         strategy = try c.decodeIfPresent(KeepAwakeStrategy.self, forKey: .strategy) ?? .both
         shortcut = try c.decodeIfPresent(ShortcutSpec.self, forKey: .shortcut)
             ?? ShortcutSpec(key: "k", modifiers: [.command, .option])
         defaultDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultDurationMinutes) ?? 60
+        persistentDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .persistentDurationMinutes) ?? defaultDurationMinutes
         preventDisplaySleep = try c.decodeIfPresent(Bool.self, forKey: .preventDisplaySleep) ?? true
         jiggleLeadSeconds = try c.decodeIfPresent(Int.self, forKey: .jiggleLeadSeconds) ?? 20
         fallbackJiggleIntervalSeconds = try c.decodeIfPresent(Int.self, forKey: .fallbackJiggleIntervalSeconds) ?? 240
@@ -3850,7 +3872,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         case windowSnapping
     }
 
-    var schemaVersion: Int = 21
+    var schemaVersion: Int = 22
     var general: GeneralConfig = GeneralConfig()
     var dockMinimize: DockMinimizeConfig = DockMinimizeConfig()
     var clipboard: ClipboardConfig = ClipboardConfig()
@@ -3884,6 +3906,16 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
                 general.menuBarHiddenModules = GeneralConfig.defaultHiddenMenuBarModules
             }
         }
+        if decodedSchema < 22 {
+            // v21 → v22: un-hide Keep Awake from the status bar menu. Its persistent
+            // toggle is a primary control now, not just an on-demand quick action.
+            // Only untouched layouts are migrated (same rule as the v21 migration):
+            // users who customized their layout keep their choice.
+            if general.menuBarModuleOrder == GeneralConfig.defaultMenuBarModuleOrder
+                && general.menuBarHiddenModules == GeneralConfig.legacyDefaultHiddenMenuBarModules {
+                general.menuBarHiddenModules.removeAll { $0 == "keep_awake" }
+            }
+        }
         dockMinimize = try c.decodeIfPresent(DockMinimizeConfig.self, forKey: .dockMinimize) ?? DockMinimizeConfig()
         clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
         portKiller = try c.decodeIfPresent(PortKillerConfig.self, forKey: .portKiller) ?? PortKillerConfig()
@@ -3908,7 +3940,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         if decodedSchema < 8 {
             decodedCallControls.showFloatingPillOnlyDuringCalls = true
         }
-        schemaVersion = max(decodedSchema, 21)
+        schemaVersion = max(decodedSchema, 22)
         callControls = decodedCallControls
         windowSnapper = try c.decodeIfPresent(WindowSnapperConfig.self, forKey: .windowSnapper)
             ?? legacyContainer.decodeIfPresent(WindowSnapperConfig.self, forKey: .windowSnapping)

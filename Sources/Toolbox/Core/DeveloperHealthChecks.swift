@@ -1022,6 +1022,17 @@ final class DeveloperHealthCheckRunner: ObservableObject {
         config: ToolboxConfig,
         actualAX: Bool
     ) -> String? {
+        if mod.id == "keep_awake" {
+            // Session-based persistent module: the session legitimately expires while
+            // the persistent arm stays on (the Mac can sleep until the next wake),
+            // so the armed state must not be compared against `isRunning`. Only check
+            // that it never holds a session while paused or missing Accessibility.
+            let canRun = config.general.appEnabled && (!mod.requiresAccessibility || actualAX)
+            if mod.isRunning && !canRun {
+                return "\(mod.name) (expected running=false, actual=true)"
+            }
+            return nil
+        }
         if !mod.supportsEnableToggle {
             // On-demand modules (e.g. Keyboard Lock) are intentionally idle (`isRunning == false`)
             // unless actively triggered, and must never stay running while paused or missing Accessibility.

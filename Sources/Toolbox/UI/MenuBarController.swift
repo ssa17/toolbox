@@ -1260,16 +1260,17 @@ struct MenuBarPopoverView: View {
                         Button {
                             keepAwake.toggle()
                         } label: {
+                            let tempActive = keepAwake.isAwakeActive
                             HStack(spacing: 6) {
-                                Image(systemName: keepAwake.isAwakeActive ? "bolt.fill" : "bolt")
+                                Image(systemName: tempActive ? "timer.circle.fill" : "timer")
                                     .toolboxFont(.caption.weight(.semibold))
-                                    .foregroundStyle(keepAwake.isAwakeActive ? .orange : .secondary)
-                                Text("Keep Awake")
+                                    .foregroundStyle(tempActive ? .orange : .secondary)
+                                Text("Temp Timer")
                                     .toolboxFont(.caption.weight(.medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.85)
-                                if keepAwake.isAwakeActive {
+                                if tempActive {
                                     Text("ON")
                                         .toolboxFont(.system(size: 10.5, weight: .bold, design: .rounded))
                                         .foregroundStyle(.orange)
@@ -1281,13 +1282,13 @@ struct MenuBarPopoverView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
                             .background(
-                                keepAwake.isAwakeActive ? Color.orange.opacity(0.14) : Color.primary.opacity(0.055),
+                                tempActive ? Color.orange.opacity(0.14) : Color.primary.opacity(0.055),
                                 in: RoundedRectangle(cornerRadius: 8)
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8)
                                     .strokeBorder(
-                                        keepAwake.isAwakeActive ? Color.orange.opacity(0.42) : Color.primary.opacity(0.09),
+                                        tempActive ? Color.orange.opacity(0.42) : Color.primary.opacity(0.09),
                                         lineWidth: 0.75
                                     )
                             )
@@ -1295,7 +1296,7 @@ struct MenuBarPopoverView: View {
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
-                        .help(keepAwake.isAwakeActive ? "Turn Keep Awake Off" : "Turn Keep Awake On")
+                        .help(keepAwake.isAwakeActive ? "Turn Temp Timer Off" : "Start Temp Timer")
                         .pointerCursor(isAppEnabled && p.quickActions > 0.99)
                         .menuRowHover(cornerRadius: 8)
                     }
