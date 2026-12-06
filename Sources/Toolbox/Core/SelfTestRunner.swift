@@ -6975,6 +6975,205 @@ enum SelfTestRunner {
             "ProfileEngine must update lastAutoTriggeredTopologyKey on unmatched disconnect so reconnecting re-triggers bound profiles"
         )
 
+        // Reduced display count must not auto-apply the auto-apply profile:
+        // the 1-display variant is often an unedited skeleton, so applying it
+        // on disconnect would hide the app the user is on and rearrange the
+        // remaining display. The topology key must still be recorded.
+        expect(
+            ProfileEngine.autoApplyProfileShouldSkipForReducedDisplayCount(
+                newTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay], swapExternalDisplays: false),
+                previousTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay, extDisplay], swapExternalDisplays: false)
+            ),
+            "autoApplyProfileShouldSkipForReducedDisplayCount must return true when the connected display count drops"
+        )
+        expect(
+            !ProfileEngine.autoApplyProfileShouldSkipForReducedDisplayCount(
+                newTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay, extDisplay], swapExternalDisplays: false),
+                previousTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay], swapExternalDisplays: false)
+            ),
+            "autoApplyProfileShouldSkipForReducedDisplayCount must return false when a display is added"
+        )
+        expect(
+            !ProfileEngine.autoApplyProfileShouldSkipForReducedDisplayCount(
+                newTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay, extDisplay], swapExternalDisplays: true),
+                previousTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay, extDisplay], swapExternalDisplays: false)
+            ),
+            "autoApplyProfileShouldSkipForReducedDisplayCount must not skip external slot swaps at equal display count"
+        )
+        expect(
+            !ProfileEngine.autoApplyProfileShouldSkipForReducedDisplayCount(
+                newTopologyKey: ProfileEngine.topologyKey(for: [seededDisplay], swapExternalDisplays: false),
+                previousTopologyKey: nil
+            ),
+            "autoApplyProfileShouldSkipForReducedDisplayCount must return false with no previous topology"
+        )
+
+        let autoApplyEngine = ProfileEngine(axController: AXWindowController())
+        autoApplyEngine.seedCurrentTopology(connectedDisplays: [seededDisplay, extDisplay], swapExternalDisplays: false)
+        var autoApplyCfg = WindowSnapperConfig()
+        let autoApplyProfile = WorkspaceProfile(id: "auto-apply-reduced", name: "Auto Apply Profile")
+        autoApplyCfg.profiles = [autoApplyProfile]
+        autoApplyCfg.autoApplyProfileID = autoApplyProfile.id
+        autoApplyEngine.handleDisplaysReconfigured(
+            connectedDisplays: [seededDisplay],
+            config: autoApplyCfg
+        ) { _ in }
+        expect(
+            !autoApplyEngine.isApplyingProfile
+                && autoApplyEngine.lastAutoTriggeredTopologyKey == ProfileEngine.topologyKey(for: [seededDisplay], swapExternalDisplays: false)
+                && autoApplyEngine.lastObservedConnectedDisplays == [seededDisplay],
+            "handleDisplaysReconfigured must skip auto-apply on display-count reduction while still recording the new topology and displays"
+        )
+
+        // Unset surviving displays & display window snapshot tests:
+        let chromeRule = ProfileAppRule(
+            bundleIdentifier: "com.google.Chrome",
+            appName: "Chrome",
+            targetDisplay: .externalSlot(0),
+            targetZoneID: "cell:0:0",
+            launchIfNotRunning: true
+        )
+        let ghosttyRule = ProfileAppRule(
+            bundleIdentifier: "com.mitchellh.ghostty",
+            appName: "Ghostty",
+            targetDisplay: .main,
+            targetZoneID: "cell:0:0",
+            launchIfNotRunning: true
+        )
+        var unsetMainProfile = WorkspaceProfile(id: "unset-main", name: "Unset Main", maxDisplayCount: 2)
+        unsetMainProfile.displayVariants = [
+            ProfileDisplayVariant(displayCount: 1, slotLayouts: [], appRules: []),
+            ProfileDisplayVariant(
+                displayCount: 2,
+                slotLayouts: [ProfileDisplaySlotLayout(role: .external1)],
+                appRules: [chromeRule]
+            )
+        ]
+        let unsetOn2To1 = ProfileEngine.unsetSurvivingDisplays(
+            profile: unsetMainProfile,
+            previousConnected: [seededDisplay, extDisplay],
+            newConnected: [seededDisplay],
+            config: autoApplyCfg
+        )
+        expect(
+            unsetOn2To1.map(\.displayID) == [seededDisplay.displayID],
+            "unsetSurvivingDisplays must return main when Variant 1 has no assigned rules"
+        )
+
+        var explicitMainProfile = unsetMainProfile
+        explicitMainProfile.displayVariants[0].appRules = [ghosttyRule]
+        let unsetWhenAssigned = ProfileEngine.unsetSurvivingDisplays(
+            profile: explicitMainProfile,
+            previousConnected: [seededDisplay, extDisplay],
+            newConnected: [seededDisplay],
+            config: autoApplyCfg
+        )
+        expect(
+            unsetWhenAssigned.isEmpty,
+            "unsetSurvivingDisplays must return empty when Variant 1 explicitly assigns the surviving display"
+        )
+
+        let extDisplay2 = ConnectedDisplay(
+            displayID: 44,
+            signature: DisplaySignature(
+                uuidString: "SEED-EXT2-UUID",
+                vendorNumber: 1,
+                modelNumber: 4,
+                serialNumber: 5,
+                localizedName: "External Display 2",
+                arrangementIndex: 2
+            ),
+            frameAppKit: CGRect(x: 3360, y: 0, width: 1920, height: 1080),
+            visibleFrameAppKit: CGRect(x: 3360, y: 0, width: 1920, height: 1055),
+            frameAX: CGRect(x: 3360, y: 0, width: 1920, height: 1080),
+            usableAppKit: CGRect(x: 3360, y: 0, width: 1920, height: 1055),
+            usableAX: CGRect(x: 3360, y: 25, width: 1920, height: 1055),
+            safeAreaInsets: SafeAreaInsets(),
+            isMain: false,
+            primaryScreenHeight: 900
+        )
+        var threeToTwoProfile = WorkspaceProfile(id: "three-to-two", name: "Three to Two", maxDisplayCount: 3)
+        threeToTwoProfile.displayVariants = [
+            ProfileDisplayVariant(displayCount: 1, slotLayouts: [], appRules: []),
+            ProfileDisplayVariant(displayCount: 2, slotLayouts: [], appRules: [chromeRule]),
+            ProfileDisplayVariant(displayCount: 3, slotLayouts: [], appRules: [chromeRule])
+        ]
+        let unsetOn3To2 = ProfileEngine.unsetSurvivingDisplays(
+            profile: threeToTwoProfile,
+            previousConnected: [seededDisplay, extDisplay, extDisplay2],
+            newConnected: [seededDisplay, extDisplay],
+            config: autoApplyCfg
+        )
+        expect(
+            unsetOn3To2.map(\.displayID) == [seededDisplay.displayID],
+            "unsetSurvivingDisplays on 3->2 must exclude external1 when Variant 2 assigns it and return only unset main"
+        )
+
+        // Snapshot occlusion: maximized Ghostty covering Safari on main, Chrome on external.
+        let snapshot1 = ProfileEngine.buildDisplayWindowSnapshot(
+            displays: [seededDisplay, extDisplay],
+            layerZeroEntries: [
+                CGWindowLayerZeroEntry(windowNumber: 101, ownerPID: 1001, boundsAX: seededDisplay.frameAX, title: "Ghostty"),
+                CGWindowLayerZeroEntry(windowNumber: 102, ownerPID: 1002, boundsAX: seededDisplay.frameAX, title: "Safari"),
+                CGWindowLayerZeroEntry(windowNumber: 201, ownerPID: 2001, boundsAX: extDisplay.frameAX, title: "Chrome")
+            ],
+            bundleIDByPID: [
+                1001: "com.mitchellh.ghostty",
+                1002: "com.apple.Safari",
+                2001: "com.google.Chrome"
+            ]
+        )
+        expect(
+            snapshot1.windows(for: seededDisplay.signature).map(\.windowNumber) == [101]
+                && snapshot1.windows(for: extDisplay.signature).map(\.windowNumber) == [201],
+            "buildDisplayWindowSnapshot must keep only visible non-occluded windows per display"
+        )
+
+        // Snapshot occlusion: split-screen Ghostty (left half) + Antigravity (right half)
+        // covering maximized Safari behind them.
+        let mainLeftHalf = CGRect(x: 0, y: 0, width: 720, height: 900)
+        let mainRightHalf = CGRect(x: 720, y: 0, width: 720, height: 900)
+        let snapshot2 = ProfileEngine.buildDisplayWindowSnapshot(
+            displays: [seededDisplay, extDisplay],
+            layerZeroEntries: [
+                CGWindowLayerZeroEntry(windowNumber: 101, ownerPID: 1001, boundsAX: mainLeftHalf, title: "Ghostty"),
+                CGWindowLayerZeroEntry(windowNumber: 103, ownerPID: 1003, boundsAX: mainRightHalf, title: "Antigravity"),
+                CGWindowLayerZeroEntry(windowNumber: 102, ownerPID: 1002, boundsAX: seededDisplay.frameAX, title: "Safari")
+            ],
+            bundleIDByPID: [
+                1001: "com.mitchellh.ghostty",
+                1003: "com.google.antigravity",
+                1002: "com.apple.Safari"
+            ]
+        )
+        expect(
+            snapshot2.windows(for: seededDisplay.signature).map(\.windowNumber) == [101, 103],
+            "buildDisplayWindowSnapshot must keep both split-screen windows front-to-back and drop occluded background window"
+        )
+
+        let reindexedMainSig = DisplaySignature(
+            uuidString: seededDisplay.signature.uuidString,
+            vendorNumber: seededDisplay.signature.vendorNumber,
+            modelNumber: seededDisplay.signature.modelNumber,
+            serialNumber: seededDisplay.signature.serialNumber,
+            localizedName: seededDisplay.signature.localizedName,
+            arrangementIndex: 2
+        )
+        expect(
+            snapshot2.windows(for: reindexedMainSig).map(\.windowNumber) == [101, 103],
+            "DisplayWindowSnapshot.windows(for:) must match surviving display by UUID even if arrangementIndex changed"
+        )
+
+        // Legacy config compatibility: JSON containing removed hideUnlistedApps key must decode cleanly.
+        let legacyProfileJSON = """
+        {"id":"legacy-hide","name":"Legacy Hide","hideUnlistedApps":true,"maxDisplayCount":2}
+        """.data(using: .utf8)!
+        let decodedLegacyProfile = try? JSONDecoder().decode(WorkspaceProfile.self, from: legacyProfileJSON)
+        expect(
+            decodedLegacyProfile?.id == "legacy-hide" && decodedLegacyProfile?.maxDisplayCount == 2,
+            "WorkspaceProfile must decode legacy JSON containing removed hideUnlistedApps key"
+        )
+
         expect(
             DisplayPresetKind.builtInTemplates.contains(.maximized)
                 && !DisplayPresetKind.topEdgeSlotTemplates.contains(.maximized),
@@ -7227,7 +7426,6 @@ enum SelfTestRunner {
                 preProfileElementsByUndoID: [:],
                 unminimizedElements: [],
                 unhiddenBundleIDs: [],
-                appsHiddenByProfile: [],
                 newlyLaunchedBundleIDs: [],
                 wasToolboxMainWindowVisible: false,
                 previouslyFrontmostBundleID: nil

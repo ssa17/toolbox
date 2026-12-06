@@ -2688,10 +2688,7 @@ struct WindowSnapperSettingsView: View {
                                 if uiState.draftAutoApplyOnConnect {
                                     StatusBadge(text: "Auto-Apply", color: .teal)
                                 }
-                                if draft.hideUnlistedApps {
-                                    StatusBadge(text: "Hide Others", color: module.accentColor)
-                                }
-                                if draft.shortcut.isEmpty && !uiState.draftAutoApplyOnConnect && !draft.hideUnlistedApps {
+                                if draft.shortcut.isEmpty && !uiState.draftAutoApplyOnConnect {
                                     StatusBadge(text: "Default", color: .secondary)
                                 }
                             }
@@ -2722,26 +2719,8 @@ struct WindowSnapperSettingsView: View {
                         Divider()
 
                         SettingRow(
-                            "Hide other apps",
-                            subtitle: "Hide unlisted apps when applying this profile. Assigned apps launch automatically if closed."
-                        ) {
-                            Toggle(
-                                "",
-                                isOn: Binding(
-                                    get: { uiState.editingProfileDraft?.hideUnlistedApps ?? draft.hideUnlistedApps },
-                                    set: { uiState.editingProfileDraft?.hideUnlistedApps = $0 }
-                                )
-                            )
-                            .labelsHidden()
-                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                            .pointerCursor()
-                        }
-
-                        Divider()
-
-                        SettingRow(
                             "Auto-apply on display connect",
-                            subtitle: "Automatically apply this profile's matching layout whenever monitors connect or disconnect."
+                            subtitle: "Automatically apply this profile when monitors connect, and keep unset displays as you left them on disconnect."
                         ) {
                             Toggle("", isOn: $uiState.draftAutoApplyOnConnect)
                                 .labelsHidden()

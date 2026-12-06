@@ -16,6 +16,40 @@ struct ProfileRulePlacementEntry: Equatable, Sendable {
     var lastClampedFramesByIndex: [Int: CGRect] = [:]
 }
 
+struct DisplayWindowSnapshotEntry: Equatable, Sendable {
+    let windowNumber: Int
+    let pid: pid_t
+    let bundleIdentifier: String
+    let frameAX: CGRect
+    let title: String
+}
+
+struct DisplayScreenSnapshot: Equatable, Sendable {
+    let signature: DisplaySignature
+    /// Visible (non-occluded) windows on this display, in front-to-back z-order.
+    let windows: [DisplayWindowSnapshotEntry]
+}
+
+struct DisplayWindowSnapshot: Equatable, Sendable {
+    let displayCount: Int
+    let screens: [DisplayScreenSnapshot]
+    let capturedAt: Date
+
+    @MainActor
+    func windows(for signature: DisplaySignature) -> [DisplayWindowSnapshotEntry] {
+        if let exact = screens.first(where: { $0.signature == signature }) {
+            return exact.windows
+        }
+        if let matchedSig = DisplayRegistry.matchDisplay(
+            for: signature,
+            among: screens.map(\.signature)
+        ), let matched = screens.first(where: { $0.signature == matchedSig }) {
+            return matched.windows
+        }
+        return []
+    }
+}
+
 struct WorkspaceProfileRestoreSnapshot: Sendable {
     let profileID: String
     let profileName: String
@@ -27,10 +61,8 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
     var placedBundleIDs: Set<String>
     var unminimizedElements: [AXElementBox]
     var unhiddenBundleIDs: Set<String>
-    var appsHiddenByProfile: Set<String>
     var newlyLaunchedBundleIDs: Set<String>
     let wasToolboxMainWindowVisible: Bool
-    let didHideToolboxMainWindow: Bool
     let previouslyFrontmostBundleID: String?
 
     init(
@@ -44,10 +76,8 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
         placedBundleIDs: Set<String> = [],
         unminimizedElements: [AXElementBox],
         unhiddenBundleIDs: Set<String>,
-        appsHiddenByProfile: Set<String>,
         newlyLaunchedBundleIDs: Set<String>,
         wasToolboxMainWindowVisible: Bool,
-        didHideToolboxMainWindow: Bool = false,
         previouslyFrontmostBundleID: String?
     ) {
         self.profileID = profileID
@@ -60,10 +90,8 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
         self.placedBundleIDs = placedBundleIDs
         self.unminimizedElements = unminimizedElements
         self.unhiddenBundleIDs = unhiddenBundleIDs
-        self.appsHiddenByProfile = appsHiddenByProfile
         self.newlyLaunchedBundleIDs = newlyLaunchedBundleIDs
         self.wasToolboxMainWindowVisible = wasToolboxMainWindowVisible
-        self.didHideToolboxMainWindow = didHideToolboxMainWindow
         self.previouslyFrontmostBundleID = previouslyFrontmostBundleID
     }
 }
@@ -86,6 +114,10 @@ final class ProfileEngine: ObservableObject {
     private var activeWatcherGeneration: UInt64 = 0
     private var activeWatchedRulesByBundleID: [String: (profile: WorkspaceProfile, rule: ProfileAppRule, config: WindowSnapperConfig)] = [:]
     private(set) var lastAutoTriggeredTopologyKey: String?
+    private(set) var lastObservedConnectedDisplays: [ConnectedDisplay] = []
+    private(set) var lastDisplayWindowSnapshot: DisplayWindowSnapshot?
+    private var isDisplayReconfigurationInFlight: Bool = false
+    private var displaySnapshotWorkspaceObservers: [NSObjectProtocol] = []
     private var placementTrackerTask: Task<Void, Never>?
     private var applyGeneration: UInt64 = 0
     /// Called whenever the restore snapshot is stored, replaced, or cleared.
@@ -129,6 +161,79 @@ final class ProfileEngine: ObservableObject {
         }
         launchObservers.removeAll()
         stopActiveRuleWatchers()
+        stopDisplaySnapshotTracking()
+    }
+
+    func startDisplaySnapshotTracking() {
+        guard displaySnapshotWorkspaceObservers.isEmpty,
+              !PermissionsManager.isRunningInDiagnosticMode else {
+            return
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        let names: [Notification.Name] = [
+            NSWorkspace.didActivateApplicationNotification,
+            NSWorkspace.didHideApplicationNotification,
+            NSWorkspace.didUnhideApplicationNotification
+        ]
+        for name in names {
+            let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.captureLiveDisplayWindowSnapshotIfSteady()
+                }
+            }
+            displaySnapshotWorkspaceObservers.append(observer)
+        }
+        captureLiveDisplayWindowSnapshotIfSteady()
+    }
+
+    func stopDisplaySnapshotTracking() {
+        let center = NSWorkspace.shared.notificationCenter
+        for observer in displaySnapshotWorkspaceObservers {
+            center.removeObserver(observer)
+        }
+        displaySnapshotWorkspaceObservers.removeAll()
+    }
+
+    func noteDisplayReconfigurationBegan() {
+        isDisplayReconfigurationInFlight = true
+    }
+
+    func captureLiveDisplayWindowSnapshotIfSteady(
+        displays: [ConnectedDisplay]? = nil,
+        ignoredBundleIDs: Set<String>? = nil
+    ) {
+        guard !PermissionsManager.isRunningInDiagnosticMode,
+              !isDisplayReconfigurationInFlight else {
+            return
+        }
+        let trackedDisplays = displays
+            ?? (lastObservedConnectedDisplays.isEmpty ? displayRegistry.connectedDisplays : lastObservedConnectedDisplays)
+        guard !trackedDisplays.isEmpty,
+              NSScreen.screens.count == trackedDisplays.count else {
+            return
+        }
+        var bundleIDByPID: [pid_t: String] = [:]
+        for app in NSWorkspace.shared.runningApplications where !app.isTerminated && !app.isHidden {
+            guard app.activationPolicy == .regular || app.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+                  let bid = app.bundleIdentifier, !bid.isEmpty else {
+                continue
+            }
+            bundleIDByPID[app.processIdentifier] = bid
+        }
+        if let selfBid = Bundle.main.bundleIdentifier, !selfBid.isEmpty {
+            let currentApp = NSRunningApplication.current
+            if !currentApp.isHidden {
+                bundleIDByPID[currentApp.processIdentifier] = selfBid
+            }
+        }
+        let entries = AXWindowController.onScreenLayerZeroWindows()
+        let ignored = ignoredBundleIDs ?? Set(ConfigManager.shared.config.windowSnapper.ignoredBundleIDs)
+        lastDisplayWindowSnapshot = Self.buildDisplayWindowSnapshot(
+            displays: trackedDisplays,
+            layerZeroEntries: entries,
+            bundleIDByPID: bundleIDByPID,
+            ignoredBundleIDs: ignored
+        )
     }
 
     private func stopActiveRuleWatchers() {
@@ -496,17 +601,6 @@ final class ProfileEngine: ObservableObject {
         displayRegistry.refresh(gaps: cfg.gaps)
         let displays = displayRegistry.connectedDisplays
 
-        for bid in snapshot.appsHiddenByProfile {
-            for app in NSWorkspace.shared.runningApplications where !app.isTerminated
-                && (app.bundleIdentifier?.caseInsensitiveCompare(bid) == .orderedSame) {
-                if app.isHidden {
-                    let appAX = AXWindowController.applicationElement(for: app.processIdentifier)
-                    _ = AXUIElementSetAttributeValue(appAX, kAXHiddenAttribute as CFString, kCFBooleanFalse)
-                    _ = app.unhide()
-                }
-            }
-        }
-
         let restoreBatch = WindowSnapUndoBatch(
             title: "Restore pre-\(snapshot.profileName)",
             isProfileBatch: true,
@@ -539,7 +633,7 @@ final class ProfileEngine: ObservableObject {
                 let wasToolboxFrontmost = prevFrontLower == selfID
 
                 if !PermissionsManager.isRunningInDiagnosticMode,
-                   (snapshot.didHideToolboxMainWindow || (wasToolboxFrontmost && snapshot.wasToolboxMainWindowVisible)),
+                   wasToolboxFrontmost && snapshot.wasToolboxMainWindowVisible,
                    let mainWin = MainWindowController.shared.currentWindow {
                     if mainWin.isMiniaturized {
                         mainWin.deminiaturize(nil)
@@ -705,7 +799,6 @@ final class ProfileEngine: ObservableObject {
             swapExternalDisplays: initialCfg.swapExternalDisplays
         )
         let targetBundleIDs = Set(enabledRules.map { $0.bundleIdentifier.lowercased() })
-        let didHideToolboxMainWindow = profile.hideUnlistedApps && !targetBundleIDs.contains(selfID) && wasToolboxMainWindowVisible
         let targetPIDs = NSWorkspace.shared.runningApplications
             .filter { !$0.isTerminated && targetBundleIDs.contains(($0.bundleIdentifier ?? "").lowercased()) }
             .map(\.processIdentifier)
@@ -771,10 +864,8 @@ final class ProfileEngine: ObservableObject {
                     placedBundleIDs: [],
                     unminimizedElements: [],
                     unhiddenBundleIDs: [],
-                    appsHiddenByProfile: [],
                     newlyLaunchedBundleIDs: [],
                     wasToolboxMainWindowVisible: wasToolboxMainWindowVisible,
-                    didHideToolboxMainWindow: didHideToolboxMainWindow,
                     previouslyFrontmostBundleID: previouslyFrontmostBundleID
                 )
 
@@ -796,39 +887,11 @@ final class ProfileEngine: ObservableObject {
                     }
                 }
 
-                var appsToHide: [NSRunningApplication] = []
-                var exitingPairs: [(window: DiscoveredAXWindow, exitFrameAX: CGRect)] = []
-                if profile.hideUnlistedApps {
-                    var hideBIDs = Set<String>()
-                    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
-                        let bid = app.bundleIdentifier?.lowercased() ?? ""
-                        if bid.isEmpty || bid == "com.apple.finder" || bid == selfID {
-                            continue
-                        }
-                        if !targetBundleIDs.contains(bid) && !app.isHidden {
-                            snapshot.appsHiddenByProfile.insert(bid)
-                            hideBIDs.insert(bid)
-                            appsToHide.append(app)
-                        }
-                    }
-                    if initialCfg.windowAnimationSpeed.isAnimated {
-                        for win in preVisibleWindows where hideBIDs.contains(win.bundleIdentifier.lowercased()) {
-                            let disp = self.displayRegistry.display(containingAXRect: win.frameAX)
-                                ?? displays.first(where: \.isMain)
-                                ?? displays.first
-                            if let disp {
-                                let exitRect = SnapGeometry.slideOutTargetFrame(for: win.frameAX, inside: disp.usableAX)
-                                exitingPairs.append((window: win, exitFrameAX: exitRect))
-                            }
-                        }
-                    }
-                }
-
                 // Store snapshot BEFORE updating ConfigManager so reloadAll -> refreshRestoreAvailability()
                 // immediately observes the new restore snapshot for this active profile.
                 self.lastRestoreSnapshot = snapshot
 
-                // Phase B: Update config and hide unlisted apps (including Toolbox)
+                // Phase B: Update config
                 var cfg = ConfigManager.shared.config.windowSnapper
                 cfg.activeProfileID = profile.id
                 for overrideLayout in effectiveOverrides {
@@ -846,60 +909,37 @@ final class ProfileEngine: ObservableObject {
                 }
                 ConfigManager.shared.config.windowSnapper = cfg
 
-                let continueAfterExit: @MainActor () -> Void = { [weak self] in
+                self.axController.unminimizeAndFetchWindowsForApps(
+                    pids: targetPIDs,
+                    unminimize: profile.unminimizeAndUnhideApps
+                ) { [weak self] unminimizedElements, _ in
                     guard let self, self.applyGeneration == gen else { return }
-                    for app in appsToHide {
-                        _ = app.hide()
-                    }
-                    if profile.hideUnlistedApps && !targetBundleIDs.contains(selfID) && !PermissionsManager.isRunningInDiagnosticMode {
-                        for win in NSApp.windows where !(win is NSPanel) && win.styleMask.contains(.titled) && win.isVisible {
-                            win.orderOut(nil)
-                        }
+                    if !unminimizedElements.isEmpty {
+                        self.lastRestoreSnapshot?.unminimizedElements = unminimizedElements
+                        restoredAnyAppOrWindow = true
                     }
 
-                    self.axController.unminimizeAndFetchWindowsForApps(
-                        pids: targetPIDs,
-                        unminimize: profile.unminimizeAndUnhideApps
-                    ) { [weak self] unminimizedElements, _ in
-                        guard let self, self.applyGeneration == gen else { return }
-                        if !unminimizedElements.isEmpty {
-                            self.lastRestoreSnapshot?.unminimizedElements = unminimizedElements
-                            restoredAnyAppOrWindow = true
-                        }
+                    let runPlacementPass: @MainActor () -> Void = { [weak self] in
+                        self?.performInitialPlacementAndStartTracker(
+                            generation: gen,
+                            profile: profile,
+                            displays: displays,
+                            config: cfg,
+                            ignoredBundleIDs: ignored,
+                            enteringBundleIDs: enteringBundleIDs,
+                            onPushUndoBatch: onPushUndoBatch
+                        )
+                    }
 
-                        let runPlacementPass: @MainActor () -> Void = { [weak self] in
-                            self?.performInitialPlacementAndStartTracker(
-                                generation: gen,
-                                profile: profile,
-                                displays: displays,
-                                config: cfg,
-                                ignoredBundleIDs: ignored,
-                                enteringBundleIDs: enteringBundleIDs,
-                                onPushUndoBatch: onPushUndoBatch
-                            )
-                        }
-
-                        if restoredAnyAppOrWindow {
-                            Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: 140_000_000)
-                                guard self.applyGeneration == gen else { return }
-                                runPlacementPass()
-                            }
-                        } else {
+                    if restoredAnyAppOrWindow {
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 140_000_000)
+                            guard self.applyGeneration == gen else { return }
                             runPlacementPass()
                         }
+                    } else {
+                        runPlacementPass()
                     }
-                }
-
-                if !exitingPairs.isEmpty {
-                    self.axController.animateWindowsExit(
-                        exitingPairs,
-                        animationSpeed: cfg.windowAnimationSpeed
-                    ) {
-                        continueAfterExit()
-                    }
-                } else {
-                    continueAfterExit()
                 }
             }
         }
@@ -1133,6 +1173,11 @@ final class ProfileEngine: ObservableObject {
 
                     self.syncActiveProfileWatchers(config: ConfigManager.shared.config)
                     self.startPlacementReconciliationLoop(generation: gen, config: cfg)
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        guard let self, self.applyGeneration == gen else { return }
+                        self.captureLiveDisplayWindowSnapshotIfSteady()
+                    }
                 }
             }
         }
@@ -1636,6 +1681,270 @@ final class ProfileEngine: ObservableObject {
             for: connectedDisplays,
             swapExternalDisplays: swapExternalDisplays
         )
+        lastObservedConnectedDisplays = connectedDisplays
+        captureLiveDisplayWindowSnapshotIfSteady(displays: connectedDisplays)
+    }
+
+    /// A display-count reduction (a monitor was unplugged or the topology went
+    /// from extended to mirrored) must not re-apply a Workspace Profile: the
+    /// variant that matches the reduced count is often an unedited skeleton,
+    /// so applying it would rearrange windows on displays the user left unset.
+    /// Instead, restore the pre-disconnect visible windows and focus on any
+    /// unset surviving display once macOS settles.
+    static func autoApplyProfileShouldSkipForReducedDisplayCount(
+        newTopologyKey: String,
+        previousTopologyKey: String?
+    ) -> Bool {
+        guard let previous = previousTopologyKey,
+              let newCount = Int(newTopologyKey.prefix(while: { $0.isNumber })),
+              let prevCount = Int(previous.prefix(while: { $0.isNumber })) else {
+            return false
+        }
+        return newCount < prevCount
+    }
+
+    // MARK: - Unset Display Snapshot & Restore on Disconnect
+
+    /// Filters a front-to-back window list down to windows that are actually
+    /// visible (not completely occluded by windows in front of them) within
+    /// `displayBounds`.
+    static func visibleNonOccludedEntries(
+        _ frontToBack: [DisplayWindowSnapshotEntry],
+        within displayBounds: CGRect
+    ) -> [DisplayWindowSnapshotEntry] {
+        let fractions: [CGFloat] = [0.1, 0.3, 0.5, 0.7, 0.9]
+        var kept: [DisplayWindowSnapshotEntry] = []
+        var keptRects: [CGRect] = []
+        for entry in frontToBack {
+            let clipped = entry.frameAX.intersection(displayBounds)
+            guard !clipped.isNull, clipped.width > 1, clipped.height > 1 else { continue }
+            var hasUncoveredSample = false
+            outer: for fx in fractions {
+                let x = clipped.minX + clipped.width * fx
+                for fy in fractions {
+                    let y = clipped.minY + clipped.height * fy
+                    let pt = CGPoint(x: x, y: y)
+                    let covered = keptRects.contains { rect in
+                        rect.insetBy(dx: -2, dy: -2).contains(pt)
+                    }
+                    if !covered {
+                        hasUncoveredSample = true
+                        break outer
+                    }
+                }
+            }
+            if hasUncoveredSample {
+                kept.append(entry)
+                keptRects.append(clipped)
+            }
+        }
+        return kept
+    }
+
+    /// Builds a per-display snapshot of visible (non-occluded) layer-0 windows
+    /// in front-to-back z-order.
+    static func buildDisplayWindowSnapshot(
+        displays: [ConnectedDisplay],
+        layerZeroEntries: [CGWindowLayerZeroEntry],
+        bundleIDByPID: [pid_t: String],
+        ignoredBundleIDs: Set<String> = [],
+        capturedAt: Date = Date()
+    ) -> DisplayWindowSnapshot {
+        let ignoredLower = Set(ignoredBundleIDs.map { $0.lowercased() })
+        var groupedByDisplayID: [CGDirectDisplayID: [DisplayWindowSnapshotEntry]] = [:]
+
+        for entry in layerZeroEntries {
+            guard entry.boundsAX.width >= 100,
+                  entry.boundsAX.height >= 80,
+                  let bundleID = bundleIDByPID[entry.ownerPID],
+                  !bundleID.isEmpty,
+                  !ignoredLower.contains(bundleID.lowercased()) else {
+                continue
+            }
+            let midpoint = CGPoint(x: entry.boundsAX.midX, y: entry.boundsAX.midY)
+            let targetDisplay: ConnectedDisplay? =
+                displays.first(where: { $0.frameAX.contains(midpoint) })
+                ?? displays.max(by: { lhs, rhs in
+                    let lInter = lhs.frameAX.intersection(entry.boundsAX)
+                    let rInter = rhs.frameAX.intersection(entry.boundsAX)
+                    let lArea = lInter.isNull ? 0 : lInter.width * lInter.height
+                    let rArea = rInter.isNull ? 0 : rInter.width * rInter.height
+                    return lArea < rArea
+                }).flatMap { best in
+                    let inter = best.frameAX.intersection(entry.boundsAX)
+                    return (!inter.isNull && inter.width * inter.height > 0) ? best : nil
+                }
+            guard let targetDisplay else { continue }
+            groupedByDisplayID[targetDisplay.displayID, default: []].append(
+                DisplayWindowSnapshotEntry(
+                    windowNumber: entry.windowNumber,
+                    pid: entry.ownerPID,
+                    bundleIdentifier: bundleID,
+                    frameAX: entry.boundsAX,
+                    title: entry.title
+                )
+            )
+        }
+
+        let screens = displays.map { disp in
+            let frontToBack = groupedByDisplayID[disp.displayID] ?? []
+            let visible = visibleNonOccludedEntries(frontToBack, within: disp.frameAX)
+            return DisplayScreenSnapshot(signature: disp.signature, windows: visible)
+        }
+        return DisplayWindowSnapshot(
+            displayCount: displays.count,
+            screens: screens,
+            capturedAt: capturedAt
+        )
+    }
+
+    /// Returns surviving displays that have no enabled app rules assigned in
+    /// the profile's reduced-count variant.
+    static func unsetSurvivingDisplays(
+        profile: WorkspaceProfile,
+        previousConnected: [ConnectedDisplay],
+        newConnected: [ConnectedDisplay],
+        config: WindowSnapperConfig
+    ) -> [ConnectedDisplay] {
+        guard previousConnected.count > newConnected.count,
+              !newConnected.isEmpty else {
+            return []
+        }
+        let exactReducedVariant = profile.displayVariants.first { $0.displayCount == newConnected.count }
+        let reducedRules: [ProfileAppRule]
+        if let exactReducedVariant {
+            reducedRules = ProfileDisplayVariant.deduplicatedRules(exactReducedVariant.appRules).filter(\.enabled)
+        } else if profile.displayVariants.isEmpty {
+            reducedRules = ProfileDisplayVariant.deduplicatedRules(profile.appRules).filter(\.enabled)
+        } else {
+            reducedRules = []
+        }
+        var assignedDisplayIDs = Set<CGDirectDisplayID>()
+        for rule in reducedRules {
+            if let resolved = Self.resolveTargetDisplay(
+                for: rule.targetDisplay,
+                fallback: profile.disconnectedFallback,
+                displays: newConnected,
+                swapExternalDisplays: config.swapExternalDisplays
+            ), !resolved.usedFallback {
+                assignedDisplayIDs.insert(resolved.display.displayID)
+            }
+        }
+        return newConnected.filter { !assignedDisplayIDs.contains($0.displayID) }
+    }
+
+    /// Restores the pre-disconnect visible windows and active app focus on any
+    /// surviving displays that have no profile rules assigned, leaving windows
+    /// from disconnected displays (e.g. Chrome) open quietly behind them.
+    func restoreUnsetDisplaysAfterDisconnect(
+        profile: WorkspaceProfile,
+        previousConnected: [ConnectedDisplay],
+        preDisconnectSnapshot: DisplayWindowSnapshot
+    ) {
+        guard !PermissionsManager.isRunningInDiagnosticMode else { return }
+        let cfg = ConfigManager.shared.config.windowSnapper
+        displayRegistry.refresh(gaps: cfg.gaps)
+        let displays = displayRegistry.connectedDisplays
+        guard !displays.isEmpty,
+              displays.count < previousConnected.count else {
+            captureLiveDisplayWindowSnapshotIfSteady()
+            return
+        }
+        let unsetDisplays = Self.unsetSurvivingDisplays(
+            profile: profile,
+            previousConnected: previousConnected,
+            newConnected: displays,
+            config: cfg
+        )
+        guard !unsetDisplays.isEmpty else {
+            captureLiveDisplayWindowSnapshotIfSteady()
+            return
+        }
+
+        let orderedEntries: [(display: ConnectedDisplay, entry: DisplayWindowSnapshotEntry)] = unsetDisplays.flatMap { disp in
+            preDisconnectSnapshot.windows(for: disp.signature).map { (display: disp, entry: $0) }
+        }
+        guard !orderedEntries.isEmpty else {
+            captureLiveDisplayWindowSnapshotIfSteady()
+            return
+        }
+
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let runningByPID: [pid_t: NSRunningApplication] = Dictionary(
+            uniqueKeysWithValues: NSWorkspace.shared.runningApplications
+                .filter { !$0.isTerminated && !$0.isHidden }
+                .map { ($0.processIdentifier, $0) }
+        )
+        var externalPIDSet = Set<pid_t>()
+        for item in orderedEntries where item.entry.pid != selfPID {
+            if runningByPID[item.entry.pid] != nil {
+                externalPIDSet.insert(item.entry.pid)
+            }
+        }
+        let externalPIDs = Array(externalPIDSet)
+        let selfWindows = AXWindowController.standardSelfWindowsMainActor()
+        let capturedGeneration = applyGeneration
+
+        axController.windowsForApps(pids: externalPIDs) { [weak self] axWindowsByPID in
+            guard let self, self.applyGeneration == capturedGeneration else { return }
+
+            var usedKeys = Set<String>()
+            var matched: [(display: ConnectedDisplay, entry: DisplayWindowSnapshotEntry, win: DiscoveredAXWindow)] = []
+
+            for item in orderedEntries {
+                let candidates: [DiscoveredAXWindow]
+                if item.entry.pid == selfPID {
+                    candidates = selfWindows
+                } else if runningByPID[item.entry.pid] != nil {
+                    candidates = axWindowsByPID[item.entry.pid] ?? []
+                } else {
+                    continue
+                }
+                let valid = candidates.filter { win in
+                    guard !win.isMinimized, !win.isFullscreen else { return false }
+                    let key = win.windowNumber.map { "\($0)" } ?? "\(win.pid):\(win.title)"
+                    return !usedKeys.contains(key)
+                }
+                let found = valid.first(where: { $0.windowNumber == item.entry.windowNumber })
+                    ?? (!item.entry.title.isEmpty ? valid.first(where: { $0.title == item.entry.title }) : nil)
+                    ?? valid.first
+                guard let found else { continue }
+                let key = found.windowNumber.map { "\($0)" } ?? "\(found.pid):\(found.title)"
+                usedKeys.insert(key)
+                matched.append((display: item.display, entry: item.entry, win: found))
+            }
+
+            guard !matched.isEmpty else {
+                self.captureLiveDisplayWindowSnapshotIfSteady()
+                return
+            }
+
+            for item in matched where !item.win.frameAX.intersects(item.display.frameAX) {
+                self.axController.snapWindow(
+                    item.win,
+                    toAXFrame: item.entry.frameAX,
+                    usableAXRect: item.display.usableAX,
+                    sourceDisplayFrameAX: nil,
+                    targetDisplayFrameAX: item.display.frameAX
+                ) { _ in }
+            }
+
+            let windowsBackToFront = matched.reversed().map {
+                (pid: $0.win.pid, elementBox: $0.win.elementBox)
+            }
+            let primaryPID = matched[0].win.pid
+            let primaryApp: NSRunningApplication? = primaryPID == selfPID
+                ? NSRunningApplication.current
+                : runningByPID[primaryPID]
+
+            self.axController.raiseWindowsAndFocusApp(
+                windowsBackToFront: windowsBackToFront,
+                primaryApp: primaryApp,
+                shouldActivateEachApp: true
+            ) { [weak self] in
+                self?.captureLiveDisplayWindowSnapshotIfSteady()
+            }
+        }
     }
 
     func handleDisplaysReconfigured(
@@ -1643,18 +1952,57 @@ final class ProfileEngine: ObservableObject {
         config: WindowSnapperConfig,
         onPushUndoBatch: @escaping (WindowSnapUndoBatch) -> Void
     ) {
+        isDisplayReconfigurationInFlight = false
         guard !connectedDisplays.isEmpty else { return }
         let connectedSigs = connectedDisplays.map(\.signature)
         let topologyKey = Self.topologyKey(
             for: connectedDisplays,
             swapExternalDisplays: config.swapExternalDisplays
         )
-        guard topologyKey != lastAutoTriggeredTopologyKey else { return }
+        guard topologyKey != lastAutoTriggeredTopologyKey else {
+            captureLiveDisplayWindowSnapshotIfSteady(displays: connectedDisplays)
+            return
+        }
+        let previousKey = lastAutoTriggeredTopologyKey
+        let previousDisplays = lastObservedConnectedDisplays
+        let preDisconnectSnapshot = lastDisplayWindowSnapshot
         lastAutoTriggeredTopologyKey = topologyKey
+        lastObservedConnectedDisplays = connectedDisplays
 
         if let autoID = config.autoApplyProfileID,
            let autoProfile = config.profiles.first(where: { $0.id == autoID }) {
             suggestedTopologyProfileID = nil
+            if Self.autoApplyProfileShouldSkipForReducedDisplayCount(
+                newTopologyKey: topologyKey,
+                previousTopologyKey: previousKey
+            ) {
+                let unsetDisplays = Self.unsetSurvivingDisplays(
+                    profile: autoProfile,
+                    previousConnected: previousDisplays,
+                    newConnected: connectedDisplays,
+                    config: config
+                )
+                if !unsetDisplays.isEmpty,
+                   let preDisconnectSnapshot,
+                   preDisconnectSnapshot.displayCount >= previousDisplays.count,
+                   !PermissionsManager.isRunningInDiagnosticMode {
+                    let capturedGeneration = applyGeneration
+                    Task { @MainActor [weak self] in
+                        // Give the window server time to finish relocating
+                        // orphaned windows onto the surviving display(s).
+                        try? await Task.sleep(nanoseconds: 900_000_000)
+                        guard let self, self.applyGeneration == capturedGeneration else { return }
+                        self.restoreUnsetDisplaysAfterDisconnect(
+                            profile: autoProfile,
+                            previousConnected: previousDisplays,
+                            preDisconnectSnapshot: preDisconnectSnapshot
+                        )
+                    }
+                } else {
+                    captureLiveDisplayWindowSnapshotIfSteady(displays: connectedDisplays)
+                }
+                return
+            }
             cancelInFlightApply()
             applyProfile(autoProfile, onPushUndoBatch: onPushUndoBatch)
             return
@@ -1681,6 +2029,7 @@ final class ProfileEngine: ObservableObject {
             }
         }
         suggestedTopologyProfileID = nil
+        captureLiveDisplayWindowSnapshotIfSteady(displays: connectedDisplays)
     }
 }
 

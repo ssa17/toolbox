@@ -15,6 +15,10 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Changed
 - **Finder Enhancer** — Settings page is quieter: custom button numbers and the auto-quit app list sit behind collapsed "Advanced" disclosures, and the redundant Live Runtime Status card is gone
+- **Window Snapper**: removed the "Hide other apps" profile option so unlisted apps stay visible when applying Workspace Profiles
+
+### Fixed
+- **Window Snapper**: disconnecting a monitor no longer re-applies auto-apply Workspace Profiles or lets relocated windows cover what you were viewing on unset displays; visible windows on unset displays are restored to the front once macOS settles
 
 ## [1.6.7] - 2026-12-03
 

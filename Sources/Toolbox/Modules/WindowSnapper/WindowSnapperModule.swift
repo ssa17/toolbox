@@ -506,6 +506,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             guard let self else { return }
             self.glassPaneController.dismiss()
             self.profileEngine.cancelInFlightApply()
+            self.profileEngine.noteDisplayReconfigurationBegan()
             if self.isRunning,
                ConfigManager.shared.config.general.appEnabled,
                self.config.showSnapHUDToasts,
@@ -598,6 +599,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             connectedDisplays: displayRegistry.connectedDisplays,
             swapExternalDisplays: config.swapExternalDisplays
         )
+        profileEngine.startDisplaySnapshotTracking()
         refreshSequoiaConflictStatus()
         if didBecomeActiveObserver == nil {
             didBecomeActiveObserver = NotificationCenter.default.addObserver(

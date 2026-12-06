@@ -2148,7 +2148,6 @@ struct WorkspaceProfile: Codable, Equatable, Identifiable, Hashable, Sendable {
     var appRules: [ProfileAppRule] = []
     var disconnectedFallback: ProfileDisconnectedFallback = .moveToMainDisplay
     var unminimizeAndUnhideApps: Bool = true
-    var hideUnlistedApps: Bool = false
     var boundDisplaySignatures: [DisplaySignature] = []
     var topologyTriggerMode: DisplayTopologyTriggerMode = .off
     var maxDisplayCount: Int = 1
@@ -2163,7 +2162,6 @@ struct WorkspaceProfile: Codable, Equatable, Identifiable, Hashable, Sendable {
         appRules: [ProfileAppRule] = [],
         disconnectedFallback: ProfileDisconnectedFallback = .moveToMainDisplay,
         unminimizeAndUnhideApps: Bool = true,
-        hideUnlistedApps: Bool = false,
         boundDisplaySignatures: [DisplaySignature] = [],
         topologyTriggerMode: DisplayTopologyTriggerMode = .off,
         maxDisplayCount: Int = 1,
@@ -2177,7 +2175,6 @@ struct WorkspaceProfile: Codable, Equatable, Identifiable, Hashable, Sendable {
         self.appRules = appRules
         self.disconnectedFallback = disconnectedFallback
         self.unminimizeAndUnhideApps = unminimizeAndUnhideApps
-        self.hideUnlistedApps = hideUnlistedApps
         self.boundDisplaySignatures = boundDisplaySignatures
         self.topologyTriggerMode = topologyTriggerMode
         self.maxDisplayCount = min(max(maxDisplayCount, 1), 3)
@@ -2194,7 +2191,6 @@ struct WorkspaceProfile: Codable, Equatable, Identifiable, Hashable, Sendable {
         appRules = try c.decodeIfPresent([ProfileAppRule].self, forKey: .appRules) ?? []
         disconnectedFallback = try c.decodeIfPresent(ProfileDisconnectedFallback.self, forKey: .disconnectedFallback) ?? .moveToMainDisplay
         unminimizeAndUnhideApps = try c.decodeIfPresent(Bool.self, forKey: .unminimizeAndUnhideApps) ?? true
-        hideUnlistedApps = try c.decodeIfPresent(Bool.self, forKey: .hideUnlistedApps) ?? false
         boundDisplaySignatures = try c.decodeIfPresent([DisplaySignature].self, forKey: .boundDisplaySignatures) ?? []
         topologyTriggerMode = try c.decodeIfPresent(DisplayTopologyTriggerMode.self, forKey: .topologyTriggerMode) ?? .off
         let rawMax = try c.decodeIfPresent(Int.self, forKey: .maxDisplayCount) ?? 1
