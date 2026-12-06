@@ -6,7 +6,8 @@ Follow this workflow when changing code, fixing UI bugs, or iterating on layout 
 
 | What you changed | Fastest useful check |
 | --- | --- |
-| Quick compile & test during iteration | `./scripts/build-app.sh --fast && ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test` |
+| Quick compile & single-suite test during iteration | `./scripts/build-app.sh --fast && ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test <Suite>` |
+| Full self-test suite (before finishing) | `./scripts/build-app.sh --fast && ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test` |
 | UI layout, spacing, contrast, or status icon states | `./scripts/build-app.sh --fast && ./build/Toolbox.app/Contents/MacOS/Toolbox --snapshot-ui .work/snapshots` |
 | AppKit / CGGeometry layout measurement script | `swift -e '...'` for quick geometry or font-metrics checks |
 | Final release, Developer ID signing, & Gatekeeper verify | `pkill -x Toolbox 2>/dev/null \|\| true && ./scripts/build-app.sh --notarize && ./build/Toolbox.app/Contents/MacOS/Toolbox --self-test && spctl --assess --type execute --verbose ./build/Toolbox.app` |
@@ -60,7 +61,11 @@ When changing SwiftUI views, menu bar popover layout, status icons, or color hie
 
 ## 4. Regression Testing Rules
 
-Every bug fix or behavior change must add or extend an assertion in `Sources/Toolbox/Core/SelfTestRunner.swift` (`Toolbox --self-test`):
+Every bug fix or behavior change must add or extend an assertion in `Sources/Toolbox/Core/SelfTests/` (registered in `SelfTestRunner.suites` in `Sources/Toolbox/Core/SelfTestRunner.swift`):
+- Use `--self-test --list` to inspect available suites and `--self-test <Substring>` for fast targeted runs.
+- Failures print `[SuiteName @ File:Line]` — prefer `expectEqual(actual, expected, ...)` so mismatches report both values immediately.
+- Instantiate a fresh module/state object per test scenario rather than sharing mutable state across unrelated assertions.
+- **2-strike anti-loop rule:** If a test fails twice after edits, check `git diff` on the test file and inspect the exact `[Suite @ File:Line]` / runtime values before touching production code again.
 - Config parsing / legacy migration (`testLegacyV1ConfigMigrationAndExtensions`)
 - Shortcut spacing and key mapping (`testShortcutSpecTokensAndDisplaySpacing`)
 - Master ON/OFF pause & resume lifecycle + instant zero-animation popover (`testMasterTogglePauseResumeAndInstantPopover`)

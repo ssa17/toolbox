@@ -211,10 +211,23 @@ enum ToolboxMain {
             return
         }
 
-        if CommandLine.arguments.contains("--self-test") {
+        if let testIdx = CommandLine.arguments.firstIndex(of: "--self-test") {
             let app = NSApplication.shared
             app.setActivationPolicy(.prohibited)
-            exit(SelfTestRunner.runAll())
+            let nextIdx = testIdx + 1
+            if nextIdx < CommandLine.arguments.count {
+                let arg = CommandLine.arguments[nextIdx]
+                if arg == "--list" {
+                    SelfTestRunner.listSuites()
+                    exit(0)
+                } else if arg == "--filter" {
+                    let filterValue = nextIdx + 1 < CommandLine.arguments.count ? CommandLine.arguments[nextIdx + 1] : ""
+                    exit(SelfTestRunner.run(filter: filterValue))
+                } else if !arg.hasPrefix("-") {
+                    exit(SelfTestRunner.run(filter: arg))
+                }
+            }
+            exit(SelfTestRunner.run(filter: nil))
         }
 
         if let snapIdx = CommandLine.arguments.firstIndex(of: "--snapshot-ui") {

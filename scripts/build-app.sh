@@ -310,20 +310,33 @@ sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD_NUMBER/g" \
 cp -R "$ROOT_DIR/vendor/sparkle/Sparkle.framework" "$STAGING_BUNDLE/Contents/Frameworks/"
 cp -R "$ROOT_DIR/vendor/sparkle/Sparkle.framework/Versions/Current/Updater.app" "$STAGING_BUNDLE/Contents/Library/"
 
-# Generate AppIcon.icns
+# Generate AppIcon.icns (cached by SHA-256 of $ICON_PNG)
 if [[ -f "$ICON_PNG" ]]; then
-  echo "Generating AppIcon.icns from $ICON_PNG..."
-  ICONSET_DIR="$STAGING_DIR/AppIcon.iconset"
-  rm -rf "$ICONSET_DIR"
-  mkdir -p "$ICONSET_DIR"
-  for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" "$ICON_PNG" --out "$ICONSET_DIR/icon_${size}x${size}.png" >/dev/null
-    size2x=$((size * 2))
-    sips -z "$size2x" "$size2x" "$ICON_PNG" --out "$ICONSET_DIR/icon_${size}x${size}@2x.png" >/dev/null
-  done
-  iconutil -c icns "$ICONSET_DIR" -o "$STAGING_BUNDLE/Contents/Resources/AppIcon.icns"
-  rm -rf "$ICONSET_DIR"
-  ICONSET_DIR=""
+  ICON_HASH="$(shasum -a 256 "$ICON_PNG" | awk '{print $1}')"
+  ICON_CACHE_DIR="$BUILD_DIR/.cache"
+  CACHED_ICNS="$ICON_CACHE_DIR/AppIcon.icns"
+  CACHED_HASH_FILE="$ICON_CACHE_DIR/AppIcon.sha256"
+  if [[ -f "$CACHED_ICNS" && -f "$CACHED_HASH_FILE" ]] && [[ "$(cat "$CACHED_HASH_FILE" 2>/dev/null || true)" == "$ICON_HASH" ]]; then
+    cp "$CACHED_ICNS" "$STAGING_BUNDLE/Contents/Resources/AppIcon.icns"
+  else
+    echo "Generating AppIcon.icns from $ICON_PNG..."
+    ICONSET_DIR="$STAGING_DIR/AppIcon.iconset"
+    rm -rf "$ICONSET_DIR"
+    mkdir -p "$ICONSET_DIR"
+    for size in 16 32 128 256 512; do
+      sips -z "$size" "$size" "$ICON_PNG" --out "$ICONSET_DIR/icon_${size}x${size}.png" >/dev/null
+      size2x=$((size * 2))
+      sips -z "$size2x" "$size2x" "$ICON_PNG" --out "$ICONSET_DIR/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$ICONSET_DIR" -o "$STAGING_BUNDLE/Contents/Resources/AppIcon.icns"
+    rm -rf "$ICONSET_DIR"
+    ICONSET_DIR=""
+    mkdir -p "$ICON_CACHE_DIR"
+    cp "$STAGING_BUNDLE/Contents/Resources/AppIcon.icns" "$CACHED_ICNS.tmp.$$"
+    mv "$CACHED_ICNS.tmp.$$" "$CACHED_ICNS"
+    printf '%s\n' "$ICON_HASH" > "$CACHED_HASH_FILE.tmp.$$"
+    mv "$CACHED_HASH_FILE.tmp.$$" "$CACHED_HASH_FILE"
+  fi
 fi
 
 # Strip extended-attribute detritus that can break codesign

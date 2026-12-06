@@ -22,6 +22,11 @@ struct MacPowerSleepInfo: Equatable, Sendable {
     }
 }
 
+enum KeepAwakeSessionKind: Equatable, Sendable {
+    case temp
+    case persistent
+}
+
 @MainActor
 final class KeepAwakeModule: ToolboxModule, ObservableObject {
     let id = "keep_awake"
@@ -48,9 +53,15 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     let supportsEnableToggle = true
     let accessibilityReason = "No Accessibility permission required."
 
-    @Published private(set) var isAwakeActive = false
+    @Published private(set) var activeSessionKind: KeepAwakeSessionKind? = nil
     /// Running == a session is active (temp session or persistent-mode session).
+    var isAwakeActive: Bool { activeSessionKind != nil }
     var isRunning: Bool { isAwakeActive }
+    /// True only while a session started by the Temp Timer control (button, shortcut,
+    /// quick-start chips, custom duration, or launch) is running. A session started by
+    /// arming Persistent Keep Awake is `.persistent`, so Temp Timer surfaces read this
+    /// instead of `isAwakeActive`.
+    var isTempSessionActive: Bool { activeSessionKind == .temp }
     @Published private(set) var activePresetMinutes: Int?
     @Published private(set) var expiresAt: Date?
     /// Whole seconds remaining in the timed session (nil when indefinite/inactive).
@@ -71,6 +82,9 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     private var tickTimer: Timer?
     private var powerInfoRefreshTimer: Timer?
     private var lastKnownActivity: Date = .distantPast
+    /// When the current session was activated; the session always lasts at least the
+    /// chosen duration from this moment, regardless of machine idle time.
+    private var activationDate: Date = .distantPast
     private var lastSyntheticJiggleAt: Date = .distantPast
     private var lastDisplayedStatusMinutes: Int?
     private var lastToggleUptime: TimeInterval = -.greatestFiniteMagnitude
@@ -88,13 +102,16 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     /// after each wake; the timer restarts when the Mac wakes).
     var isPersistentModeEnabled: Bool { persistentEnabled }
 
+    /// True while a persistent-mode session is running (session activated by arming
+    /// persistent mode, including the re-arm after a system wake).
+    var isPersistentSessionActive: Bool { activeSessionKind == .persistent }
+
     /// Re-arm the session after the system wakes. No-op when persistent mode is off
     /// or a session is already active.
     func handleSystemWake() {
-        guard config.persistentEnabled else { return }
-        guard !isAwakeActive else { return }
+        guard config.persistentEnabled, activeSessionKind == nil else { return }
         userDisarmedSession = false
-        activate(minutes: config.persistentDurationMinutes)
+        activate(minutes: config.persistentDurationMinutes, kind: .persistent)
     }
 
     func isEnabled(in config: ToolboxConfig) -> Bool {
@@ -136,31 +153,42 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         let wasPaused = !lastAppEnabled
         lastAppEnabled = fullConfig.general.appEnabled
         if !hotKeyArmed { start() } else { registerHotKey() }
+        // Transition table for reload(with:):
+        // 1. Initial launch:
+        //    - persistentEnabled == true -> start .persistent
+        //    - else if activeOnLaunch    -> start .temp
+        // 2. Subsequent reloads:
+        //    - armChanged (persistentEnabled flipped):
+        //      - false -> end .persistent session only (leave any running .temp session untouched)
+        //      - true  -> start .persistent unless a .temp session is already running
+        //    - !armChanged && wasPaused && persistentEnabled && activeSessionKind == nil && !userDisarmedSession:
+        //      - app resumed from pause with persistent mode armed -> start .persistent
+        //    - else if isAwakeActive:
+        //      - re-apply strategy changes live without altering session kind
         if !didHandleInitialLaunch {
             didHandleInitialLaunch = true
             lastPersistentEnabled = config.persistentEnabled
             userDisarmedSession = false
             if config.persistentEnabled {
-                activate(minutes: config.persistentDurationMinutes)
+                activate(minutes: config.persistentDurationMinutes, kind: .persistent)
             } else if config.activeOnLaunch {
-                activate(minutes: config.defaultDurationMinutes)
+                activate(minutes: config.defaultDurationMinutes, kind: .temp)
             }
         } else {
-            // Persistent-mode transitions: arming starts the session immediately;
-            // disarming ends it. No transition → keep the session running as-is.
-            if config.persistentEnabled != lastPersistentEnabled {
+            let armChanged = config.persistentEnabled != lastPersistentEnabled
+            if armChanged {
                 lastPersistentEnabled = config.persistentEnabled
                 userDisarmedSession = false
                 if config.persistentEnabled {
-                    activate(minutes: config.persistentDurationMinutes)
-                } else {
+                    if activeSessionKind != .temp {
+                        activate(minutes: config.persistentDurationMinutes, kind: .persistent)
+                    }
+                } else if activeSessionKind == .persistent {
                     deactivate()
                 }
-            } else if wasPaused && config.persistentEnabled && !isAwakeActive && !userDisarmedSession {
-                // App resumed from pause with persistent mode armed: re-arm the session.
-                activate(minutes: config.persistentDurationMinutes)
+            } else if wasPaused && config.persistentEnabled && activeSessionKind == nil && !userDisarmedSession {
+                activate(minutes: config.persistentDurationMinutes, kind: .persistent)
             } else if isAwakeActive {
-                // Re-apply strategy changes live
                 applyActiveStrategy()
             }
         }
@@ -210,11 +238,11 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         if nowUptime - lastToggleUptime < Self.toggleCooldownSeconds {
             return false
         }
-        if !isAwakeActive && !ConfigManager.shared.config.general.appEnabled {
+        if !isTempSessionActive && !ConfigManager.shared.config.general.appEnabled {
             return false
         }
         lastToggleUptime = nowUptime
-        if isAwakeActive {
+        if activeSessionKind == .temp {
             deactivate()
             if config.persistentEnabled { userDisarmedSession = true }
             if showToast {
@@ -222,7 +250,7 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
             }
         } else {
             userDisarmedSession = false
-            activate(minutes: config.defaultDurationMinutes)
+            activate(minutes: config.defaultDurationMinutes, kind: .temp)
             if showToast {
                 let dur = config.defaultDurationMinutes > 0 ? "\(config.defaultDurationMinutes)m" : "∞"
                 HUDToast.shared.show(title: "Temp Timer On (\(dur))", symbol: "timer.circle.fill", tint: .orange)
@@ -231,17 +259,18 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         return true
     }
 
-    func activate(minutes: Int) {
+    func activate(minutes: Int, kind: KeepAwakeSessionKind = .temp) {
         deactivate()
         userDisarmedSession = false
         refreshMacSleepSettings()
 
         let now = Date()
-        isAwakeActive = true
+        activeSessionKind = kind
         activePresetMinutes = minutes
         jiggleCount = 0
         // Treat activation as a fresh start: the session always lasts at least `minutes`.
         lastKnownActivity = now
+        activationDate = now
         if minutes > 0 {
             expiresAt = now.addingTimeInterval(TimeInterval(minutes * 60))
             lastDisplayedStatusMinutes = minutes
@@ -263,6 +292,7 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         powerInfoRefreshTimer?.invalidate()
         powerInfoRefreshTimer = nil
         lastKnownActivity = .distantPast
+        activationDate = .distantPast
         lastSyntheticJiggleAt = .distantPast
         lastDisplayedStatusMinutes = nil
         expiresAt = nil
@@ -272,8 +302,8 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         currentIdleSeconds = 0
 
         releaseAssertion()
-        if isAwakeActive {
-            isAwakeActive = false
+        if activeSessionKind != nil {
+            activeSessionKind = nil
             ModuleRegistry.shared.notifyChanged()
         }
     }
@@ -315,7 +345,11 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
                 idleSeconds: idle,
                 lastSyntheticJiggleAt: lastSyntheticJiggleAt
             )
-            let deadline = lastKnownActivity.addingTimeInterval(TimeInterval(minutes * 60))
+            // A session lasts at least `minutes` from activation: never let the
+            // measured idle time pull the deadline into the past, or the session
+            // would expire immediately on a machine that has been idle since boot.
+            let earliestExpiry = activationDate.addingTimeInterval(TimeInterval(minutes * 60))
+            let deadline = max(lastKnownActivity.addingTimeInterval(TimeInterval(minutes * 60)), earliestExpiry)
             let displayedRemaining = max(1, Int(ceil(deadline.timeIntervalSince(now) / 60)))
             if displayedRemaining != lastDisplayedStatusMinutes || expiresAt == nil {
                 lastDisplayedStatusMinutes = displayedRemaining

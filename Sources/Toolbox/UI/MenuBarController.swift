@@ -1260,7 +1260,7 @@ struct MenuBarPopoverView: View {
                         Button {
                             keepAwake.toggle()
                         } label: {
-                            let tempActive = keepAwake.isAwakeActive
+                            let tempActive = keepAwake.isTempSessionActive
                             HStack(spacing: 6) {
                                 Image(systemName: tempActive ? "timer.circle.fill" : "timer")
                                     .toolboxFont(.caption.weight(.semibold))
@@ -1296,7 +1296,7 @@ struct MenuBarPopoverView: View {
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
-                        .help(keepAwake.isAwakeActive ? "Turn Temp Timer Off" : "Start Temp Timer")
+                        .help(keepAwake.isTempSessionActive ? "Turn Temp Timer Off" : "Start Temp Timer")
                         .pointerCursor(isAppEnabled && p.quickActions > 0.99)
                         .menuRowHover(cornerRadius: 8)
                     }

@@ -5,7 +5,7 @@ Instructions and conventions for human contributors and AI coding agents working
 ## Architecture & File Organization
 
 - **`Sources/Toolbox/ToolboxApp.swift`**: `@main` entry point (`ToolboxMain`), `--version`, `--self-test`, `--snapshot-ui`, single-instance guard, and `AppDelegate`.
-- **`Sources/Toolbox/Core/`**: Cross-cutting services (`ConfigManager`, `ModuleRegistry`, `ToolboxModule` protocol, `PermissionsManager`, `HotKeyManager`, `UpdateManager`, `SelfTestRunner`, `SnapshotRunner`).
+- **`Sources/Toolbox/Core/`**: Cross-cutting services (`ConfigManager`, `ModuleRegistry`, `ToolboxModule` protocol, `PermissionsManager`, `HotKeyManager`, `UpdateManager`, `SelfTestRunner`, `SnapshotRunner`), with domain config models split under `Sources/Toolbox/Core/Config/` and self-test suites split under `Sources/Toolbox/Core/SelfTests/`.
 - **`Sources/Toolbox/Modules/<Feature>/`**: Each feature is isolated in its own subdirectory, separating background runtime logic (`*Module.swift`) from SwiftUI views (`*SettingsView.swift`, `*PopoverView.swift`). Keep runtime and UI cleanly separated when modifying or adding features.
 - **`Sources/Toolbox/UI/`**: Shared shell chrome, navigation, dashboard, general settings, menu bar controller, JSON config editor, and design primitives in `Theme.swift`.
 
@@ -33,6 +33,14 @@ Instructions and conventions for human contributors and AI coding agents working
   - Classify scroll events with `kCGScrollWheelEventIsContinuous`: non-zero = pixel-based (trackpad / high-resolution mice), zero = line-based (classic mouse wheels). The line delta fields are the *master*: writing one re-derives the pixel and fixed-point mirrors, so negate mirrors first and the line fields last; on pixel-based events never write the line fields (it would destroy the high-resolution value). Full write-up: `docs/scroll-direction.md`.
 - **Live Window Stack (`Modules/DockMinimize/DockMinimizeModule.swift`)**:
   - Query live z-order via `CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)` rather than relying only on async workspace notifications, and transfer focus using `NSApp.yieldActivation(to:)` + `kAXFrontmostAttribute` + `activate()`.
+
+## Debugging, Anti-Loop & Modularity Rules
+
+1. **2-Strike Anti-Loop Rule:** If the same test fails twice after edits, stop re-reading production code. First run `git diff` on the failing test file to verify the assertions are not self-contradictory; then check the exact `[Suite @ File:Line]` and actual vs. expected values (prefer `expectEqual`, or add temporary targeted probes) before editing production code again.
+2. **Filtered Test Iteration:** Iterate with `./build/Toolbox.app/Contents/MacOS/Toolbox --self-test <Substring>` (list suites with `--self-test --list`) for sub-second feedback, and always run the unfiltered `--self-test` before finishing.
+3. **Isolated Test Scenarios:** Instantiate a fresh module/state object per scenario in self-tests rather than chaining mutations across one long function.
+4. **Explicit State Machines:** Model mutually exclusive runtime states with an `enum` (e.g., `KeepAwakeSessionKind?`) rather than overlapping booleans.
+5. **File-Size Hygiene:** Keep Swift files focused and self-contained (aim for <1,000 lines). Put new self-tests in `Sources/Toolbox/Core/SelfTests/SelfTestRunner+<Feature>.swift` and new config models in `Sources/Toolbox/Core/Config/`.
 
 ## Release & Changelog Rules (Invariants)
 

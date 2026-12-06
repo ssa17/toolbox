@@ -121,28 +121,30 @@ struct KeepAwakeSettingsView: View {
 
             FeatureSection("Temp Timer", subtitle: "Start a temporary awake session.") {
                 SettingRow(
-                    module.isAwakeActive ? "Temp timer is active" : "Sleep behavior is normal",
+                    module.isTempSessionActive
+                        ? "Temp timer is active"
+                        : (module.isPersistentSessionActive ? "Temp timer is off" : "Sleep behavior is normal"),
                     subtitle: activeSubtitle
                 ) {
-                    let canPress = module.isAwakeActive || appEnabled
+                    let canPress = module.isTempSessionActive || appEnabled
                     Button {
                         module.toggle()
                     } label: {
                         ZStack {
                             Label("Temp Timer (\(defaultDurationLabel))", systemImage: "timer")
-                                .opacity(module.isAwakeActive ? 0 : 1)
-                                .offset(y: module.isAwakeActive ? -7 : 0)
-                                .scaleEffect(module.isAwakeActive ? 0.94 : 1.0)
+                                .opacity(module.isTempSessionActive ? 0 : 1)
+                                .offset(y: module.isTempSessionActive ? -7 : 0)
+                                .scaleEffect(module.isTempSessionActive ? 0.94 : 1.0)
                             Label("Allow Sleep", systemImage: "moon.zzz.fill")
-                                .opacity(module.isAwakeActive ? 1 : 0)
-                                .offset(y: module.isAwakeActive ? 0 : 7)
-                                .scaleEffect(module.isAwakeActive ? 1.0 : 0.94)
+                                .opacity(module.isTempSessionActive ? 1 : 0)
+                                .offset(y: module.isTempSessionActive ? 0 : 7)
+                                .scaleEffect(module.isTempSessionActive ? 1.0 : 0.94)
                         }
                         .frame(minWidth: 164)
                         .clipped()
-                        .animation(.easeInOut(duration: 0.22), value: module.isAwakeActive)
+                        .animation(.easeInOut(duration: 0.22), value: module.isTempSessionActive)
                     }
-                    .buttonStyle(KeepAwakeActionButtonStyle(isActive: module.isAwakeActive))
+                    .buttonStyle(KeepAwakeActionButtonStyle(isActive: module.isTempSessionActive))
                     .controlSize(.large)
                     .focusEffectDisabled()
                     .disabled(!canPress)
@@ -376,11 +378,11 @@ struct KeepAwakeSettingsView: View {
             ForEach([15, 30, 60, 0], id: \.self) { mins in
                 ToolboxPresetChip(
                     label: mins == 0 ? "∞" : (mins == 60 ? "1h" : "\(mins)m"),
-                    isSelected: module.isAwakeActive && module.activePresetMinutes == mins,
+                    isSelected: module.isTempSessionActive && module.activePresetMinutes == mins,
                     accentColor: module.accentColor
                 ) {
                     guard appEnabled else { return }
-                    module.activate(minutes: mins)
+                    module.activate(minutes: mins, kind: .temp)
                 }
                 .disabled(!appEnabled)
                 .opacity(appEnabled ? 1.0 : 0.5)
@@ -428,23 +430,27 @@ struct KeepAwakeSettingsView: View {
     }
 
     private var activeSubtitle: String {
-        if !configManager.config.general.appEnabled && !module.isAwakeActive {
+        if !configManager.config.general.appEnabled && !module.isTempSessionActive {
             return "Resume Toolbox in the top bar before starting a temp session."
         }
-        guard module.isAwakeActive else {
-            if configManager.config.keepAwake.persistentEnabled {
-                return "Persistent mode is armed — the timer restarts when you wake the Mac."
-            }
-            return "Start a temp session anytime to block idle sleep."
+        if module.isTempSessionActive {
+            return "Your Mac will stay awake according to your chosen strategy."
         }
-        return "Your Mac will stay awake according to your chosen strategy."
+        if module.isPersistentSessionActive {
+            return "Persistent Keep Awake is active. Use the switch in the header to disarm, or start a temp timer to override."
+        }
+        if configManager.config.keepAwake.persistentEnabled {
+            return "Persistent mode is armed: the timer restarts when you wake the Mac."
+        }
+        return "Start a temp session anytime to block idle sleep."
     }
 
     @ViewBuilder
     private var sessionCountdownCard: some View {
+        let timerLabel = module.isTempSessionActive ? "Temp timer remaining" : "Persistent timer remaining"
         if let remaining = module.remainingSeconds {
             VStack(alignment: .leading, spacing: 4) {
-                Label("Time remaining", systemImage: "timer")
+                Label(timerLabel, systemImage: "timer")
                     .toolboxFont(.caption.weight(.semibold))
                     .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
                 Text(formattedSessionCountdown(remaining))
@@ -459,7 +465,7 @@ struct KeepAwakeSettingsView: View {
             .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Label("Time remaining", systemImage: "timer")
+                Label(timerLabel, systemImage: "timer")
                     .toolboxFont(.caption.weight(.semibold))
                     .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
                 Text("∞")
@@ -506,7 +512,7 @@ struct KeepAwakeSettingsView: View {
         if let mins = Int(draft.customMinutesText), mins > 0 {
             let clamped = min(mins, 1440)
             draft.customMinutesText = String(clamped)
-            module.activate(minutes: clamped)
+            module.activate(minutes: clamped, kind: .temp)
         }
     }
 }
