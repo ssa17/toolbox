@@ -188,8 +188,21 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
 
     static let pendingReopenToastKey = "toolbox.pendingScreenRecordingReadyToastAt"
 
+    /// After this long, the "Recognizing…" loading toast upgrades to a slower-path note
+    /// so the user knows the engine is working and not hung (first-run Vision model loads
+    /// on some machines can take several seconds; later runs are usually sub-second).
+    static let slowRecognitionToastDelay: TimeInterval = 3.0
+
     private var captureProcess: Process?
     private var pipelineTestProcess: Process?
+    private var recognitionToastWorkItem: DispatchWorkItem?
+    private var recognitionToastSlowPathUpgrade: (() -> Void)?
+
+    /// True once the slow-path "Still recognizing…" toast upgrade has fired for the
+    /// current recognition (set by the scheduled work item in
+    /// `presentRecognitionLoadingToast`; observable by self-tests).
+    private(set) var recognitionToastSlowPathFired = false
+
     private var captureGeneration: UInt64 = 0
     private var pipelineTestGeneration: UInt64 = 0
     private var awaitingScreenGrantDeadline: Date?
@@ -416,6 +429,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             lastFailedCapturePath = fileURL.path
             lastFailedCaptureNote = nil
             isRecognizing = false
+            cancelRecognitionLoadingToast()
             DeveloperEventLog.shared.record(
                 .ocr,
                 "Captured file could not be decoded",
@@ -441,6 +455,8 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
         ModuleRegistry.shared.notifyChanged()
         lastImageSize = CGSize(width: image.width, height: image.height)
         let imageBox = ImageBox(image: image)
+
+        presentRecognitionLoadingToast()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let prepared = ScreenOCREngine.prepareImage(imageBox.image)
@@ -513,6 +529,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
         }
 
         isRecognizing = false
+        cancelRecognitionLoadingToast()
         ModuleRegistry.shared.notifyChanged()
 
         // Recognition runs off the main thread; the module may have been stopped or the
@@ -585,6 +602,55 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
         captureProcess = nil
         isCapturing = false
         isRecognizing = false
+        cancelRecognitionLoadingToast()
+    }
+
+    // MARK: - Recognition Loading Toast
+
+    /// Shows the "Recognizing…" loading toast while Vision runs, and upgrades it to a
+    /// slower-path note after `slowRecognitionToastDelay` so long first-run recognition
+    /// reads as "still working" instead of a hang. The result toast in
+    /// `handleRecognitionResult` replaces it via the shared panel when recognition ends.
+    /// Test hooks can observe the toast and the scheduled upgrade without timing races.
+    private func presentRecognitionLoadingToast() {
+        cancelRecognitionLoadingToast()
+        recognitionToastSlowPathFired = false
+        guard config.showToast else { return }
+        HUDToast.shared.showLoading(
+            title: "Recognizing text…",
+            subtitle: nil,
+            tint: .mint,
+            maxDuration: 60
+        )
+        let upgrade: () -> Void = { [weak self] in
+            guard let self, self.isRecognizing else { return }
+            self.recognitionToastSlowPathFired = true
+            HUDToast.shared.showLoading(
+                title: "Still recognizing…",
+                subtitle: "First run can take a moment",
+                tint: .mint,
+                maxDuration: 60
+            )
+        }
+        recognitionToastSlowPathUpgrade = upgrade
+        let work = DispatchWorkItem(block: upgrade)
+        recognitionToastWorkItem = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.slowRecognitionToastDelay,
+            execute: work
+        )
+    }
+
+    private func cancelRecognitionLoadingToast() {
+        recognitionToastWorkItem?.cancel()
+        recognitionToastWorkItem = nil
+        recognitionToastSlowPathUpgrade = nil
+    }
+
+    /// Synchronously fires the pending slow-path toast upgrade if one is scheduled
+    /// (test hook: lets a self-test exercise the 3s upgrade without waiting).
+    func fireRecognitionToastSlowPathForTesting() {
+        recognitionToastSlowPathUpgrade?()
     }
 
     // MARK: - State

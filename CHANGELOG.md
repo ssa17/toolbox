@@ -14,6 +14,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Finder Enhancer** — configurable mouse side/thumb buttons (default back = button 3, forward = button 4) now navigate Finder history with ⌘[ / ⌘] when the cursor is over a Finder window, guarded by the same text-input and modal checks as the keyboard shortcuts
 
 ### Changed
+- **Screen OCR** — shows a "Recognizing text…" toast while recognition runs, upgrading to "Still recognizing… First run can take a moment" if the first-run engine warm-up is slow, so long captures no longer look like a hang
 - **Finder Enhancer** — Settings page is quieter: custom button numbers and the auto-quit app list sit behind collapsed "Advanced" disclosures, and the redundant Live Runtime Status card is gone
 - **Window Snapper**: removed the "Hide other apps" profile option so unlisted apps stay visible when applying Workspace Profiles
 

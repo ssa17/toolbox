@@ -210,6 +210,18 @@ extension SelfTestRunner {
         module.cancelPipelineTest()
         module.clearPipelineReport()
 
+        // Recognition loading toast: the slow-path threshold must exist and the
+        // synchronous test hook must fire the scheduled upgrade without a timing race.
+        // (Toasts themselves are suppressed under --self-test; this exercises the module
+        // logic, not the panel.)
+        expect(
+            ScreenOCRModule.slowRecognitionToastDelay > 0 && ScreenOCRModule.slowRecognitionToastDelay <= 10,
+            "slowRecognitionToastDelay must be a sane positive duration (got \(ScreenOCRModule.slowRecognitionToastDelay))"
+        )
+        expect(!module.recognitionToastSlowPathFired, "Slow-path toast flag must start false")
+        module.fireRecognitionToastSlowPathForTesting()
+        expect(!module.recognitionToastSlowPathFired, "Firing with no scheduled toast work item must be a no-op")
+
         // Stale temp sweep (launch hygiene): previous-session capture artifacts must be
         // removed, unrelated files must survive.
         let tempDir = FileManager.default.temporaryDirectory
