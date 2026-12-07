@@ -751,6 +751,74 @@ extension SelfTestRunner {
             }
             panel.hide()
 
+            // Regression test: dragging must survive the 0.9s call poll firing
+            // update() + show() mid-gesture. Use a fresh panel so the saved anchor
+            // stays at the default top-right corner; a mid-drag re-anchor would then
+            // visibly yank the pill toward that corner, so this assertion actually
+            // catches the stale-anchor bounce rather than only a width change.
+            let dragPanel = FloatingMicIndicatorPanel(userDefaults: nil)
+            dragPanel.update(
+                isMuted: false,
+                isTypingMuted: false,
+                inputDeviceName: "MacBook Pro Microphone",
+                hasInputDevice: true,
+                showVideoStatus: true,
+                isCameraActive: true,
+                cameraDeviceName: "FaceTime HD",
+                hasCameraDevice: true,
+                canToggleVideo: true,
+                videoTargetAppName: "Microsoft Teams"
+            )
+            dragPanel.show()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            if let dragFrame = dragPanel.currentFrame {
+                // Drag well away from the default top-right corner (down to the left).
+                let movedFrame = NSRect(
+                    x: screen.visibleFrame.minX + 90,
+                    y: screen.visibleFrame.minY + 200,
+                    width: dragFrame.size.width,
+                    height: dragFrame.size.height
+                )
+                dragPanel.beginUserDrag()
+                dragPanel.panelForTesting?.setFrameOrigin(movedFrame.origin)
+
+                // Simulate the recurring poll: a layout-affecting update() and a
+                // show() both land while the mouse is still down. Neither may move
+                // or resize the pill.
+                dragPanel.update(
+                    isMuted: true,
+                    isTypingMuted: false,
+                    inputDeviceName: "MacBook Pro Microphone",
+                    hasInputDevice: true,
+                    showVideoStatus: false,
+                    isCameraActive: false,
+                    cameraDeviceName: nil,
+                    hasCameraDevice: true,
+                    canToggleVideo: true,
+                    videoTargetAppName: nil
+                )
+                dragPanel.show()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                expect(
+                    dragPanel.currentFrame == movedFrame,
+                    "Floating pill must not move or resize while the user is dragging it, even as the 0.9s poll fires update()+show() (dragged: \(movedFrame), actual: \(String(describing: dragPanel.currentFrame)))"
+                )
+
+                // mouseUp ordering: onDragFinished records the new anchor first,
+                // then onDragEnded re-anchors the settled pill at the drop point.
+                dragPanel.recordDraggedFrameForTesting(movedFrame)
+                dragPanel.endUserDrag()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                let settledFrame = dragPanel.currentFrame
+                expect(
+                    settledFrame != nil && settledFrame!.origin == movedFrame.origin && settledFrame!.width < dragFrame.width,
+                    "Settled drag should re-anchor the video-hidden pill at the drop origin (settled: \(String(describing: settledFrame)), drop origin: \(movedFrame.origin))"
+                )
+            } else {
+                failures.append("FloatingMicIndicatorPanel.show() did not produce a frame for the drag-freeze regression test")
+            }
+            dragPanel.hide()
+
             // Regression test: clicking/hiding the pill while PointerCursorNSView deferred cursor sync
             // timers (RunLoop.main.perform, 0.04s, 0.2s) are pending must not crash on closed NSPanel.
             var hideCallbackInvoked = false

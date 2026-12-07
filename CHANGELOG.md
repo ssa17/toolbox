@@ -18,6 +18,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Window Snapper**: removed the "Hide other apps" profile option so unlisted apps stay visible when applying Workspace Profiles
 
 ### Fixed
+- **Call Controls** — dragging the floating mic/camera pill now follows the handle smoothly: status updates that land mid-drag no longer yank the pill back to its old corner, and it re-anchors at the new spot when you let go
 - **Keep Awake**: the Persistent Keep Awake toggle no longer lights up the **Temp Timer** button; the two controls track their own sessions (clicking Temp Timer while a persistent session runs starts a temp session immediately, disarming Persistent no longer ends a running temp session), and a session always lasts at least its chosen duration even on an idle Mac
 - **Window Snapper**: disconnecting a monitor no longer re-applies auto-apply Workspace Profiles or lets relocated windows cover what you were viewing on unset displays; visible windows on unset displays are restored to the front once macOS settles
 

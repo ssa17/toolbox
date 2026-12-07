@@ -59,6 +59,8 @@ final class FloatingMicIndicatorPanel {
     private var customAnchor: FloatingPillAnchor?
     private var isProgrammaticFrameUpdate = false
     private var isResizeScheduled = false
+    private var isUserDragging = false
+    private var pendingDragResize = false
     let state = FloatingMicIndicatorState()
 
     var onToggleMute: (() -> Void)?
@@ -154,15 +156,32 @@ final class FloatingMicIndicatorPanel {
         state.videoCapableSummary = videoCapableSummary
 
         if layoutAffectingChange, let panel, panel.isVisible {
-            scheduleResize(for: panel)
+            if isUserDragging {
+                // Repositioning mid-drag is what makes the pill bounce under the cursor:
+                // hold the layout change and re-anchor once the drag settles.
+                pendingDragResize = true
+            } else {
+                scheduleResize(for: panel)
+            }
         }
     }
 
     func show() {
         if let existing = panel {
+            if isUserDragging {
+                pendingDragResize = true
+                return
+            }
+            // Already visible. update() runs right before show() inside
+            // syncFloatingIndicator and already schedules a resize for any
+            // layout-affecting change, so here we only need to keep the pill
+            // frontmost and let the scheduled resize re-clamp across screen
+            // changes (no screen observer exists, so this periodic resize is the
+            // only re-clamp mechanism). The frame is published by applyFrame /
+            // recordUserDraggedFrame, so re-publishing it on every 0.9s poll
+            // would churn floatingPillFrameSnapshot without changing anything.
             scheduleResize(for: existing)
             existing.orderFrontRegardless()
-            onFrameChanged?(existing.frame)
             return
         }
 
@@ -176,6 +195,12 @@ final class FloatingMicIndicatorPanel {
             onHidePill: { [weak self] in self?.onHidePill?() },
             onUserDragged: { [weak self] frame in
                 self?.recordUserDraggedFrame(frame)
+            },
+            onDragBegan: { [weak self] in
+                self?.beginUserDrag()
+            },
+            onDragEnded: { [weak self] in
+                self?.endUserDrag()
             }
         )
 
@@ -215,6 +240,8 @@ final class FloatingMicIndicatorPanel {
 
     func hide() {
         isResizeScheduled = false
+        isUserDragging = false
+        pendingDragResize = false
         if let panel {
             panel.orderOut(nil)
             panel.contentView = nil
@@ -242,6 +269,10 @@ final class FloatingMicIndicatorPanel {
         DispatchQueue.main.async { [weak self, weak targetPanel] in
             guard let self, let targetPanel, self.panel === targetPanel else { return }
             self.isResizeScheduled = false
+            if self.isUserDragging {
+                self.pendingDragResize = true
+                return
+            }
             self.resizePanelToFit(targetPanel)
         }
     }
@@ -256,11 +287,36 @@ final class FloatingMicIndicatorPanel {
     }
 
     private func resizePanelToFit(_ targetPanel: NSPanel) {
+        guard !isUserDragging else { return }
         let size = prepareAndMeasureFittingSize(for: targetPanel)
         let screen = targetPanel.screen ?? Self.defaultScreen()
         let nextFrame = anchoredFrame(forSize: size, preferredScreen: screen)
         if !framesApproximatelyEqual(targetPanel.frame, nextFrame) {
             applyFrame(nextFrame, to: targetPanel)
+        }
+    }
+
+    func beginUserDrag() {
+        guard !isUserDragging, let panel, panel.isVisible else { return }
+        isUserDragging = true
+        pendingDragResize = false
+    }
+
+    func endUserDrag() {
+        guard isUserDragging else { return }
+        isUserDragging = false
+        guard let panel, panel.isVisible else {
+            pendingDragResize = false
+            return
+        }
+        let hadPendingResize = pendingDragResize
+        pendingDragResize = false
+        if hadPendingResize {
+            // Defer the re-anchor to the next runloop turn instead of measuring
+            // synchronously here, so any @Published state change that landed right
+            // before mouse-up has been flushed by SwiftUI before fittingSize is
+            // read; measuring synchronously could settle the pill at a stale width.
+            scheduleResize(for: panel)
         }
     }
 
@@ -322,6 +378,9 @@ final class FloatingMicIndicatorPanel {
 
     private func recordUserDraggedFrame(_ frame: NSRect) {
         guard !isProgrammaticFrameUpdate else { return }
+        // A drag that outlives the panel (hidden mid-gesture by the call poll) must not
+        // save an anchor or publish a frame snapshot for a window that no longer exists.
+        guard panel != nil else { return }
         let targetScreen = NSScreen.screens.first { $0.frame.intersects(frame) }
             ?? panel?.screen
             ?? Self.defaultScreen()
@@ -413,12 +472,16 @@ final class FloatingMicIndicatorPanel {
 private struct PillDragRegion: NSViewRepresentable {
     var cursor: NSCursor = .openHand
     var onHoverChanged: (Bool) -> Void = { _ in }
+    var onDragBegan: () -> Void = {}
+    var onDragEnded: () -> Void = {}
     var onDragFinished: (NSRect) -> Void
 
     func makeNSView(context: Context) -> PillDragNSView {
         let view = PillDragNSView()
         view.dragCursor = cursor
         view.onHoverChanged = onHoverChanged
+        view.onDragBegan = onDragBegan
+        view.onDragEnded = onDragEnded
         view.onDragFinished = onDragFinished
         return view
     }
@@ -426,6 +489,8 @@ private struct PillDragRegion: NSViewRepresentable {
     func updateNSView(_ nsView: PillDragNSView, context: Context) {
         nsView.dragCursor = cursor
         nsView.onHoverChanged = onHoverChanged
+        nsView.onDragBegan = onDragBegan
+        nsView.onDragEnded = onDragEnded
         nsView.onDragFinished = onDragFinished
     }
 }
@@ -439,6 +504,8 @@ private final class PillDragNSView: NSView, HoverCursorProviderView {
         }
     }
     var onHoverChanged: ((Bool) -> Void)?
+    var onDragBegan: (() -> Void)?
+    var onDragEnded: (() -> Void)?
     var onDragFinished: ((NSRect) -> Void)?
 
     private var hoverTrackingArea: NSTrackingArea?
@@ -459,6 +526,16 @@ private final class PillDragNSView: NSView, HoverCursorProviderView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil, dragStartMouseLocation != nil {
+            // The panel was torn down mid-drag (e.g. a call ended and hide() ran
+            // while the mouse was still down): mouseUp will never arrive, so pop
+            // the pushed closed-hand cursor and end the drag instead of leaking it.
+            NSCursor.pop()
+            dragStartMouseLocation = nil
+            dragStartWindowOrigin = nil
+            didMoveDuringDrag = false
+            onDragEnded?()
+        }
         window?.invalidateCursorRects(for: self)
     }
 
@@ -547,6 +624,7 @@ private final class PillDragNSView: NSView, HoverCursorProviderView {
         dragStartWindowOrigin = window.frame.origin
         didMoveDuringDrag = false
         NSCursor.closedHand.push()
+        onDragBegan?()
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -581,15 +659,20 @@ private final class PillDragNSView: NSView, HoverCursorProviderView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if dragStartMouseLocation != nil {
-            NSCursor.pop()
-            if didMoveDuringDrag, let window {
-                onDragFinished?(window.frame)
-            }
-        }
+        let wasDragging = dragStartMouseLocation != nil
+        let didMove = didMoveDuringDrag
+        // Clear drag state before the callbacks so a callback that synchronously
+        // detaches this view from its window (viewDidMoveToWindow: window == nil)
+        // can't re-enter the teardown path or double-pop the cursor.
         dragStartMouseLocation = nil
         dragStartWindowOrigin = nil
         didMoveDuringDrag = false
+        guard wasDragging else { return }
+        NSCursor.pop()
+        if didMove, let window {
+            onDragFinished?(window.frame)
+        }
+        onDragEnded?()
     }
 
     private func screenContaining(point: NSPoint) -> NSScreen? {
@@ -615,6 +698,8 @@ struct FloatingMicIndicatorView: View {
     var onResetPosition: () -> Void = {}
     var onHidePill: () -> Void = {}
     var onUserDragged: (NSRect) -> Void = { _ in }
+    var onDragBegan: () -> Void = {}
+    var onDragEnded: () -> Void = {}
 
     private var micAccentColor: Color {
         if !state.hasInputDevice { return .secondary }
@@ -700,6 +785,8 @@ struct FloatingMicIndicatorView: View {
                 PillDragRegion(
                     cursor: .openHand,
                     onHoverChanged: { hovering in hoverState.isHandleHovered = hovering },
+                    onDragBegan: onDragBegan,
+                    onDragEnded: onDragEnded,
                     onDragFinished: onUserDragged
                 )
             )
