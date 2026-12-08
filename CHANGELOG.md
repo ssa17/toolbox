@@ -9,19 +9,23 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.6.8] - 2026-12-08
+
+## [1.6.8] - 2026-12-07
+
 ### Added
-- **Keep Awake** — persistent toggle in the dashboard, menu bar, and page header: arm Persistent Keep Awake to keep your Mac awake for its own set duration after each wake (the timer restarts when you wake the Mac), while the quick-action **Temp Timer** button starts a temporary session; the two use separate durations
-- **Finder Enhancer** — configurable mouse side/thumb buttons (default back = button 3, forward = button 4) now navigate Finder history with ⌘[ / ⌘] when the cursor is over a Finder window, guarded by the same text-input and modal checks as the keyboard shortcuts
+- **Keep Awake** — persistent mode in the dashboard, menu bar, and page header keeps your Mac awake for its own set duration after each wake, while the quick-action Temp Timer button starts a separate temporary session
+- **Finder Enhancer** — configurable mouse side/thumb buttons (default back = button 3, forward = button 4) navigate Finder history with ⌘[ / ⌘] when the cursor is over a Finder window
 
 ### Changed
 - **Screen OCR** — shows a "Recognizing text…" toast while recognition runs, upgrading to "Still recognizing… First run can take a moment" if the first-run engine warm-up is slow, so long captures no longer look like a hang
-- **Finder Enhancer** — Settings page is quieter: custom button numbers and the auto-quit app list sit behind collapsed "Advanced" disclosures, and the redundant Live Runtime Status card is gone
+- **Finder Enhancer** — Settings page is quieter: custom button numbers and the auto-quit app list sit behind collapsed "Advanced" disclosures
 - **Window Snapper**: removed the "Hide other apps" profile option so unlisted apps stay visible when applying Workspace Profiles
 
 ### Fixed
-- **Call Controls** — dragging the floating mic/camera pill now follows the handle smoothly: status updates that land mid-drag no longer yank the pill back to its old corner, and it re-anchors at the new spot when you let go
-- **Keep Awake**: the Persistent Keep Awake toggle no longer lights up the **Temp Timer** button; the two controls track their own sessions (clicking Temp Timer while a persistent session runs starts a temp session immediately, disarming Persistent no longer ends a running temp session), and a session always lasts at least its chosen duration even on an idle Mac
-- **Window Snapper**: disconnecting a monitor no longer re-applies auto-apply Workspace Profiles or lets relocated windows cover what you were viewing on unset displays; visible windows on unset displays are restored to the front once macOS settles
+- **Call Controls** — dragging the floating mic/camera pill now follows the handle smoothly instead of snapping back to its old corner mid-drag
+- **Keep Awake**: Persistent Keep Awake and Temp Timer now track their own sessions independently, and a session always lasts at least its chosen duration even on an idle Mac
+- **Window Snapper**: disconnecting a monitor no longer re-applies auto-apply Workspace Profiles or lets relocated windows cover what you were viewing on unset displays
 
 ## [1.6.7] - 2026-12-03
 
