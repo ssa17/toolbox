@@ -91,7 +91,7 @@ def make_dmg
       end tell
     APPLESCRIPT
     unless system("osascript", "-e", applescript)
-      UI.warn "Finder DMG layout skipped (headless session?); continuing with unstyled DMG."
+      UI.message "Finder DMG layout skipped (headless session?); continuing with unstyled DMG."
     end
     system("sync")
     system("hdiutil detach '#{mount_pt}' -quiet || hdiutil detach '#{mount_pt}' -force -quiet")
@@ -109,7 +109,7 @@ def make_dmg
       sh("xcrun stapler staple '#{dmg_path}'")
       UI.success "Signed & notarized #{dmg_path} ✅"
     else
-      UI.warn "DMG notarization skipped/failed (check keychain profile '#{notary_profile}'); continuing with signed DMG."
+      UI.message "DMG notarization skipped/failed (check keychain profile '#{notary_profile}'); continuing with signed DMG."
     end
   end
 
@@ -157,7 +157,7 @@ lane :release do
       end_i = rel.nil? ? lines.size : start + 1 + rel
       body  = lines[(start + 1)...end_i].join
       if body.strip.empty?
-        UI.warn "No entries under [Unreleased] — the release will have no notes."
+        UI.message "No entries under [Unreleased] — the release will have no notes."
       else
         File.write(notes_file, body)
         UI.success "Release notes → #{APP_NAME}-#{version}.md"
@@ -166,10 +166,10 @@ lane :release do
       lines.insert(start, "## [Unreleased]\n\n")
       File.write(changelog, lines.join)
     else
-      UI.warn "CHANGELOG.md has no [Unreleased] section — the release will have no notes."
+      UI.message "CHANGELOG.md has no [Unreleased] section — the release will have no notes."
     end
   else
-    UI.warn "No CHANGELOG.md — the release will have no notes."
+    UI.message "No CHANGELOG.md — the release will have no notes."
   end
 
   # ── GitHub Release (upload DMG + zip) ───────────────────────────
@@ -191,8 +191,8 @@ lane :release do
       UI.success "Published #{tag}"
     end
   else
-    UI.warn "⚠️  Not authenticated to GitHub (run: gh auth login)."
-    UI.warn "    Skipping the release. The DMG + zip are in build/."
+    UI.message "⚠️  Not authenticated to GitHub (run: gh auth login)."
+    UI.message "    Skipping the release. The DMG + zip are in build/."
   end
 
   # ── Generate the appcast (for Sparkle auto-updates) ─────────────
@@ -215,8 +215,8 @@ lane :release do
       UI.success "Pushed the appcast — installed users will be offered the update."
     end
   else
-    UI.warn "⚠️  No git remote / not authenticated. Commit + push manually:"
-    UI.warn "      git add releases/appcast.xml CHANGELOG.md && git commit -m 'Release #{tag}' && git push"
+    UI.message "⚠️  No git remote / not authenticated. Commit + push manually:"
+    UI.message "      git add releases/appcast.xml CHANGELOG.md && git commit -m 'Release #{tag}' && git push"
   end
 
   UI.success "🎉 Release complete!"
