@@ -9,8 +9,6 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
-## [1.6.8] - 2026-12-08
-
 ## [1.6.8] - 2026-12-07
 
 ### Added
