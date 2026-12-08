@@ -128,7 +128,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         "Use ↑ / ↓ and Return to paste without touching your mouse, or Esc to dismiss.",
         "Press →, Space, or ⌘ I (or click the eye icon) to inspect full text or an image; ← or Esc returns to the list.",
         "Use the All, Text, Images, and Pinned filters to narrow history; image search also matches dimensions and file size.",
-        "Press ⌘ P to pin/unpin, ⌘ R to name or rename an item, and ⌫ (with confirmation) to delete.",
+        "Press ⌘ P to pin/unpin, ⌘ R to name or rename an item, and ⌫ to delete (pinned items ask first).",
         "Drag pinned items (or press ⌘ ↑ / ⌘ ↓) to reorder them; the saved order drives ⌘ 1–9 quick paste.",
         "Right-click any item in the dropdown to view all actions and their keyboard shortcuts.",
         "Images are stored locally as PNGs with compact thumbnails; use Save As in the image inspector to export a copy.",
@@ -337,6 +337,29 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         deleteUnreferencedImages(from: removed)
         saveAllStoredEntries()
         refreshImageDiskUsage()
+    }
+
+    /// Deletes an entry immediately (no confirmation) and keeps the list selection sane.
+    func deleteEntryNow(_ entry: ClipboardEntry, in visible: [ClipboardEntry]) {
+        let targetIndex = visible.firstIndex(where: { $0.id == entry.id })
+        deleteEntry(entry)
+        popoverState.pendingDeleteEntry = nil
+        if popoverState.previewEntryID == entry.id {
+            popoverState.previewEntryID = nil
+        }
+        if popoverState.selectedEntryID == entry.id {
+            if let targetIndex {
+                if targetIndex + 1 < visible.count {
+                    popoverState.selectedEntryID = visible[targetIndex + 1].id
+                } else if targetIndex > 0 {
+                    popoverState.selectedEntryID = visible[targetIndex - 1].id
+                } else {
+                    popoverState.selectedEntryID = nil
+                }
+            } else {
+                popoverState.selectedEntryID = visible.first?.id
+            }
+        }
     }
 
     func clearHistory(keepPinned: Bool = true) {
@@ -849,26 +872,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
                     return nil
                 case 36, 76: // Return / Keypad Enter
                     if let entry = self.popoverState.pendingDeleteEntry {
-                        let targetIndex = visible.firstIndex(where: { $0.id == entry.id })
-                        self.deleteEntry(entry)
-                        if self.popoverState.previewEntryID == entry.id {
-                            self.popoverState.previewEntryID = nil
-                        }
-                        self.popoverState.pendingDeleteEntry = nil
-                        if self.popoverState.selectedEntryID == entry.id {
-                            if let targetIndex {
-                                if targetIndex + 1 < visible.count {
-                                    self.popoverState.selectedEntryID = visible[targetIndex + 1].id
-                                } else if targetIndex > 0 {
-                                    self.popoverState.selectedEntryID = visible[targetIndex - 1].id
-                                } else {
-                                    self.popoverState.selectedEntryID = nil
-                                }
-                            } else {
-                                let remaining = self.filteredEntriesForNavigation()
-                                self.popoverState.selectedEntryID = remaining.first?.id
-                            }
-                        }
+                        self.deleteEntryNow(entry, in: visible)
                     } else if self.popoverState.pendingClearAll {
                         self.clearHistory(keepPinned: true)
                         self.popoverState.previewEntryID = nil
@@ -994,10 +998,14 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
                     return nil
                 }
                 return event
-            case 51, 117: // Backspace / Forward Delete -> prompt delete confirmation
+            case 51, 117: // Backspace / Forward Delete -> delete (pinned items confirm first)
                 if hasCommand || !isEditingSearch || self.popoverState.query.isEmpty {
                     if let target = self.activeEntryForAction(in: visible) {
-                        self.popoverState.pendingDeleteEntry = target
+                        if target.isPinned {
+                            self.popoverState.pendingDeleteEntry = target
+                        } else {
+                            self.deleteEntryNow(target, in: visible)
+                        }
                         return nil
                     }
                 }

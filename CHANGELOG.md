@@ -15,6 +15,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Changed
 - **Port Killer** — the floating port popover now closes itself shortly after a port is stopped, so the window no longer sits open over your work
+- **Clipboard** — deleting a history item no longer asks for confirmation; only pinned items (which persist across restarts) still confirm before being removed
 
 ### Fixed
 - **Port Killer** — a cancelled admin authorization or failed stop no longer leaves the port row spinning forever with no way to retry

@@ -22,6 +22,7 @@ enum SelfTestRunner {
         ("testClipboardImageHistory", testClipboardImageHistory),
         ("testClipboardPanelDoesNotHideOnDeactivate", testClipboardPanelDoesNotHideOnDeactivate),
         ("testClipboardDeleteAndPopoverUIState", testClipboardDeleteAndPopoverUIState),
+        ("testClipboardDeleteEntryNow", testClipboardDeleteEntryNow),
         ("testClipboardPinnedReordering", testClipboardPinnedReordering),
         ("testKeepAwakePmsetParsing", testKeepAwakePmsetParsing),
         ("testHotKeyManagerRegistrationAndUnregistration", testHotKeyManagerRegistrationAndUnregistration),

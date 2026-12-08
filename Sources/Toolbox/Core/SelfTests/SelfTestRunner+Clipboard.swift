@@ -304,6 +304,49 @@ extension SelfTestRunner {
         clipboard.clearHistory(keepPinned: false)
         clipboard.stop()
     }
+
+    static func testClipboardDeleteEntryNow() {
+        let clipboard = ClipboardModule()
+        var cfg = ToolboxConfig()
+        cfg.clipboard.enabled = false // keep the suite off the live pasteboard / hotkey
+        cfg.clipboard.maxItems = 10
+        clipboard.reload(with: cfg)
+        clipboard.clearHistory(keepPinned: false)
+        clipboard.recordText("one")
+        clipboard.recordText("two")
+        clipboard.recordText("three")
+
+        let before = clipboard.entries
+        expect(before.count == 3, "Expected 3 recorded entries before delete")
+        let target = before[1]
+        let idx = before.firstIndex { $0.id == target.id }!
+        let expectedNext: UUID? = idx + 1 < before.count ? before[idx + 1].id : (idx > 0 ? before[idx - 1].id : nil)
+
+        clipboard.popoverState.selectedEntryID = target.id
+        clipboard.popoverState.previewEntryID = target.id
+        clipboard.popoverState.pendingDeleteEntry = target
+        clipboard.deleteEntryNow(target, in: before)
+
+        expect(!clipboard.entries.contains { $0.id == target.id }, "deleteEntryNow should remove the target entry")
+        expect(clipboard.popoverState.selectedEntryID == expectedNext, "deleteEntryNow should move selection to the next neighbor")
+        expect(clipboard.popoverState.previewEntryID == nil, "deleteEntryNow should clear the preview of the deleted entry")
+        expect(clipboard.popoverState.pendingDeleteEntry == nil, "deleteEntryNow should clear pendingDeleteEntry")
+
+        // Delete down to a single entry, then remove it so the selection clears to nil.
+        while clipboard.entries.count > 1 {
+            let remaining = clipboard.entries
+            clipboard.popoverState.selectedEntryID = remaining[0].id
+            clipboard.deleteEntryNow(remaining[0], in: remaining)
+        }
+        let last = clipboard.entries
+        clipboard.popoverState.selectedEntryID = last[0].id
+        clipboard.deleteEntryNow(last[0], in: last)
+        expect(clipboard.entries.isEmpty, "deleteEntryNow should remove the final entry")
+        expect(clipboard.popoverState.selectedEntryID == nil, "deleteEntryNow should clear selection when nothing remains")
+
+        clipboard.clearHistory(keepPinned: false)
+        clipboard.stop()
+    }
     static func testClipboardPinnedReordering() {
         let clipboard = ClipboardModule()
         var cfg = ToolboxConfig()
