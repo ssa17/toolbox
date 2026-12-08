@@ -22,7 +22,7 @@ struct KeyboardPreviewState: Equatable, Sendable {
         self.target = target
         if case .directional(let action) = target {
             self.directionalAction = action
-            self.directionalStep = ((directionalStep % 3) + 3) % 3
+            self.directionalStep = ((directionalStep % 4) + 4) % 4
         } else {
             self.directionalAction = nil
             self.directionalStep = 0
@@ -39,7 +39,7 @@ struct KeyboardPreviewState: Equatable, Sendable {
         switch nextTarget {
         case .directional(let action):
             if cycleEnabled, let currentAction = self.directionalAction, currentAction == action {
-                self.directionalStep = (self.directionalStep + 1) % 3
+                self.directionalStep = (self.directionalStep + 1) % 4
             } else {
                 self.directionalStep = 0
             }
@@ -1203,7 +1203,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
            prev.title == win.title,
            prev.action == action,
            Date().timeIntervalSince(prev.timestamp) <= 2.5 {
-            return (prev.stepIndex + 1) % 3
+            return (prev.stepIndex + 1) % 4
         }
         // Also advance if the window is already sitting at step 0 (half)
         let layout = DisplayRegistry.layout(for: display.signature, in: config.displayLayouts)

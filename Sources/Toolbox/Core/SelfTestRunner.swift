@@ -82,6 +82,7 @@ enum SelfTestRunner {
         ("testImageCompressorConfigMigrationAndSharedEncoding", testImageCompressorConfigMigrationAndSharedEncoding),
         ("testImageProcessingEngineCoreAndMetadata", testImageProcessingEngineCoreAndMetadata),
         ("testImageProcessingEngineFormatsSizingAndGuard", testImageProcessingEngineFormatsSizingAndGuard),
+        ("testImageCompressorSmartStrategy", testImageCompressorSmartStrategy),
         ("testImageCompressorFileOpsAndOverwrite", testImageCompressorFileOpsAndOverwrite),
         ("testImageCompressorBatchRunnerAndModuleLifecycle", testImageCompressorBatchRunnerAndModuleLifecycle),
         ("testAuditRegressionFixes", testAuditRegressionFixes)

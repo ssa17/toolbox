@@ -452,6 +452,53 @@ struct ImageProcessingEngine: Sendable {
         )
     }
 
+    /// Best-practice auto-compress preview: compares the lossless PNG baseline against
+    /// high-quality HEIC and JPEG encodes and reports the smallest achievable size. A lossy
+    /// result is only reported as a win when it is at least `smartWinThreshold` of the baseline,
+    /// so the hint never promises a marginal, quality-degrading gain. The engine is a value type
+    /// with no actor isolation, so this is safe to call off the main thread.
+    struct SmartEstimate: Equatable, Sendable {
+        let byteCount: Int
+        let wouldReduce: Bool
+        let formatLabel: String
+    }
+
+    /// A lossy encode is only adopted (or advertised) when it shrinks the file by at least this
+    /// fraction, so we never trade visible quality for a marginal gain.
+    static let smartWinThreshold = 0.80
+    /// High quality that keeps annotated text/edges crisp.
+    static let smartQuality = 0.9
+
+    func smartEstimate(
+        cgImage: CGImage,
+        jpegAlphaBackground: ImageOpaqueBackground = .white
+    ) -> SmartEstimate? {
+        guard let baseline = ImageEncoding.encodePNG(cgImage) else { return nil }
+        let baselineCount = baseline.count
+
+        var bestCount: Int?
+        var bestLabel = ""
+        for format in [ImageOutputFormat.heic, .jpeg] {
+            if format == .heic, !writabilityProbe.canWrite(UTType.heic.identifier) { continue }
+            var opts = ImageCompressionOptions()
+            opts.outputFormat = format
+            opts.quality = Self.smartQuality
+            opts.sizingMode = .noCap
+            opts.jpegAlphaBackground = jpegAlphaBackground
+            if case .success(let res) = process(cgImage: cgImage, options: opts), !res.reusedOriginalBytes {
+                if bestCount == nil || res.outputByteCount < bestCount! {
+                    bestCount = res.outputByteCount
+                    bestLabel = format == .heic ? "HEIC" : "JPEG"
+                }
+            }
+        }
+
+        if let bestCount, Double(bestCount) <= Double(baselineCount) * Self.smartWinThreshold {
+            return SmartEstimate(byteCount: bestCount, wouldReduce: true, formatLabel: bestLabel)
+        }
+        return SmartEstimate(byteCount: baselineCount, wouldReduce: false, formatLabel: "PNG")
+    }
+
     // MARK: - Core Pipeline Execution
 
     private func encodeDecodedImage(

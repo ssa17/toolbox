@@ -684,7 +684,80 @@ extension SelfTestRunner {
                 }
             }
         }
+
     }
+    static func makeFineNoiseImage(width: Int, height: Int) -> CGImage? {
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        for i in 0..<(width * height) {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            bytes[i * 4 + 0] = UInt8((state >> 33) & 0xFF)
+            bytes[i * 4 + 1] = UInt8((state >> 25) & 0xFF)
+            bytes[i * 4 + 2] = UInt8((state >> 17) & 0xFF)
+            bytes[i * 4 + 3] = 255
+        }
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: width * 4, space: cs,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    static func makeGradientImage(width: Int, height: Int) -> CGImage? {
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        // Smooth diagonal RGB gradient so lossy codecs have something to model efficiently.
+        let colors = (0..<width).map { x -> CGFloat in CGFloat(x) / CGFloat(max(1, width - 1)) }
+        for y in 0..<height {
+            let fy = CGFloat(y) / CGFloat(max(1, height - 1))
+            for x in 0..<width {
+                ctx.setFillColor(CGColor(srgbRed: colors[x], green: fy, blue: 1 - fy, alpha: 1))
+                ctx.fill(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        return ctx.makeImage()
+    }
+
+    static func testImageCompressorSmartStrategy() {
+        let engine = ImageProcessingEngine()
+
+        // Win path: fine-grained noise is incompressible by PNG's filters, so a high-quality
+        // lossy encode should beat the PNG baseline and be adopted.
+        if let noisy = Self.makeFineNoiseImage(width: 200, height: 200),
+           let baseline = ImageEncoding.encodePNG(noisy) {
+            let preview = engine.smartEstimate(cgImage: noisy)
+            expect(preview != nil, "Smart preview must produce a value for a noisy image")
+            if let preview {
+                // Unconditional direction assertions so a regression that never wins fails loudly.
+                expect(preview.wouldReduce, "Fine-grained noise must be a smart-compress win")
+                expect(preview.byteCount < baseline.count, "A claimed smart win must beat the PNG baseline")
+                expect(preview.formatLabel == "HEIC" || preview.formatLabel == "JPEG", "Win format must be HEIC or JPEG (got \(preview.formatLabel))")
+            }
+        } else {
+            failures.append("Smart strategy noisy-image test could not build input")
+        }
+
+        // No-op path: a smooth gradient compresses better as PNG than as lossy, so smart must
+        // NOT degrade it and should report the lossless baseline.
+        if let gradient = Self.makeGradientImage(width: 200, height: 150),
+           let baseline = ImageEncoding.encodePNG(gradient) {
+            let preview = engine.smartEstimate(cgImage: gradient)
+            expect(preview != nil, "Smart preview must produce a value for a gradient image")
+            if let preview {
+                // Unconditional direction assertions so a regression that always wins fails loudly.
+                expect(!preview.wouldReduce, "Smooth gradient must NOT be a smart-compress win")
+                expect(preview.formatLabel == "PNG", "No-op smart format must stay PNG (got \(preview.formatLabel))")
+                expect(preview.byteCount == baseline.count, "No-op smart size must equal the PNG baseline")
+            }
+        } else {
+            failures.append("Smart strategy gradient-image test could not build input")
+        }
+    }
+
     static func testImageCompressorFileOpsAndOverwrite() {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("toolbox-imgops-test-\(UUID().uuidString)", isDirectory: true)

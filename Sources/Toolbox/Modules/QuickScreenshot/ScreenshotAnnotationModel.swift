@@ -2,6 +2,8 @@ import AppKit
 import CoreGraphics
 import Foundation
 import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
 
 enum ScreenshotTool: String, Codable, CaseIterable, Identifiable, Sendable {
     case select
@@ -717,6 +719,16 @@ final class ScreenshotEditorSession: ObservableObject {
     @Published private(set) var hasUnexportedChanges: Bool = false
     @Published private(set) var nextStepNumber: Int = 1
     @Published var editingTextAnnotationID: UUID? = nil
+    /// Estimated size of the flattened output under the smart best-practice compression
+    /// strategy. `nil` = unknown (computing or unavailable).
+    @Published private(set) var compressedSizeBytes: Int?
+    /// True when the smart strategy finds no meaningful reduction (already optimized).
+    @Published private(set) var compressionWouldBeNoOp: Bool = false
+    /// Output format the smart strategy would use ("HEIC" / "JPEG" / "PNG"), for the hint.
+    @Published private(set) var compressedFormatLabel: String? = nil
+    /// True when the size estimate could not be computed (render/encode failed), so the hint can
+    /// show a terminal state instead of spinning on "estimating…" forever.
+    @Published private(set) var compressedEstimateFailed: Bool = false
 
     var onPresetsChanged: ((ScreenshotToolPresets, ScreenshotTool) -> Void)?
 
@@ -795,6 +807,7 @@ final class ScreenshotEditorSession: ObservableObject {
         self.toolPresets = presets
         self.beautify = presets.beautify
         self.lastExportedState = EditorExportState(annotations: [], cropRect: nil, beautify: presets.beautify)
+        scheduleCompressedSizeEstimate()
     }
 
     init(image: CGImage, config: QuickScreenshotConfig) {
@@ -806,6 +819,7 @@ final class ScreenshotEditorSession: ObservableObject {
         self.beautify = presets.beautify
         self.activeTool = config.resolvedStartingTool()
         self.lastExportedState = EditorExportState(annotations: [], cropRect: nil, beautify: presets.beautify)
+        scheduleCompressedSizeEstimate()
     }
 
     private func syncUnexportedChanges() {
@@ -814,6 +828,93 @@ final class ScreenshotEditorSession: ObservableObject {
             cropRect: cropRect,
             beautify: beautify
         ) != lastExportedState
+        scheduleCompressedSizeEstimate()
+    }
+
+    // MARK: - Compressed Size Preview
+
+    private var compressedSizeEstimateTask: Task<Void, Never>?
+    private var lastEstimatedExportState: EditorExportState?
+    /// The most recent off-main smart estimate for the current export state. The executed
+    /// Compress action reuses it so it only re-encodes the winning format instead of re-running
+    /// the triple estimate on the main thread.
+    var lastSmartEstimate: ImageProcessingEngine.SmartEstimate?
+
+    /// Debounced refresh of `compressedSizeBytes` for the current export state.
+    /// Rendering + estimating is expensive, so it runs on a background queue and is
+    /// superseded by newer edits (drag storms only estimate the settled state).
+    private func scheduleCompressedSizeEstimate() {
+        // The size preview is a live-editor affordance only; never spawn the background
+        // estimate during self-tests/diagnostic runs so it can't starve other suites' workers.
+        guard !PermissionsManager.isRunningInDiagnosticMode, let base = baseImage else {
+            clearCompressedSizeEstimate()
+            return
+        }
+        let state = EditorExportState(annotations: annotations, cropRect: cropRect, beautify: beautify)
+        // Skip redundant recomputes when the export state hasn't actually changed. Cancel any
+        // in-flight task so a fast revert (A->B->A) can't publish a stale B estimate.
+        if state == lastEstimatedExportState {
+            compressedSizeEstimateTask?.cancel()
+            return
+        }
+        // Invalidate the reusable estimate so the executed action can't trust a stale one.
+        lastSmartEstimate = nil
+        let alphaBackground = ConfigManager.shared.config.imageCompressor.jpegAlphaBackground
+        compressedSizeEstimateTask?.cancel()
+        compressedSizeEstimateTask = Task.detached(priority: .utility) { [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            guard let flattened = ScreenshotRenderer.render(
+                baseImage: base,
+                annotations: state.annotations,
+                cropRect: state.cropRect,
+                beautify: state.beautify
+            ) else {
+                await self?.publishCompressedSizeEstimate(nil, state: state)
+                return
+            }
+            // The engine is a Sendable value type with no actor isolation, so the triple
+            // encode runs off the main thread and never janks the editor.
+            let estimate = ImageProcessingEngine.shared.smartEstimate(
+                cgImage: flattened,
+                jpegAlphaBackground: alphaBackground
+            )
+            await self?.publishCompressedSizeEstimate(estimate, state: state)
+        }
+    }
+
+    @MainActor
+    private func publishCompressedSizeEstimate(
+        _ estimate: ImageProcessingEngine.SmartEstimate?,
+        state: EditorExportState
+    ) {
+        // Re-check cancellation on the main actor so a superseded task can't publish stale bytes.
+        guard !Task.isCancelled else { return }
+        lastEstimatedExportState = state
+        lastSmartEstimate = estimate
+        if let estimate {
+            compressedSizeBytes = estimate.byteCount
+            compressionWouldBeNoOp = !estimate.wouldReduce
+            compressedFormatLabel = estimate.formatLabel
+            compressedEstimateFailed = false
+        } else {
+            compressedSizeBytes = nil
+            compressionWouldBeNoOp = false
+            compressedFormatLabel = nil
+            compressedEstimateFailed = true
+        }
+    }
+
+    @MainActor
+    private func clearCompressedSizeEstimate() {
+        compressedSizeEstimateTask?.cancel()
+        compressedSizeEstimateTask = nil
+        compressedSizeBytes = nil
+        compressionWouldBeNoOp = false
+        compressedFormatLabel = nil
+        compressedEstimateFailed = false
+        lastEstimatedExportState = nil
+        lastSmartEstimate = nil
     }
 
     private func notifyPresetsChanged() {
@@ -1577,6 +1678,7 @@ final class ScreenshotEditorSession: ObservableObject {
     }
 
     func releaseImageMemory() {
+        clearCompressedSizeEstimate()
         baseImage = nil
         undoStack.removeAll()
         redoStack.removeAll()

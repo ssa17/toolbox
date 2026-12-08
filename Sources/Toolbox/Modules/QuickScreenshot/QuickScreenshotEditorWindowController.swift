@@ -432,9 +432,16 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
               ) else {
             return
         }
-        if ModuleRegistry.shared.imageCompressor.compressAndCopy(cgImage: flattened, sourceLabel: "Quick Screenshot") != nil {
+        let outcome = ModuleRegistry.shared.imageCompressor.smartCompressAndCopy(
+            cgImage: flattened,
+            sourceLabel: "Quick Screenshot",
+            reuseEstimate: session.lastSmartEstimate
+        )
+        if outcome.copied {
             session.markExported()
-            if ConfigManager.shared.config.quickScreenshot.closeEditorAfterCopy {
+            // A no-op pass ("Already optimized": nothing could be shrunk) should not auto-close
+            // the editor, since the user gets no new artifact and the press feels like a no-op.
+            if outcome.didWin && ConfigManager.shared.config.quickScreenshot.closeEditorAfterCopy {
                 forceClose()
             }
         }
@@ -454,10 +461,11 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
         let liveConfig = ConfigManager.shared.config.quickScreenshot
         let defaultName = (ScreenshotRenderer.defaultFilename(format: liveConfig.saveFormat) as NSString)
             .deletingPathExtension
-        switch ModuleRegistry.shared.imageCompressor.compressAndSave(
+        switch ModuleRegistry.shared.imageCompressor.smartCompressAndSave(
             cgImage: flattened,
             directoryPath: liveConfig.defaultSaveDirectory,
-            filenameStem: defaultName
+            filenameStem: defaultName,
+            reuseEstimate: session.lastSmartEstimate
         ) {
         case .success:
             session.markExported()

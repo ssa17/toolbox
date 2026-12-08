@@ -551,6 +551,61 @@ struct QuickScreenshotEditorView: View {
 
     // MARK: - Bottom Action Bar
 
+    // MARK: - Compressed Size Preview
+
+    private static let byteFormatter: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        f.allowedUnits = [.useKB, .useMB]
+        return f
+    }()
+
+    private var compressedSizePreviewLabel: some View {
+        Group {
+            // Diagnostic/snapshot runs never schedule the background estimate, so don't show a
+            // permanent "estimating…" placeholder there.
+            if PermissionsManager.isRunningInDiagnosticMode {
+                EmptyView()
+            } else if let compressed = session.compressedSizeBytes {
+                let text = Self.byteFormatter.string(fromByteCount: Int64(compressed))
+                if session.compressionWouldBeNoOp {
+                    Text("already optimized · \(text)")
+                        .toolboxFont(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                } else {
+                    let fmt = session.compressedFormatLabel.map { " · \($0)" } ?? ""
+                    Text("~\(text) smart\(fmt)")
+                        .toolboxFont(.caption.monospacedDigit())
+                        .foregroundStyle(.orange)
+                }
+            } else if session.compressedEstimateFailed {
+                Text("size unavailable")
+                    .toolboxFont(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("estimating…")
+                    .toolboxFont(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var compressCopyMenuTitle: String {
+        session.compressionWouldBeNoOp ? "Smart Compress & Copy (no gain)" : "Smart Compress & Copy"
+    }
+
+    private var compressMenuTooltip: String {
+        if let compressed = session.compressedSizeBytes {
+            let text = Self.byteFormatter.string(fromByteCount: Int64(compressed))
+            if session.compressionWouldBeNoOp {
+                return "Already optimized (~\(text)); copying the lossless original"
+            }
+            let fmt = session.compressedFormatLabel.map { " as \($0)" } ?? ""
+            return "Best-practice auto-compress to ~\(text)\(fmt). Text may soften slightly (or use Image Studio for full control)"
+        }
+        return "Best-practice auto-compress & copy (or choose Save / Open in Image Studio)"
+    }
+
     var bottomActionBar: some View {
         HStack(spacing: 10) {
             Button {
@@ -593,9 +648,12 @@ struct QuickScreenshotEditorView: View {
             let padExtra = (session.beautify.enabled && session.beautify.backdrop != .none)
                 ? session.beautify.padding.rounded() * 2
                 : 0
-            Text("\(Int(baseOutputSize.width + padExtra)) × \(Int(baseOutputSize.height + padExtra)) px")
-                .toolboxFont(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(Int(baseOutputSize.width + padExtra)) × \(Int(baseOutputSize.height + padExtra)) px")
+                    .toolboxFont(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                compressedSizePreviewLabel
+            }
 
             Button {
                 onPin()
@@ -610,12 +668,12 @@ struct QuickScreenshotEditorView: View {
                 Button {
                     onCompressCopy()
                 } label: {
-                    Label("Compress & Copy", systemImage: "doc.on.clipboard")
+                    Label(compressCopyMenuTitle, systemImage: "doc.on.clipboard")
                 }
                 Button {
                     onCompressSave()
                 } label: {
-                    Label("Save Compressed", systemImage: "square.and.arrow.down")
+                    Label("Smart Save", systemImage: "square.and.arrow.down")
                 }
                 Divider()
                 Button {
@@ -630,7 +688,7 @@ struct QuickScreenshotEditorView: View {
             }
             .buttonStyle(.bordered)
             .fixedSize(horizontal: true, vertical: false)
-            .editorTooltip("Compress with Image Studio defaults & copy (or choose Save / Open)")
+            .editorTooltip(compressMenuTooltip)
             .pointerCursor()
 
             Button {

@@ -176,30 +176,36 @@ enum SnapDirectionAction: String, Equatable, Sendable {
     }
 
     func fractionName(for stepIndex: Int) -> String {
-        switch stepIndex % 3 {
+        switch stepIndex % 4 {
         case 1: return "\(baseTitle) Two-Thirds"
         case 2: return "\(baseTitle) Third"
+        case 3: return "Centered Third"
         default: return "\(baseTitle) Half"
         }
     }
 
     func normalizedRect(forStep stepIndex: Int) -> NormalizedRect {
+        let step = stepIndex % 4
         let fraction: Double = {
-            switch stepIndex % 3 {
+            switch step {
             case 1: return 2.0 / 3.0
             case 2: return 1.0 / 3.0
+            case 3: return 1.0 / 3.0
             default: return 0.5
             }
         }()
+        // Step 3 centers the third on the opposite axis instead of anchoring to an edge.
+        let centered = step == 3
+        let centeredOrigin = (1.0 - fraction) / 2.0
         switch self {
         case .leftHalf:
-            return NormalizedRect(x: 0.0, y: 0.0, width: fraction, height: 1.0)
+            return NormalizedRect(x: centered ? centeredOrigin : 0.0, y: 0.0, width: fraction, height: 1.0)
         case .rightHalf:
-            return NormalizedRect(x: 1.0 - fraction, y: 0.0, width: fraction, height: 1.0)
+            return NormalizedRect(x: centered ? centeredOrigin : 1.0 - fraction, y: 0.0, width: fraction, height: 1.0)
         case .topHalf:
-            return NormalizedRect(x: 0.0, y: 0.0, width: 1.0, height: fraction)
+            return NormalizedRect(x: 0.0, y: centered ? centeredOrigin : 0.0, width: 1.0, height: fraction)
         case .bottomHalf:
-            return NormalizedRect(x: 0.0, y: 1.0 - fraction, width: 1.0, height: fraction)
+            return NormalizedRect(x: 0.0, y: centered ? centeredOrigin : 1.0 - fraction, width: 1.0, height: fraction)
         }
     }
 }

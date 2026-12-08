@@ -795,6 +795,140 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
 
     // MARK: - Hand-off APIs (Quick Screenshot & Clipboard Image History)
 
+    // MARK: - Smart Compress (best-practice auto reduction)
+
+    /// A smart-compress candidate: the chosen encoded result plus a human-readable note
+    /// describing the method and quality trade-off. `didWin` is false when no lossy encode
+    /// meaningfully beats the lossless baseline (the image is "already optimized").
+    struct SmartCompressChoice {
+        let result: ImageProcessingResult
+        let note: String
+        let didWin: Bool
+    }
+
+    /// Chooses the best best-practice reduction for a `CGImage`. The decision (and the win
+    /// threshold) lives in `ImageProcessingEngine.smartEstimate` so the live preview and the
+    /// executed action always agree; this method re-encodes the winning format to obtain the
+    /// concrete `ImageProcessingResult` used for copy/save. Falls back to the lossless baseline
+    /// when nothing beats it, in which case `didWin` is false.
+    private func chooseSmartChoice(
+        cgImage: CGImage,
+        reuseEstimate: ImageProcessingEngine.SmartEstimate? = nil
+    ) -> SmartCompressChoice? {
+        // When the live editor already produced a current estimate off-main, reuse it so the
+        // executed action only re-encodes the winning format instead of re-running the triple
+        // estimate on the main thread.
+        let estimate = reuseEstimate ?? engine.smartEstimate(
+            cgImage: cgImage,
+            jpegAlphaBackground: config.jpegAlphaBackground
+        )
+        guard let estimate else { return nil }
+
+        if estimate.wouldReduce {
+            let format: ImageOutputFormat = estimate.formatLabel == "HEIC" ? .heic : .jpeg
+            var opts = ImageCompressionOptions(config: config)
+            opts.outputFormat = format
+            opts.quality = ImageProcessingEngine.smartQuality
+            opts.sizingMode = .noCap
+            if case .success(let res) = engine.process(cgImage: cgImage, options: opts), !res.reusedOriginalBytes {
+                let qLabel = "q\(Int((ImageProcessingEngine.smartQuality * 100).rounded()))"
+                let note = "Smart compress → \(estimate.formatLabel) \(qLabel) · \(Self.formatBytes(res.originalByteCount)) → \(Self.formatBytes(res.outputByteCount)) · text may soften slightly"
+                return SmartCompressChoice(result: res, note: note, didWin: true)
+            }
+        }
+
+        // No meaningful win: keep the lossless baseline and report "already optimized".
+        guard let baseline = ImageEncoding.encodePNG(cgImage) else { return nil }
+        let baselineCount = baseline.count
+        let size = CGSize(width: cgImage.width, height: cgImage.height)
+        let baselineResult = ImageProcessingResult(
+            outputData: baseline,
+            originalByteCount: baselineCount,
+            outputByteCount: baselineCount,
+            outputUTI: UTType.png.identifier,
+            outputExtension: "png",
+            detectedSourceUTI: UTType.png.identifier,
+            sourcePixelSize: size,
+            outputPixelSize: size,
+            badges: [.alreadyOptimized],
+            reusedOriginalBytes: true,
+            targetSizeMet: true,
+            usedQuality: nil
+        )
+        return SmartCompressChoice(
+            result: baselineResult,
+            note: "Already optimized · \(Self.formatBytes(baselineCount))",
+            didWin: false
+        )
+    }
+
+    /// Smart-compresses a `CGImage` and copies the best result to the clipboard, notifying the
+    /// user of the method and trade-off. Returns whether the copy succeeded and whether a real
+    /// reduction happened (so callers can decide whether to auto-close).
+    @discardableResult
+    func smartCompressAndCopy(
+        cgImage: CGImage,
+        sourceLabel: String = "Screenshot",
+        reuseEstimate: ImageProcessingEngine.SmartEstimate? = nil
+    ) -> (copied: Bool, didWin: Bool) {
+        guard let choice = chooseSmartChoice(cgImage: cgImage, reuseEstimate: reuseEstimate) else { return (false, false) }
+        let copied = ImageOutputFileOps.copyToPasteboard(result: choice.result)
+        guard copied else { return (false, choice.didWin) }
+        DeveloperEventLog.shared.record(
+            .imageCompressor,
+            "Smart-compressed & copied \(sourceLabel)",
+            detail: choice.note
+        )
+        if config.showToast {
+            HUDToast.shared.show(
+                title: choice.note,
+                symbol: choice.didWin ? "photo.badge.arrow.down" : "checkmark.seal.fill",
+                tint: choice.didWin ? .teal : .green
+            )
+        }
+        return (true, choice.didWin)
+    }
+
+    /// Smart-compresses a `CGImage` and saves the best result into `directoryPath`, notifying the
+    /// user of the method and trade-off.
+    func smartCompressAndSave(
+        cgImage: CGImage,
+        directoryPath: String,
+        filenameStem: String,
+        reuseEstimate: ImageProcessingEngine.SmartEstimate? = nil
+    ) -> Result<(URL, ImageProcessingResult), Error> {
+        guard let choice = chooseSmartChoice(cgImage: cgImage, reuseEstimate: reuseEstimate) else {
+            return .failure(ImageProcessingError.encodeFailed("Could not prepare compressed image"))
+        }
+        let expanded = (directoryPath as NSString).expandingTildeInPath
+        let dirURL = URL(fileURLWithPath: expanded, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+            let destURL = ImageOutputFileOps.resolveSaveToFolderURL(
+                folderURL: dirURL,
+                originalStem: filenameStem,
+                suffix: config.filenameSuffix,
+                outputExtension: choice.result.outputExtension
+            )
+            try choice.result.outputData.write(to: destURL, options: .atomic)
+            DeveloperEventLog.shared.record(
+                .imageCompressor,
+                "Smart-compressed & saved \(destURL.lastPathComponent)",
+                detail: choice.note
+            )
+            if config.showToast {
+                HUDToast.shared.show(
+                    title: choice.note,
+                    symbol: choice.didWin ? "photo.badge.arrow.down" : "checkmark.seal.fill",
+                    tint: choice.didWin ? .teal : .green
+                )
+            }
+            return .success((destURL, choice.result))
+        } catch {
+            return .failure(error)
+        }
+    }
+
     /// Compresses an in-memory `CGImage` using `config` defaults and copies it to the clipboard.
     @discardableResult
     func compressAndCopy(cgImage: CGImage, sourceLabel: String = "Screenshot") -> ImageProcessingResult? {

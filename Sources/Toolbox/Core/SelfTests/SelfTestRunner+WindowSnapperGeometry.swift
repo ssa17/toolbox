@@ -152,10 +152,14 @@ extension SelfTestRunner {
             failures.append("Failed to resolve spanned 2/3 zone")
         }
 
-        // 5. Repeat-direction cycling steps (1/2 -> 2/3 -> 1/3)
+        // 5. Repeat-direction cycling steps (1/2 -> 2/3 -> 1/3 -> centered 1/3)
         expect(abs(SnapDirectionAction.leftHalf.normalizedRect(forStep: 0).width - 0.5) < 0.01, "Step 0 width must be 1/2")
         expect(abs(SnapDirectionAction.leftHalf.normalizedRect(forStep: 1).width - (2.0 / 3.0)) < 0.01, "Step 1 width must be 2/3")
         expect(abs(SnapDirectionAction.leftHalf.normalizedRect(forStep: 2).width - (1.0 / 3.0)) < 0.01, "Step 2 width must be 1/3")
+        expect(abs(SnapDirectionAction.leftHalf.normalizedRect(forStep: 3).width - (1.0 / 3.0)) < 0.01, "Step 3 width must be 1/3")
+        expect(abs(SnapDirectionAction.leftHalf.normalizedRect(forStep: 3).x - (1.0 - 1.0 / 3.0) / 2.0) < 0.01, "Step 3 must center the third horizontally")
+        expect(abs(SnapDirectionAction.topHalf.normalizedRect(forStep: 3).y - (1.0 - 1.0 / 3.0) / 2.0) < 0.01, "Step 3 must center the third vertically")
+        expect(SnapDirectionAction.leftHalf.fractionName(for: 3) == "Centered Third", "Step 3 name must be Centered Third")
     }
     static func testWindowSnapperMinSizeClampingAndDragLogic() {
         // 1. Normal shrink snap (1400 -> 700) succeeds; min-size overflow clamps origin strictly inside usable rect
@@ -485,7 +489,9 @@ extension SelfTestRunner {
         kbState.apply(nextTarget: .directional(.leftHalf), requiredModifiers: chord, cycleEnabled: true)
         expect(kbState.directionalStep == 2, "Third Left tap must advance preview step to 2 (1/3)")
         kbState.apply(nextTarget: .directional(.leftHalf), requiredModifiers: chord, cycleEnabled: true)
-        expect(kbState.directionalStep == 0, "Fourth Left tap must wrap back to step 0 (1/2)")
+        expect(kbState.directionalStep == 3, "Fourth Left tap must advance preview step to 3 (centered 1/3)")
+        kbState.apply(nextTarget: .directional(.leftHalf), requiredModifiers: chord, cycleEnabled: true)
+        expect(kbState.directionalStep == 0, "Fifth Left tap must wrap back to step 0 (1/2)")
         kbState.apply(nextTarget: .directional(.rightHalf), requiredModifiers: chord, cycleEnabled: true)
         expect(kbState.directionalAction == .rightHalf && kbState.directionalStep == 0, "Switching direction must reset step to 0")
         kbState.apply(nextTarget: .preset(id: "universal:maximize", fallbackName: "Maximize"), requiredModifiers: chord, cycleEnabled: true)
