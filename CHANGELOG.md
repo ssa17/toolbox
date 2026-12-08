@@ -9,6 +9,12 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Port Killer** — the floating port popover now closes itself shortly after a port is stopped, so the window no longer sits open over your work
+
+### Fixed
+- **Port Killer** — a cancelled admin authorization or failed stop no longer leaves the port row spinning forever with no way to retry
+
 ## [1.6.8] - 2026-12-07
 
 ### Added

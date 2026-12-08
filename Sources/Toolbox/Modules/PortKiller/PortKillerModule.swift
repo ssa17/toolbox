@@ -426,6 +426,11 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
         let result = Darwin.kill(entry.pid, chosenSignal.posixSignal)
         if result == 0 {
             handleSuccessfulSignal(entry: entry, signal: chosenSignal, elevated: false)
+            if isPopoverVisible {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                    self?.hidePopover()
+                }
+            }
             return
         }
 
@@ -472,6 +477,11 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self else { return }
                 self.killingPortKeys.remove(entry.id)
+                if self.isPopoverVisible {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        self?.hidePopover()
+                    }
+                }
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     let scanned = await PortScanner.scanListeningPorts()
@@ -531,6 +541,13 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
                         symbol: "lock.trianglebadge.exclamationmark",
                         tint: .orange
                     )
+                }
+                // A settled kill closes the popover; a cancel or failure keeps it
+                // open so the row is not left on a spinner with no way to retry.
+                if case .success = outcome, self.isPopoverVisible {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                        self?.hidePopover()
+                    }
                 }
             }
         }
