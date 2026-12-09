@@ -336,7 +336,7 @@ struct DockMinimizeConfig: Codable, Equatable, Sendable {
 
 struct ClipboardConfig: Codable, Equatable, Sendable {
     var enabled: Bool = true
-    var shortcut: ShortcutSpec = ShortcutSpec(key: "v", modifiers: [.command, .option])
+    var shortcut: ShortcutSpec = ShortcutSpec(key: "v", modifiers: [.control, .option, .command])
     var maxItems: Int = 25
     var pollIntervalMs: Int = 300
     var pasteAutomatically: Bool = true
@@ -355,7 +355,7 @@ struct ClipboardConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         shortcut = try c.decodeIfPresent(ShortcutSpec.self, forKey: .shortcut)
-            ?? ShortcutSpec(key: "v", modifiers: [.command, .option])
+            ?? ShortcutSpec(key: "v", modifiers: [.control, .option, .command])
         maxItems = try c.decodeIfPresent(Int.self, forKey: .maxItems) ?? 25
         pollIntervalMs = try c.decodeIfPresent(Int.self, forKey: .pollIntervalMs) ?? 300
         pasteAutomatically = try c.decodeIfPresent(Bool.self, forKey: .pasteAutomatically) ?? true
@@ -376,7 +376,7 @@ struct ClipboardConfig: Codable, Equatable, Sendable {
 struct KeepAwakeConfig: Codable, Equatable, Sendable {
     var activeOnLaunch: Bool = false
     var strategy: KeepAwakeStrategy = .both
-    var shortcut: ShortcutSpec = ShortcutSpec(key: "k", modifiers: [.command, .option])
+    var shortcut: ShortcutSpec = ShortcutSpec(key: "k", modifiers: [.control, .option, .command])
     var defaultDurationMinutes: Int = 60 // 0 = indefinite (temp session)
     var persistentDurationMinutes: Int = 60 // 0 = indefinite (persistent mode)
     var preventDisplaySleep: Bool = true
@@ -394,7 +394,7 @@ struct KeepAwakeConfig: Codable, Equatable, Sendable {
         persistentEnabled = try c.decodeIfPresent(Bool.self, forKey: .persistentEnabled) ?? false
         strategy = try c.decodeIfPresent(KeepAwakeStrategy.self, forKey: .strategy) ?? .both
         shortcut = try c.decodeIfPresent(ShortcutSpec.self, forKey: .shortcut)
-            ?? ShortcutSpec(key: "k", modifiers: [.command, .option])
+            ?? ShortcutSpec(key: "k", modifiers: [.control, .option, .command])
         defaultDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultDurationMinutes) ?? 60
         persistentDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .persistentDurationMinutes) ?? defaultDurationMinutes
         preventDisplaySleep = try c.decodeIfPresent(Bool.self, forKey: .preventDisplaySleep) ?? true
@@ -443,7 +443,7 @@ struct CustomCommand: Codable, Equatable, Identifiable, Sendable {
                 id: "open-terminal",
                 name: "Open Terminal",
                 enabled: false,
-                shortcut: ShortcutSpec(key: "t", modifiers: [.command, .option]),
+                shortcut: ShortcutSpec(key: "t", modifiers: [.control, .option, .command]),
                 kind: .openApp,
                 payload: "/System/Applications/Utilities/Terminal.app",
                 showNotification: false
@@ -452,7 +452,7 @@ struct CustomCommand: Codable, Equatable, Identifiable, Sendable {
                 id: "copy-local-ip",
                 name: "Copy Local IP",
                 enabled: false,
-                shortcut: ShortcutSpec(key: "i", modifiers: [.command, .option, .shift]),
+                shortcut: ShortcutSpec(key: "n", modifiers: [.control, .option, .command]),
                 kind: .shell,
                 payload: "(ipconfig getifaddr en0 || ipconfig getifaddr en1) | tr -d '\\n' | pbcopy",
                 showNotification: true
@@ -461,7 +461,7 @@ struct CustomCommand: Codable, Equatable, Identifiable, Sendable {
                 id: "copy-iso-timestamp",
                 name: "Copy ISO Timestamp",
                 enabled: false,
-                shortcut: ShortcutSpec(key: "d", modifiers: [.command, .option, .shift]),
+                shortcut: ShortcutSpec(key: "d", modifiers: [.control, .option, .command]),
                 kind: .shell,
                 payload: "date -u +\"%Y-%m-%dT%H:%M:%SZ\" | tr -d '\\n' | pbcopy",
                 showNotification: true
@@ -556,7 +556,7 @@ struct PortKillerConfig: Codable, Equatable, Sendable {
 
 struct ScreenOCRConfig: Codable, Equatable, Sendable {
     var enabled: Bool = false
-    var shortcut: ShortcutSpec = ShortcutSpec(key: "0", modifiers: [.command, .shift])
+    var shortcut: ShortcutSpec = ShortcutSpec(key: "0", modifiers: [.control, .option, .command])
     var preserveLineBreaks: Bool = true
     var detectQRCodes: Bool = true
     var showToast: Bool = true
@@ -567,7 +567,7 @@ struct ScreenOCRConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
         shortcut = try c.decodeIfPresent(ShortcutSpec.self, forKey: .shortcut)
-            ?? ShortcutSpec(key: "0", modifiers: [.command, .shift])
+            ?? ShortcutSpec(key: "0", modifiers: [.control, .option, .command])
         preserveLineBreaks = try c.decodeIfPresent(Bool.self, forKey: .preserveLineBreaks) ?? true
         detectQRCodes = try c.decodeIfPresent(Bool.self, forKey: .detectQRCodes) ?? true
         showToast = try c.decodeIfPresent(Bool.self, forKey: .showToast) ?? true

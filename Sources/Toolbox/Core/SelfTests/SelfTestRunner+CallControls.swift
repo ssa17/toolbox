@@ -480,12 +480,12 @@ extension SelfTestRunner {
 
         let defaultCC = CallControlsConfig()
         expect(
-            defaultCC.micShortcut == ShortcutSpec(key: "m", modifiers: [.control, .option, .command]),
-            "Default CallControls micShortcut should be Ctrl+Option+Cmd+M"
+            defaultCC.micShortcut == ShortcutSpec(key: "space", modifiers: [.control, .option, .command]),
+            "Default CallControls micShortcut should be Ctrl+Option+Cmd+Space"
         )
         expect(
-            defaultCC.videoShortcut == ShortcutSpec(key: "v", modifiers: [.control, .option, .command]),
-            "Default CallControls videoShortcut should be Ctrl+Option+Cmd+V"
+            defaultCC.videoShortcut == ShortcutSpec(key: "m", modifiers: [.control, .option, .command]),
+            "Default CallControls videoShortcut should be Ctrl+Option+Cmd+M"
         )
 
         let videoCapableSummary = CallControlsModule.videoCapableAppsSummary(from: CallAppShortcutMapping.defaults)

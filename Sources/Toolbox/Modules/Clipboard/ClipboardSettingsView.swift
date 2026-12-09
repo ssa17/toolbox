@@ -102,7 +102,7 @@ struct ClipboardSettingsView: View {
                     HStack(spacing: 8) {
                         ShortcutRecorderView(
                             shortcut: configManager.config.clipboard.shortcut,
-                            defaultShortcut: ShortcutSpec(key: "v", modifiers: [.command, .option]),
+                            defaultShortcut: ShortcutSpec(key: "v", modifiers: [.control, .option, .command]),
                             sourceID: "clipboard",
                             registrationKey: module.hotKeyName
                         ) { newShortcut in

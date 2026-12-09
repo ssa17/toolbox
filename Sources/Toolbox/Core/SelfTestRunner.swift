@@ -72,6 +72,7 @@ enum SelfTestRunner {
         ("testWindowSwitcherSelectionStateMachineAndTapDecisions", testWindowSwitcherSelectionStateMachineAndTapDecisions),
         ("testWindowSwitcherModuleLifecycleAndRegistry", testWindowSwitcherModuleLifecycleAndRegistry),
         ("testShortcutCatalogZeroDefaultCollisionsAndConflicts", testShortcutCatalogZeroDefaultCollisionsAndConflicts),
+        ("testShortcutModifierLevelMapping", testShortcutModifierLevelMapping),
         ("testHyperKeyConfigAndCapsLockRemapperLogic", testHyperKeyConfigAndCapsLockRemapperLogic),
         ("testHyperKeyStateMachineDirectDispatchAndRollover", testHyperKeyStateMachineDirectDispatchAndRollover),
         ("testHyperKeyModuleLifecycleAndShortcutsNavigation", testHyperKeyModuleLifecycleAndShortcutsNavigation),

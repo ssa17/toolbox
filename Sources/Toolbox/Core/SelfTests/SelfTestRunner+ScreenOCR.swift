@@ -15,8 +15,8 @@ extension SelfTestRunner {
         expect(cfg.screenOCR.detectQRCodes, "ScreenOCR should default to detecting QR/barcodes")
         expect(cfg.screenOCR.showToast, "ScreenOCR should default to showing toasts")
         expect(
-            cfg.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.command, .shift]),
-            "ScreenOCR default shortcut should be ⇧ ⌘ 0"
+            cfg.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.control, .option, .command]),
+            "ScreenOCR default shortcut should be ⌃ ⌥ ⌘ 0"
         )
 
         // Codable round-trip
@@ -56,8 +56,8 @@ extension SelfTestRunner {
                 "Partial screenOCR should fill missing fields with defaults"
             )
             expect(
-                decoded.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.command, .shift]),
-                "Partial screenOCR shortcut should default to ⇧ ⌘ 0"
+                decoded.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.control, .option, .command]),
+                "Partial screenOCR shortcut should default to ⌃ ⌥ ⌘ 0"
             )
         } else {
             failures.append("Failed to decode partial screenOCR JSON")
@@ -130,7 +130,7 @@ extension SelfTestRunner {
 
         // shortcutText formatting
         expect(
-            module.shortcutText(in: statusCfg) == ShortcutSpec(key: "0", modifiers: [.command, .shift]).displayString,
+            module.shortcutText(in: statusCfg) == ShortcutSpec(key: "0", modifiers: [.control, .option, .command]).displayString,
             "shortcutText should format the default shortcut"
         )
         statusCfg.screenOCR.shortcut = .none

@@ -35,6 +35,37 @@ enum KeyModifier: String, Codable, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// Preset modifier level for single-key shortcuts, used by the shared
+/// shortcut recorder so a chord can be switched without re-recording it.
+/// - Basic: the Toolbox chord (⌃⌥⌘) that the Caps Lock Hyper Key produces.
+/// - Advanced: the Hyper Key with Shift (⇧⌃⌥), i.e. Hyper + Shift.
+/// - Custom: any combination the recorder captures verbatim.
+enum ShortcutModifierLevel: String, CaseIterable, Identifiable {
+    case basic = "Basic"
+    case advanced = "Advanced"
+    case custom = "Custom"
+
+    var id: String { rawValue }
+
+    var modifiers: [KeyModifier] {
+        switch self {
+        case .basic: return [.control, .option, .command]
+        case .advanced: return [.control, .option, .shift, .command]
+        case .custom: return []
+        }
+    }
+
+    /// Derive the level from a shortcut's modifier set. Anything outside the
+    /// two preset chords reports as `.custom` so free-form combos are never
+    /// silently rewritten.
+    static func level(for modifiers: [KeyModifier]) -> ShortcutModifierLevel {
+        let set = Set(modifiers)
+        if set == Set([.control, .option, .command]) { return .basic }
+        if set == Set([.control, .option, .shift, .command]) { return .advanced }
+        return .custom
+    }
+}
+
 /// Human-readable, JSON-serializable global shortcut representation.
 struct ShortcutSpec: Codable, Equatable, Hashable, Sendable {
     static let none = ShortcutSpec(key: "", modifiers: [])

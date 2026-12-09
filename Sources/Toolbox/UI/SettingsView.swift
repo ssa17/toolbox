@@ -446,7 +446,7 @@ struct SettingsView: View {
             Text(
                 granted
                     ? "Screen OCR is authorized to capture selected regions for on-device text and QR recognition."
-                    : "Used locally by Screen OCR (⇧ ⌘ 0) to capture the region you drag-select for offline Vision recognition."
+                    : "Used locally by Screen OCR (⌃ ⌥ ⌘ 0) to capture the region you drag-select for offline Vision recognition."
             )
             .toolboxFont(.caption)
             .foregroundStyle(Color.primary.opacity(0.72))

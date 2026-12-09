@@ -122,7 +122,7 @@ enum ClipboardPasteboardClassification: Equatable {
 final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
     let id = "clipboard"
     let name = "Clipboard History"
-    let tagline = "Press your hotkey (default ⌘ ⌥ V) for a searchable floating clipboard dropdown."
+    let tagline = "Press your hotkey (default ⌃ ⌥ ⌘ V) for a searchable floating clipboard dropdown."
     let aboutSummary = "Keeps a lightweight rolling history of copied text and images so you never lose a snippet or screenshot when copying something else. Press your shortcut anywhere to search, preview, pin, label, reorder favorites, and paste straight into your active app."
     let featureTips = [
         "Use ↑ / ↓ and Return to paste without touching your mouse, or Esc to dismiss.",

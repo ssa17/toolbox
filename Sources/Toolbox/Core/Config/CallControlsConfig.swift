@@ -155,8 +155,8 @@ struct CallAppShortcutMapping: Codable, Equatable, Identifiable, Sendable {
 struct CallControlsConfig: Codable, Equatable, Sendable {
     static let minTypingDelayMs = 150
     static let maxTypingDelayMs = 2000
-    static let defaultMicShortcut = ShortcutSpec(key: "m", modifiers: [.control, .option, .command])
-    static let defaultVideoShortcut = ShortcutSpec(key: "v", modifiers: [.control, .option, .command])
+    static let defaultMicShortcut = ShortcutSpec(key: "space", modifiers: [.control, .option, .command])
+    static let defaultVideoShortcut = ShortcutSpec(key: "m", modifiers: [.control, .option, .command])
 
     var enabled: Bool = false
     var micShortcut: ShortcutSpec = CallControlsConfig.defaultMicShortcut

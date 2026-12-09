@@ -313,8 +313,8 @@ struct CallControlsSettingsView: View {
                 ) {
                     HStack(spacing: 6) {
                         Menu("Presets") {
-                            Button("⌃ ⌥ ⌘ M (Global-safe)") {
-                                configManager.config.callControls.micShortcut = ShortcutSpec(key: "m", modifiers: [.control, .option, .command])
+                            Button("⌃ ⌥ ⌘ Space (Global-safe)") {
+                                configManager.config.callControls.micShortcut = ShortcutSpec(key: "space", modifiers: [.control, .option, .command])
                                 promptAccessibilityIfNeeded()
                             }
                             Button("⌘ ⇧ Space (Slack style)") {
@@ -351,8 +351,8 @@ struct CallControlsSettingsView: View {
                 ) {
                     HStack(spacing: 6) {
                         Menu("Presets") {
-                            Button("⌃ ⌥ ⌘ V (Global-safe)") {
-                                configManager.config.callControls.videoShortcut = ShortcutSpec(key: "v", modifiers: [.control, .option, .command])
+                            Button("⌃ ⌥ ⌘ M (Global-safe)") {
+                                configManager.config.callControls.videoShortcut = ShortcutSpec(key: "m", modifiers: [.control, .option, .command])
                                 promptAccessibilityIfNeeded()
                             }
                             Button("⌘ ⇧ V (Zoom style)") {

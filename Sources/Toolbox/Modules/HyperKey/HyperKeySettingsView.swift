@@ -64,7 +64,7 @@ struct CapsLockHyperKeySectionView: View {
 
                     SettingRow(
                         "Hold Caps Lock Acts As",
-                        subtitle: "Toolbox Chord matches all default Toolbox shortcuts out of the box."
+                        subtitle: "Toolbox Chord matches all default Toolbox shortcuts out of the box. Shortcuts set to the Advanced modifier level use Hyper + Shift (⇧ ⌃ ⌥ ⌘)."
                     ) {
                         ToolboxSegmentedControl(
                             options: HyperKeyHoldMode.allCases,

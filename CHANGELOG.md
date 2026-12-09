@@ -12,10 +12,13 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ### Added
 - **Window Snapper**: the arrow-key directional cycle now includes a centered third as its fourth step (half, two-thirds, third, then centered third), so you can snap a window to the middle of the screen without opening the Zones editor
 - **Quick Screenshot** — Compress is now a best-practice auto-compress: it previews the achievable size next to the pixel dimensions, and when a high-quality HEIC/JPEG encode is a clear win it compresses to that and tells you the method and trade-off; otherwise it keeps the lossless original and says "already optimized." The editor image stays lossless, so plain Copy still gives the full-quality original
+- **Shortcut recorders** now carry a Basic / Advanced / Custom modifier-level control: Basic is the Toolbox chord (⌃⌥⌘, the Hyper Key hold), Advanced adds Shift (⇧ ⌃ ⌥ ⌘, Hyper + Shift), and Custom records any combination verbatim. Switching level keeps the recorded key, and the Hyper Key section explains the Shift variant
 
 ### Changed
 - **Port Killer** — the floating port popover now closes itself shortly after a port is stopped, so the window no longer sits open over your work
 - **Clipboard** — deleting a history item no longer asks for confirmation; only pinned items (which persist across restarts) still confirm before being removed
+- **Clipboard, Keep Awake, Screen OCR, and Custom Commands**: default global shortcuts now use the Toolbox chord (Control Option Command) to match the Hyper Key hold mode and make consistent binding easier; each shortcut remains fully customizable
+- **Call Controls**: the default mic and video keybinds move to Control Option Command Space and Control Option Command M, clearing a clash with the Clipboard chord; both stay fully customizable
 
 ### Fixed
 - **Port Killer** — a cancelled admin authorization or failed stop no longer leaves the port row spinning forever with no way to retry

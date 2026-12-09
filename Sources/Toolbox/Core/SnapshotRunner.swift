@@ -181,7 +181,7 @@ enum SnapshotRunner {
         clipboardModule.recordText(#"func greet(_ name: String) -> String { return \(name)! }"#)
         clipboardModule.recordText("git commit -m \"feat: reorder pinned clipboard items\"")
         clipboardModule.recordText("SELECT id, email FROM users WHERE active = true;")
-        clipboardModule.recordText("⌘ ⌥ V — Toolbox clipboard hotkey")
+        clipboardModule.recordText("⌃ ⌥ ⌘ V - Toolbox clipboard hotkey")
         clipboardModule.togglePin(clipboardModule.entries[3]) // func
         clipboardModule.togglePin(clipboardModule.entries[3]) // git (lands on top)
         let swiftHelper = clipboardModule.entries[1]
@@ -580,8 +580,8 @@ enum SnapshotRunner {
         let prevCallMicShortcut = configManager.config.callControls.micShortcut
         let prevCallVideoShortcut = configManager.config.callControls.videoShortcut
         let prevBluetoothMicLock = configManager.config.callControls.preventBluetoothMicSwitch
-        configManager.config.callControls.micShortcut = ShortcutSpec(key: "m", modifiers: [.control, .option, .command])
-        configManager.config.callControls.videoShortcut = ShortcutSpec(key: "v", modifiers: [.control, .option, .command])
+        configManager.config.callControls.micShortcut = CallControlsConfig.defaultMicShortcut
+        configManager.config.callControls.videoShortcut = CallControlsConfig.defaultVideoShortcut
         configManager.config.callControls.preventBluetoothMicSwitch = true
         #if DEBUG
         ModuleRegistry.shared.callControls.setPinnedBluetoothMicAppsForDiagnostics(["Microsoft Teams"])
@@ -1566,7 +1566,7 @@ enum SnapshotRunner {
         registry.callControls.clearDeveloperSimulation()
 
         DeveloperEventLog.shared.clear()
-        DeveloperEventLog.shared.record(.hotkeys, "Triggered hotkey: clipboard.toggle", detail: "⌘⌥V")
+        DeveloperEventLog.shared.record(.hotkeys, "Triggered hotkey: clipboard.toggle", detail: "⌃⌥⌘V")
         DeveloperEventLog.shared.record(.dock, "Handled dock click on Safari", detail: "mode: hide_app · wasFrontmost: true")
         DeveloperEventLog.shared.record(.updates, "Applied update preset: Update Available", detail: "version: 1.2.0")
         let navDevEvents = NavigationState()

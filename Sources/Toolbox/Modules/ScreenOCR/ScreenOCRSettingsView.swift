@@ -102,7 +102,7 @@ struct ScreenOCRSettingsView: View {
                 HStack(spacing: 10) {
                     ShortcutRecorderView(
                         shortcut: configManager.config.screenOCR.shortcut,
-                        defaultShortcut: ShortcutSpec(key: "0", modifiers: [.command, .shift]),
+                        defaultShortcut: ShortcutSpec(key: "0", modifiers: [.control, .option, .command]),
                         sourceID: "screen_ocr",
                         registrationKey: module.hotKeyName
                     ) { newShortcut in

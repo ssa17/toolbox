@@ -325,22 +325,67 @@ struct ShortcutRecorderView: View {
         )
     }
 
+    /// Basic / Advanced / Custom level control. Switching level keeps the
+    /// recorded key and only rewrites the modifier chord; `.custom` leaves the
+    /// combo untouched until the recorder captures a new one.
+    private var modifierLevelBinding: Binding<ShortcutModifierLevel> {
+        Binding(
+            get: { ShortcutModifierLevel.level(for: shortcut.modifiers) },
+            set: { level in
+                guard level != .custom else {
+                    // Custom means "record my own combo": jump straight into the
+                    // recorder instead of leaving the picker a silent no-op.
+                    beginOrStopCapture()
+                    return
+                }
+                onChange(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
+            }
+        )
+    }
+
+    private func beginOrStopCapture() {
+        if isRecording {
+            coordinator.stopRecording(ifID: instance.id)
+        } else {
+            let trackingView = instance.trackingView
+            coordinator.beginRecording(
+                id: instance.id,
+                anchorButtonFrameInWindow: { [weak trackingView] in
+                    trackingView?.liveFrameInWindow()
+                },
+                onCapture: onChange
+            )
+        }
+    }
+
+    private var modifierLevelRow: some View {
+        HStack(spacing: 6) {
+            Text("Level")
+                .toolboxFont(.caption)
+                .foregroundStyle(.secondary)
+            Picker("Modifier level", selection: modifierLevelBinding) {
+                ForEach(ShortcutModifierLevel.allCases) { level in
+                    Text(level.rawValue).tag(level)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 170)
+            .pointerCursor()
+            .disabled(isRecording)
+            .help("Basic: ⌃ ⌥ ⌘ + key (Hyper Key). Advanced: ⇧ ⌃ ⌥ ⌘ + key (Hyper Key + Shift). Custom: record any combination.")
+            Spacer(minLength: 0)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
+            if !shortcut.isEmpty {
+                modifierLevelRow
+            }
             HStack(spacing: 5) {
                 Button {
-                    if isRecording {
-                        coordinator.stopRecording(ifID: instance.id)
-                    } else {
-                        let trackingView = instance.trackingView
-                        coordinator.beginRecording(
-                            id: instance.id,
-                            anchorButtonFrameInWindow: { [weak trackingView] in
-                                trackingView?.liveFrameInWindow()
-                            },
-                            onCapture: onChange
-                        )
-                    }
+                    beginOrStopCapture()
                 } label: {
                     HStack(spacing: 6) {
                         if isRecording {

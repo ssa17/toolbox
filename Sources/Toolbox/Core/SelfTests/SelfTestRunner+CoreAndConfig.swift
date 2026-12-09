@@ -73,7 +73,7 @@ extension SelfTestRunner {
         expect(decoded.dockMinimize.excludedBundleIDs == ["com.apple.finder", "com.apple.Terminal"], "Excluded bundle IDs mismatch")
         expect(decoded.clipboard.maxItems == 42, "Clipboard maxItems mismatch")
         expect(!decoded.clipboard.pasteAutomatically, "Clipboard pasteAutomatically mismatch")
-        expect(decoded.clipboard.shortcut == ShortcutSpec(key: "v", modifiers: [.command, .option]), "Clipboard default shortcut mismatch")
+        expect(decoded.clipboard.shortcut == ShortcutSpec(key: "v", modifiers: [.control, .option, .command]), "Clipboard default shortcut mismatch")
         expect(decoded.clipboard.captureImages && decoded.clipboard.maxImageItems == 15 && decoded.clipboard.maxImageSizeMB == 20, "Legacy ClipboardConfig should receive image-history defaults")
         expect(decoded.extensions["my_plugin"] == .object(["threshold": .number(3.5), "active": .bool(true)]), "Extensions JSONValue mismatch")
     }
@@ -83,9 +83,9 @@ extension SelfTestRunner {
         expect(cfg.general.showInMenuBar, "Toolbox should show in Menu Bar by default")
         expect(cfg.general.openDashboardOnDockClick, "Toolbox should reopen Dashboard on Dock click by default")
         expect(cfg.general.dockQuitBehavior == .closeWindow, "Dock Quit behavior should default to closeWindow")
-        expect(cfg.keepAwake.shortcut == ShortcutSpec(key: "k", modifiers: [.command, .option]), "KeepAwake default shortcut should be ⌘ ⌥ K")
+        expect(cfg.keepAwake.shortcut == ShortcutSpec(key: "k", modifiers: [.control, .option, .command]), "KeepAwake default shortcut should be ⌃ ⌥ ⌘ K")
         expect(!cfg.screenOCR.enabled, "ScreenOCR should default to disabled (off by default)")
-        expect(cfg.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.command, .shift]), "ScreenOCR default shortcut should be ⇧ ⌘ 0")
+        expect(cfg.screenOCR.shortcut == ShortcutSpec(key: "0", modifiers: [.control, .option, .command]), "ScreenOCR default shortcut should be ⌃ ⌥ ⌘ 0")
         expect(!cfg.customCommands.enabled, "CustomCommands should default to disabled (off by default)")
         expect(!cfg.scrollDirection.enabled, "ScrollDirection should default to disabled (off by default)")
         expect(cfg.dockMinimize.excludedBundleIDs.isEmpty, "No apps should be excluded by default")
@@ -667,6 +667,41 @@ extension SelfTestRunner {
                    "UI symbol \(sym) must exist on macOS")
         }
     }
+    static func testShortcutModifierLevelMapping() {
+        // Basic = the Toolbox chord (⌃⌥⌘); Advanced = Hyper + Shift (⇧⌃⌥⌘).
+        expect(ShortcutModifierLevel.level(for: [.control, .option, .command]) == .basic,
+               "⌃⌥⌘ should map to Basic")
+        expect(ShortcutModifierLevel.level(for: [.control, .option, .shift, .command]) == .advanced,
+               "⇧⌃⌥⌘ should map to Advanced")
+        // Order of the modifier array must not matter.
+        expect(ShortcutModifierLevel.level(for: [.command, .control, .option]) == .basic,
+               "Modifier array order should not affect Basic detection")
+        expect(ShortcutModifierLevel.level(for: [.shift, .command, .control, .option]) == .advanced,
+               "Modifier array order should not affect Advanced detection")
+        // Anything else is Custom and must never be rewritten silently.
+        expect(ShortcutModifierLevel.level(for: [.shift, .command]) == .custom,
+               "⇧⌘ should map to Custom")
+        expect(ShortcutModifierLevel.level(for: [.command]) == .custom,
+               "⌘ alone should map to Custom")
+        expect(ShortcutModifierLevel.level(for: []) == .custom,
+               "No modifiers should map to Custom")
+        expect(ShortcutModifierLevel.level(for: [.option, .command]) == .custom,
+               "⌥⌘ should map to Custom")
+        // Level chords are stable.
+        expect(ShortcutModifierLevel.basic.modifiers == [.control, .option, .command],
+               "Basic chord mismatch: \(ShortcutModifierLevel.basic.modifiers)")
+        expect(ShortcutModifierLevel.advanced.modifiers == [.control, .option, .shift, .command],
+               "Advanced chord mismatch: \(ShortcutModifierLevel.advanced.modifiers)")
+        expect(ShortcutModifierLevel.custom.modifiers.isEmpty,
+               "Custom level should carry no preset modifiers")
+        // Applying a level keeps the recorded key.
+        let spec = ShortcutSpec(key: "v", modifiers: [.shift, .command])
+        let asBasic = ShortcutSpec(key: spec.key, modifiers: ShortcutModifierLevel.basic.modifiers)
+        expect(asBasic.key == "v", "Level switch should preserve the key")
+        expect(ShortcutModifierLevel.level(for: asBasic.modifiers) == .basic,
+               "Rewritten spec should re-derive as Basic")
+    }
+
     static func testShortcutCatalogZeroDefaultCollisionsAndConflicts() {
         let defaults = ToolboxConfig()
         let descriptors = ShortcutCatalog.descriptors(in: defaults)

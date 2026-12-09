@@ -255,7 +255,7 @@ struct KeepAwakeSettingsView: View {
                 SettingRow("Toggle shortcut") {
                     ShortcutRecorderView(
                         shortcut: configManager.config.keepAwake.shortcut,
-                        defaultShortcut: ShortcutSpec(key: "k", modifiers: [.command, .option]),
+                        defaultShortcut: ShortcutSpec(key: "k", modifiers: [.control, .option, .command]),
                         sourceID: "keep_awake",
                         registrationKey: "keep_awake.toggle"
                     ) { newShortcut in

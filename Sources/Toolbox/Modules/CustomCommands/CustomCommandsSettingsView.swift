@@ -9,7 +9,7 @@ private final class NewCommandDraft: ObservableObject {
     @Published var name = ""
     @Published var kind: CustomCommandKind = .shell
     @Published var payload = ""
-    @Published var shortcut = ShortcutSpec(key: "r", modifiers: [.command, .option])
+    @Published var shortcut = ShortcutSpec(key: "r", modifiers: [.control, .option, .command])
     @Published var showNotification = true
     @Published var copiedOutput = false
 
@@ -236,7 +236,7 @@ struct CustomCommandsSettingsView: View {
 
                 ShortcutRecorderView(
                     shortcut: draft.shortcut,
-                    defaultShortcut: ShortcutSpec(key: "r", modifiers: [.command, .option]),
+                    defaultShortcut: ShortcutSpec(key: "r", modifiers: [.control, .option, .command]),
                     sourceID: nil,
                     showConflictWarnings: false
                 ) { newShortcut in
@@ -618,7 +618,7 @@ struct CustomCommandsSettingsView: View {
         draft.name = ""
         draft.payload = ""
         draft.kind = .shell
-        draft.shortcut = ShortcutSpec(key: "r", modifiers: [.command, .option])
+        draft.shortcut = ShortcutSpec(key: "r", modifiers: [.control, .option, .command])
         draft.showNotification = true
         draft.isAddingNew = false
     }
@@ -635,37 +635,37 @@ struct CustomCommandsSettingsView: View {
             name: "Copy Local IP",
             kind: .shell,
             payload: "(ipconfig getifaddr en0 || ipconfig getifaddr en1) | tr -d '\\n' | pbcopy",
-            shortcut: ShortcutSpec(key: "i", modifiers: [.command, .option, .shift])
+            shortcut: ShortcutSpec(key: "n", modifiers: [.control, .option, .command])
         ),
         CommandTemplate(
             name: "Copy ISO Timestamp",
             kind: .shell,
             payload: "date -u +\"%Y-%m-%dT%H:%M:%SZ\" | tr -d '\\n' | pbcopy",
-            shortcut: ShortcutSpec(key: "d", modifiers: [.command, .option, .shift])
+            shortcut: ShortcutSpec(key: "d", modifiers: [.control, .option, .command])
         ),
         CommandTemplate(
             name: "Open Downloads",
             kind: .shell,
             payload: "open ~/Downloads",
-            shortcut: ShortcutSpec(key: "l", modifiers: [.command, .option])
+            shortcut: ShortcutSpec(key: "l", modifiers: [.control, .option, .command])
         ),
         CommandTemplate(
             name: "Open Activity Monitor",
             kind: .openApp,
             payload: "/System/Applications/Utilities/Activity Monitor.app",
-            shortcut: ShortcutSpec(key: "m", modifiers: [.command, .option, .shift])
+            shortcut: ShortcutSpec(key: "a", modifiers: [.control, .option, .command])
         ),
         CommandTemplate(
             name: "Open GitHub",
             kind: .openURL,
             payload: "https://github.com",
-            shortcut: ShortcutSpec(key: "g", modifiers: [.command, .option, .shift])
+            shortcut: ShortcutSpec(key: "g", modifiers: [.control, .option, .command])
         ),
         CommandTemplate(
             name: "Email Sign-off",
             kind: .pasteText,
             payload: "Best regards,",
-            shortcut: ShortcutSpec(key: "s", modifiers: [.command, .option, .shift])
+            shortcut: ShortcutSpec(key: "e", modifiers: [.control, .option, .command])
         )
     ]
 }

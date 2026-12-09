@@ -704,10 +704,10 @@ extension SelfTestRunner {
             "Releasing F18 after chord must NOT toggle Caps Lock even within tapThresholdMs"
         )
 
-        // 4. Hold + Call Controls key ('M') -> direct dispatch to Call Controls
+        // 4. Hold + Call Controls key (Space) -> direct dispatch to Call Controls Mic
         _ = machine.handleKeyDown(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], isAutoRepeat: false, userData: 0, timestampNs: 6_000_000_000, registeredHotKeys: [portBinding], callControls: callBindings)
         let mDown = machine.handleKeyDown(
-            keyCode: UInt16(kVK_ANSI_M),
+            keyCode: UInt16(kVK_Space),
             flags: [],
             isAutoRepeat: false,
             userData: 0,
@@ -717,9 +717,9 @@ extension SelfTestRunner {
         )
         expect(
             mDown == .dispatchCallControls(action: .mic, shortcut: CallControlsConfig.defaultMicShortcut),
-            "F18 + M must directly dispatch Call Controls Mic"
+            "F18 + Space must directly dispatch Call Controls Mic"
         )
-        _ = machine.handleKeyUp(keyCode: UInt16(kVK_ANSI_M), flags: [], userData: 0, timestampNs: 6_070_000_000)
+        _ = machine.handleKeyUp(keyCode: UInt16(kVK_Space), flags: [], userData: 0, timestampNs: 6_070_000_000)
         _ = machine.handleKeyUp(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], userData: 0, timestampNs: 6_100_000_000)
 
         // 5. Unmatched key ('L') + rollover (F18 released BEFORE L keyUp)

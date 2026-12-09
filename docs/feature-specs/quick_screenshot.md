@@ -106,7 +106,7 @@ struct QuickScreenshotConfig: Codable, Equatable, Sendable {
 ### Edge Cases & Pitfalls
 - **Retina coordinate mapping:** Always convert SwiftUI view coordinates to native `CGImage` pixel coordinates via the rendered image rect so 2x/3x Retina captures align pixel-perfectly.
 - **Stacked captures:** `isCaptureInFlight` must cover both global shortcut and Settings "Capture Now" triggers.
-- **Shortcut separation:** Uses `⌃ ⌥ ⌘ 5` so it never collides with macOS `⇧ ⌘ 5` or `ScreenOCR`'s `⇧ ⌘ 0`.
+- **Shortcut separation:** Uses `⌃ ⌥ ⌘ 5` so it never collides with macOS `⇧ ⌘ 5` or `ScreenOCR`'s `⌃ ⌥ ⌘ 0`.
 - **Disabled mid-flight:** If the module is disabled or Toolbox pauses while `screencapture` is open, discard the result and remove the temp file.
 
 ### Hardening Notes & Open Decisions

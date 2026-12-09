@@ -3,10 +3,10 @@
 > **Status:** Done · **Module:** `Modules/ScreenOCR/` · **Parent:** [Toolbox Feature Roadmap](../feature-roadmap.md)
 
 ### Purpose & User Value
-Often you need text locked inside a screenshot, YouTube tutorial, PDF scan, simulator screenshot, error dialog, or screen-share video call. **Screen OCR** binds a global shortcut (`⇧ ⌘ 0`) to drag-select any screen region, runs Apple's on-device `Vision` text & QR/barcode recognizer completely offline, and drops the extracted text straight onto your clipboard.
+Often you need text locked inside a screenshot, YouTube tutorial, PDF scan, simulator screenshot, error dialog, or screen-share video call. **Screen OCR** binds a global shortcut (`⌃ ⌥ ⌘ 0`) to drag-select any screen region, runs Apple's on-device `Vision` text & QR/barcode recognizer completely offline, and drops the extracted text straight onto your clipboard.
 
 ### User Flows & UX
-- **Capture Hotkey (`⇧ ⌘ 0`) or Menu/Settings Button:**
+- **Capture Hotkey (`⌃ ⌥ ⌘ 0`) or Menu/Settings Button:**
   - Invokes macOS's native interactive crosshair region selector (`/usr/sbin/screencapture -i -x`).
   - Dragging a box captures the region silently (`-x` disables camera shutter sound) and runs `ScreenOCREngine` asynchronously.
   - On success: copies recognized text (or decoded QR payload) to `NSPasteboard.general`, shows `HUDToast` with a snippet preview (e.g., `"Copied 4 lines"` or `"Copied QR URL"`), and appends to an in-memory **Recent Captures** list (up to 10 items, never persisted to disk for privacy).
