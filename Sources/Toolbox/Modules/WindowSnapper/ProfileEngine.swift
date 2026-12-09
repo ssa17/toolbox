@@ -99,6 +99,7 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
 @MainActor
 final class ProfileEngine: ObservableObject {
     @Published private(set) var isApplyingProfile: Bool = false
+    @Published private(set) var isRestoringWorkspace: Bool = false
     @Published private(set) var suggestedTopologyProfileID: String? = nil
     @Published private(set) var activeRulePlacements: [String: ProfileRulePlacementEntry] = [:]
 
@@ -118,8 +119,14 @@ final class ProfileEngine: ObservableObject {
     private(set) var lastDisplayWindowSnapshot: DisplayWindowSnapshot?
     private var isDisplayReconfigurationInFlight: Bool = false
     private var displaySnapshotWorkspaceObservers: [NSObjectProtocol] = []
+    private enum PendingAutoApplyState {
+        case idle
+        case inFlight(previousTopologyKey: String?)
+    }
+
     private var placementTrackerTask: Task<Void, Never>?
     private var applyGeneration: UInt64 = 0
+    private var pendingAutoApplyState: PendingAutoApplyState = .idle
     /// Called whenever the restore snapshot is stored, replaced, or cleared.
     /// The module uses this to keep restore-availability UI state in sync.
     var onRestoreSnapshotChanged: (@MainActor () -> Void)? = nil
@@ -137,7 +144,16 @@ final class ProfileEngine: ObservableObject {
         self.overlayController = overlayController
     }
 
-    func cancelInFlightApply() {
+    func cancelInFlightApply(revertPendingAutoTopology: Bool = false) {
+        if revertPendingAutoTopology,
+           case .inFlight(let previousKey) = pendingAutoApplyState {
+            lastAutoTriggeredTopologyKey = previousKey
+            DeveloperEventLog.shared.record(
+                .windowSnapper,
+                "Display reconfiguration interrupted profile apply; queued retry"
+            )
+        }
+        pendingAutoApplyState = .idle
         applyGeneration &+= 1
         isApplyingProfile = false
         placementTrackerTask?.cancel()
@@ -146,8 +162,10 @@ final class ProfileEngine: ObservableObject {
     }
 
     func stopAllWatchers() {
+        pendingAutoApplyState = .idle
         applyGeneration &+= 1
         isApplyingProfile = false
+        isRestoringWorkspace = false
         placementTrackerTask?.cancel()
         placementTrackerTask = nil
         activeRulePlacements.removeAll()
@@ -561,6 +579,74 @@ final class ProfileEngine: ObservableObject {
         return Array(coveringIDs.prefix(12)).reversed()
     }
 
+    static func fullWindowUndoIDsToRaiseOnRestore(
+        preVisibleUndoIDs: [String],
+        preProfileWindows: [WindowSnapUndoItem],
+        placedBundleIDs: Set<String>,
+        rehiddenBundleIDs: Set<String>
+    ) -> [String] {
+        guard !preVisibleUndoIDs.isEmpty, !placedBundleIDs.isEmpty else {
+            return []
+        }
+        let normalizedPlaced = Set(placedBundleIDs.map { $0.lowercased() })
+        let normalizedRehidden = Set(rehiddenBundleIDs.map { $0.lowercased() })
+        let windowsByID = Dictionary(uniqueKeysWithValues: preProfileWindows.map { ($0.id, $0) })
+
+        var lowestPlacedIndex: Int?
+        for (idx, undoID) in preVisibleUndoIDs.enumerated() {
+            if let item = windowsByID[undoID],
+               normalizedPlaced.contains(item.bundleIdentifier.lowercased()) {
+                lowestPlacedIndex = idx
+            }
+        }
+        guard let lowestPlacedIndex, lowestPlacedIndex > 0 else {
+            return []
+        }
+
+        let raiseIDs = preVisibleUndoIDs[0...lowestPlacedIndex].filter { undoID in
+            guard let item = windowsByID[undoID] else { return false }
+            let bid = item.bundleIdentifier.lowercased()
+            return !normalizedRehidden.contains(bid)
+        }
+        return Array(raiseIDs.prefix(16)).reversed()
+    }
+
+    static func mergedRestoreSnapshot(
+        existing: WorkspaceProfileRestoreSnapshot?,
+        incoming: WorkspaceProfileRestoreSnapshot
+    ) -> WorkspaceProfileRestoreSnapshot {
+        guard var merged = existing, merged.profileID == incoming.profileID else {
+            return incoming
+        }
+        for item in incoming.preProfileWindows {
+            let incomingElement = incoming.preProfileElementsByUndoID[item.id]
+            let alreadyExists = merged.preProfileWindows.contains { existingItem in
+                if let w1 = existingItem.windowNumber, let w2 = item.windowNumber, w1 == w2 {
+                    return true
+                }
+                if existingItem.pid == item.pid,
+                   let b1 = merged.preProfileElementsByUndoID[existingItem.id],
+                   let b2 = incomingElement,
+                   CFEqual(b1.element, b2.element) {
+                    return true
+                }
+                return false
+            }
+            if !alreadyExists {
+                merged.preProfileWindows.append(item)
+                if let incomingElement {
+                    merged.preProfileElementsByUndoID[item.id] = incomingElement
+                }
+            }
+        }
+        merged.unhiddenBundleIDs.formUnion(incoming.unhiddenBundleIDs)
+        return merged
+    }
+
+    func hasRestoreSnapshot(forProfileID profileID: String, config: WindowSnapperConfig) -> Bool {
+        config.activeProfileID == profileID && lastRestoreSnapshot?.profileID == profileID
+    }
+
     func canRestorePreviousWorkspace(forProfileID profileID: String, config: WindowSnapperConfig) -> Bool {
         config.restorePreviousWorkspaceOnShortcutToggle
             && config.activeProfileID == profileID
@@ -580,11 +666,13 @@ final class ProfileEngine: ObservableObject {
     }
 
     func restorePreviousWorkspace(completion: (@MainActor () -> Void)? = nil) {
-        guard let snapshot = lastRestoreSnapshot else {
+        guard !isRestoringWorkspace, let snapshot = lastRestoreSnapshot else {
             completion?()
             return
         }
+        isRestoringWorkspace = true
         lastRestoreSnapshot = nil
+        pendingAutoApplyState = .idle
         applyGeneration &+= 1
         isApplyingProfile = false
         placementTrackerTask?.cancel()
@@ -597,6 +685,14 @@ final class ProfileEngine: ObservableObject {
         cfg.activeProfileID = snapshot.previousActiveProfileID
         cfg.displayLayouts = snapshot.previousDisplayLayouts
         ConfigManager.shared.config.windowSnapper = cfg
+
+        if cfg.showSnapHUDToasts && !PermissionsManager.isRunningInDiagnosticMode {
+            HUDToast.shared.showLoading(
+                title: "Restoring layout",
+                subtitle: "Returning windows before \(snapshot.profileName)…",
+                tint: .indigo
+            )
+        }
 
         displayRegistry.refresh(gaps: cfg.gaps)
         let displays = displayRegistry.connectedDisplays
@@ -646,7 +742,7 @@ final class ProfileEngine: ObservableObject {
                 }
 
                 if !PermissionsManager.isRunningInDiagnosticMode {
-                    let undoIDsToRaise = Self.windowUndoIDsToRaiseOnRestore(
+                    let undoIDsToRaise = Self.fullWindowUndoIDsToRaiseOnRestore(
                         preVisibleUndoIDs: snapshot.preVisibleWindowUndoIDs,
                         preProfileWindows: snapshot.preProfileWindows,
                         placedBundleIDs: snapshot.placedBundleIDs,
@@ -680,6 +776,8 @@ final class ProfileEngine: ObservableObject {
                     }
                 }
 
+                self.isRestoringWorkspace = false
+
                 DeveloperEventLog.shared.record(
                     .windowSnapper,
                     "Restored workspace before '\(snapshot.profileName)'",
@@ -687,14 +785,22 @@ final class ProfileEngine: ObservableObject {
                 )
 
                 if cfg.showSnapHUDToasts {
+                    let subtitle: String? = restoredCount > 0
+                        ? "\(restoredCount) \(restoredCount == 1 ? "window" : "windows") restored"
+                        : nil
                     HUDToast.shared.show(
                         title: "Restored previous layout",
+                        subtitle: subtitle,
                         symbol: "arrow.uturn.backward.circle",
                         tint: .indigo
                     )
                 }
 
                 self.syncActiveProfileWatchers(config: ConfigManager.shared.config)
+                Task { @MainActor [weak weakSelf = self] in
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    weakSelf?.captureLiveDisplayWindowSnapshotIfSteady()
+                }
                 completion?()
             }
 
@@ -889,7 +995,14 @@ final class ProfileEngine: ObservableObject {
 
                 // Store snapshot BEFORE updating ConfigManager so reloadAll -> refreshRestoreAvailability()
                 // immediately observes the new restore snapshot for this active profile.
-                self.lastRestoreSnapshot = snapshot
+                if initialCfg.activeProfileID == profile.id {
+                    self.lastRestoreSnapshot = Self.mergedRestoreSnapshot(
+                        existing: self.lastRestoreSnapshot,
+                        incoming: snapshot
+                    )
+                } else {
+                    self.lastRestoreSnapshot = snapshot
+                }
 
                 // Phase B: Update config
                 var cfg = ConfigManager.shared.config.windowSnapper
@@ -1067,6 +1180,23 @@ final class ProfileEngine: ObservableObject {
                                     undoItems.append(undoItem)
                                     placedCount += 1
 
+                                    if var restoreSnap = self.lastRestoreSnapshot {
+                                        if let matchIdx = restoreSnap.preProfileWindows.firstIndex(where: { existingItem in
+                                            if let w1 = existingItem.windowNumber, let w2 = win.windowNumber, w1 == w2 {
+                                                return true
+                                            }
+                                            if existingItem.pid == win.pid,
+                                               let box = restoreSnap.preProfileElementsByUndoID[existingItem.id],
+                                               CFEqual(box.element, win.elementBox.element) {
+                                                return true
+                                            }
+                                            return false
+                                        }) {
+                                            restoreSnap.preProfileWindows[matchIdx].afterFrameAX = execResult.appliedFrameAX
+                                            self.lastRestoreSnapshot = restoreSnap
+                                        }
+                                    }
+
                                     if self.applyGeneration == gen, execResult.clampedForMinSize {
                                         self.activeRulePlacements[rule.id]?.lastClampedFramesByIndex[idx] = execResult.appliedFrameAX
                                     }
@@ -1119,6 +1249,7 @@ final class ProfileEngine: ObservableObject {
 
                 group.notify(queue: .main) { [weak self] in
                     guard let self, self.applyGeneration == gen else { return }
+                    self.pendingAutoApplyState = .idle
                     self.isApplyingProfile = false
 
                     if !undoItems.isEmpty {
@@ -1677,6 +1808,7 @@ final class ProfileEngine: ObservableObject {
         swapExternalDisplays: Bool
     ) {
         guard !connectedDisplays.isEmpty else { return }
+        pendingAutoApplyState = .idle
         lastAutoTriggeredTopologyKey = Self.topologyKey(
             for: connectedDisplays,
             swapExternalDisplays: swapExternalDisplays
@@ -1976,6 +2108,11 @@ final class ProfileEngine: ObservableObject {
                 newTopologyKey: topologyKey,
                 previousTopologyKey: previousKey
             ) {
+                DeveloperEventLog.shared.record(
+                    .windowSnapper,
+                    "Skipped auto-apply on display disconnect for '\(autoProfile.name)'",
+                    detail: "displays: \(previousDisplays.count) -> \(connectedDisplays.count)"
+                )
                 let unsetDisplays = Self.unsetSurvivingDisplays(
                     profile: autoProfile,
                     previousConnected: previousDisplays,
@@ -2004,6 +2141,12 @@ final class ProfileEngine: ObservableObject {
                 return
             }
             cancelInFlightApply()
+            pendingAutoApplyState = .inFlight(previousTopologyKey: previousKey)
+            DeveloperEventLog.shared.record(
+                .windowSnapper,
+                "Auto-applying profile '\(autoProfile.name)' on display change",
+                detail: "displays: \(previousDisplays.count) -> \(connectedDisplays.count)"
+            )
             applyProfile(autoProfile, onPushUndoBatch: onPushUndoBatch)
             return
         }
@@ -2023,6 +2166,12 @@ final class ProfileEngine: ObservableObject {
                     )
                 case .autoApply:
                     cancelInFlightApply()
+                    pendingAutoApplyState = .inFlight(previousTopologyKey: previousKey)
+                    DeveloperEventLog.shared.record(
+                        .windowSnapper,
+                        "Auto-applying topology-bound profile '\(profile.name)'",
+                        detail: "displays: \(previousDisplays.count) -> \(connectedDisplays.count)"
+                    )
                     applyProfile(profile, onPushUndoBatch: onPushUndoBatch)
                 }
                 return

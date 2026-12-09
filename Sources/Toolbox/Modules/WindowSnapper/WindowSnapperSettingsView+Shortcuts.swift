@@ -251,7 +251,7 @@ extension WindowSnapperSettingsView {
     var restoreProfileShortcutSettingRow: some View {
         SettingRow(
             "Press again to restore previous layout",
-            subtitle: "First press (shortcut, Apply button, or status bar menu) opens this workspace; pressing it again returns windows and hidden apps to how they were before."
+            subtitle: "Pressing a profile's shortcut again returns windows and hidden apps to how they were before. Active profiles also keep a dedicated Restore button."
         ) {
             Toggle("", isOn: $configManager.config.windowSnapper.restorePreviousWorkspaceOnShortcutToggle)
                 .labelsHidden()

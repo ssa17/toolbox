@@ -94,15 +94,6 @@ extension WindowSnapperSettingsView {
                     } label: {
                         Label("Save", systemImage: "checkmark")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .pointerCursor()
-
-                    Button {
-                        saveEditingProfileDraft(andApply: true)
-                    } label: {
-                        Label("Save & Apply", systemImage: "play.fill")
-                    }
                     .buttonStyle(.toolboxProminent)
                     .controlSize(.regular)
                     .pointerCursor()
@@ -142,15 +133,6 @@ extension WindowSnapperSettingsView {
                             saveEditingProfileDraft()
                         } label: {
                             Label("Save", systemImage: "checkmark")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .pointerCursor()
-
-                        Button {
-                            saveEditingProfileDraft(andApply: true)
-                        } label: {
-                            Label("Save & Apply", systemImage: "play.fill")
                         }
                         .buttonStyle(.toolboxProminent)
                         .controlSize(.regular)

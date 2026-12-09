@@ -61,6 +61,7 @@ final class DisplayRegistry: ObservableObject {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    self.reconcileLiveLockSleepState()
                     guard !self.isScreenLocked && !self.isDisplayAsleep else { return }
                     self.scheduleDebouncedRefresh(
                         delay: Self.debounceDelay(inUnlockSettleWindow: Date() < self.wakeOrUnlockSettleUntil)
@@ -228,6 +229,65 @@ final class DisplayRegistry: ObservableObject {
         return (nextLocked, nextAsleep, !nextLocked && !nextAsleep)
     }
 
+    nonisolated static func reconciledLockSleepState(
+        isScreenLocked: Bool,
+        isDisplayAsleep: Bool,
+        liveSessionLocked: Bool?,
+        liveMainDisplayAsleep: Bool?
+    ) -> (isScreenLocked: Bool, isDisplayAsleep: Bool) {
+        let nextLocked = (isScreenLocked && liveSessionLocked == false) ? false : isScreenLocked
+        let nextAsleep = (isDisplayAsleep && liveMainDisplayAsleep == false) ? false : isDisplayAsleep
+        return (nextLocked, nextAsleep)
+    }
+
+    nonisolated static func liveConsoleSessionLocked() -> Bool? {
+        guard let dict = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+            return nil
+        }
+        let screenLocked: Bool = {
+            if let flag = dict["CGSSessionScreenIsLocked"] as? Bool {
+                return flag
+            }
+            if let num = dict["CGSSessionScreenIsLocked"] as? NSNumber {
+                return num.boolValue
+            }
+            return false
+        }()
+        let onConsole: Bool = {
+            if let flag = dict["kCGSSessionOnConsoleKey"] as? Bool {
+                return flag
+            }
+            if let num = dict["kCGSSessionOnConsoleKey"] as? NSNumber {
+                return num.boolValue
+            }
+            return true
+        }()
+        return screenLocked || !onConsole
+    }
+
+    nonisolated static func liveMainDisplayAsleep() -> Bool? {
+        let mainID = CGMainDisplayID()
+        guard mainID != kCGNullDirectDisplay else {
+            return nil
+        }
+        return CGDisplayIsAsleep(mainID) != 0
+    }
+
+    private func reconcileLiveLockSleepState() {
+        guard !PermissionsManager.isRunningInDiagnosticMode,
+              isScreenLocked || isDisplayAsleep else {
+            return
+        }
+        let reconciled = Self.reconciledLockSleepState(
+            isScreenLocked: isScreenLocked,
+            isDisplayAsleep: isDisplayAsleep,
+            liveSessionLocked: Self.liveConsoleSessionLocked(),
+            liveMainDisplayAsleep: Self.liveMainDisplayAsleep()
+        )
+        isScreenLocked = reconciled.isScreenLocked
+        isDisplayAsleep = reconciled.isDisplayAsleep
+    }
+
     private func handleSessionActiveOrWake(isLock: Bool) {
         let next = Self.nextLockSleepStateOnActiveOrWake(
             isScreenLocked: isScreenLocked,
@@ -236,8 +296,9 @@ final class DisplayRegistry: ObservableObject {
         )
         isScreenLocked = next.isScreenLocked
         isDisplayAsleep = next.isDisplayAsleep
+        reconcileLiveLockSleepState()
         wakeOrUnlockSettleUntil = Date().addingTimeInterval(2.5)
-        if next.shouldScheduleReconcile {
+        if !isScreenLocked && !isDisplayAsleep {
             scheduleDebouncedRefresh(delay: 1.5)
         }
     }
@@ -287,6 +348,7 @@ final class DisplayRegistry: ObservableObject {
         if flags.contains(.removeFlag), let existing = liveSignatureCache[displayID] {
             disconnectedSignatureCache[displayID] = existing
         }
+        reconcileLiveLockSleepState()
         guard !isScreenLocked && !isDisplayAsleep else {
             return
         }
@@ -311,6 +373,7 @@ final class DisplayRegistry: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.reconcileLiveLockSleepState()
                 guard !self.isScreenLocked && !self.isDisplayAsleep else { return }
                 self.didAnnounceReconfigForCurrentBurst = false
                 let currentOnline = Set(Self.onlineDisplayIDs())
@@ -329,6 +392,7 @@ final class DisplayRegistry: ObservableObject {
                         let changed = self.applyDisplayConnectMode(fullCfg.windowSnapper.displayConnectMode)
                         if changed {
                             self.suppressModeEnforcementUntil = Date().addingTimeInterval(2.5)
+                            self.scheduleDebouncedRefresh(delay: 1.5)
                             return
                         }
                     }

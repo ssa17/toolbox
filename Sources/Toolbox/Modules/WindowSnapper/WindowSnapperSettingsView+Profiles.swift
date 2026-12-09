@@ -254,7 +254,7 @@ extension WindowSnapperSettingsView {
         uiState.draftAutoApplyOnConnect = (configManager.config.windowSnapper.autoApplyProfileID == copy.id)
     }
 
-    func saveEditingProfileDraft(andApply: Bool = false) {
+    func saveEditingProfileDraft() {
         guard var draft = uiState.editingProfileDraft else { return }
         let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -282,16 +282,12 @@ extension WindowSnapperSettingsView {
         uiState.isCreatingNewProfile = false
         uiState.showProfileTemplatePicker = false
         uiState.showProfileBehaviorOptions = false
-        if andApply {
-            module.applyProfileDirectly(draft)
-        } else {
-            HUDToast.shared.show(
-                title: "Saved \(draft.name)",
-                subtitle: "Ready to apply",
-                symbol: "checkmark.circle.fill",
-                tint: .green
-            )
-        }
+        HUDToast.shared.show(
+            title: "Saved \(draft.name)",
+            subtitle: "Ready to apply",
+            symbol: "checkmark.circle.fill",
+            tint: .green
+        )
     }
 
     func cancelEditingProfileDraft() {
@@ -487,6 +483,7 @@ extension WindowSnapperSettingsView {
         let canRestore = module.restoreAvailableProfileID == profile.id
         let isAutoApply = configManager.config.windowSnapper.autoApplyProfileID == profile.id
         let isActive = configManager.config.windowSnapper.activeProfileID == profile.id
+        let isBusy = profileEngine.isApplyingProfile || profileEngine.isRestoringWorkspace
 
         return HStack(spacing: 6) {
             Button("Edit") {
@@ -496,8 +493,29 @@ extension WindowSnapperSettingsView {
             .controlSize(.regular)
             .pointerCursor()
 
+            if canRestore || (profileEngine.isRestoringWorkspace && isActive) {
+                Button {
+                    module.restorePreviousWorkspace()
+                } label: {
+                    if profileEngine.isRestoringWorkspace && isActive {
+                        HStack(spacing: 5) {
+                            ProgressView()
+                                .controlSize(.mini)
+                            Text("Restoring…")
+                        }
+                    } else {
+                        Label("Restore", systemImage: "arrow.uturn.backward")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .help("Restore windows and hidden apps to their previous layout")
+                .disabled(isBusy)
+                .pointerCursor(!isBusy)
+            }
+
             Button {
-                module.applyProfile(profile)
+                module.applyProfileDirectly(profile)
             } label: {
                 if profileEngine.isApplyingProfile && isActive {
                     HStack(spacing: 5) {
@@ -506,13 +524,13 @@ extension WindowSnapperSettingsView {
                         Text("Applying…")
                     }
                 } else {
-                    Text(canRestore ? "Restore" : "Apply")
+                    Text("Apply")
                 }
             }
             .buttonStyle(.toolboxProminent)
             .controlSize(.regular)
-            .disabled(profileEngine.isApplyingProfile)
-            .pointerCursor(!profileEngine.isApplyingProfile)
+            .disabled(isBusy)
+            .pointerCursor(!isBusy)
 
             Menu {
                 Button {

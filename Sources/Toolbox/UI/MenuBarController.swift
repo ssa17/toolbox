@@ -1506,7 +1506,7 @@ struct MenuBarPopoverView: View {
                             HStack(spacing: 6) {
                                 Button {
                                     onClosePopover(false)
-                                    windowSnapper.applyProfile(profile)
+                                    windowSnapper.applyProfileDirectly(profile)
                                 } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: profile.symbolName)
@@ -1520,14 +1520,6 @@ struct MenuBarPopoverView: View {
                                                 .fill(Color.green)
                                                 .frame(width: 5, height: 5)
                                         }
-                                        if canRestore {
-                                            Text("Restore")
-                                                .toolboxFont(.caption2.weight(.semibold))
-                                                .foregroundStyle(ToolboxTheme.readableAccentText(for: .indigo))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(Color.primary.opacity(0.08), in: Capsule())
-                                        }
                                         Spacer()
                                         if !profile.shortcut.isEmpty {
                                             ShortcutPill(text: profile.shortcut.displayString)
@@ -1537,11 +1529,29 @@ struct MenuBarPopoverView: View {
                                     .padding(.vertical, 5)
                                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
                                 }
-                                .help(canRestore ? "Restore previous workspace" : "Activate profile")
+                                .help("Apply profile")
                                 .buttonStyle(.plain)
                                 .focusEffectDisabled()
                                 .pointerCursor(isAppEnabled && p.windowProfiles > 0.99)
                                 .menuRowHover(cornerRadius: 6)
+
+                                if canRestore {
+                                    Button {
+                                        onClosePopover(false)
+                                        windowSnapper.restorePreviousWorkspace()
+                                    } label: {
+                                        Image(systemName: "arrow.uturn.backward")
+                                            .toolboxFont(.caption.weight(.medium))
+                                            .foregroundStyle(ToolboxTheme.readableAccentText(for: .indigo))
+                                            .frame(width: 26, height: 24)
+                                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .focusEffectDisabled()
+                                    .help("Restore previous workspace")
+                                    .pointerCursor(isAppEnabled && p.windowProfiles > 0.99)
+                                    .menuRowHover(cornerRadius: 6)
+                                }
 
                                 Button {
                                     windowSnapper.previewProfile(profile)

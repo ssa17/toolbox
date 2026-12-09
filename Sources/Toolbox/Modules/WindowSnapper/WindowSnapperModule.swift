@@ -505,7 +505,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
         displayRegistry.onDisplaysReconfigurationBegan = { [weak self] isRemoved in
             guard let self else { return }
             self.glassPaneController.dismiss()
-            self.profileEngine.cancelInFlightApply()
+            self.profileEngine.cancelInFlightApply(revertPendingAutoTopology: true)
             self.profileEngine.noteDisplayReconfigurationBegan()
             if self.isRunning,
                ConfigManager.shared.config.general.appEnabled,
@@ -679,7 +679,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
         let cfg = ConfigManager.shared.config.windowSnapper
         let available: String?
         if let activeID = cfg.activeProfileID,
-           profileEngine.canRestorePreviousWorkspace(forProfileID: activeID, config: cfg) {
+           profileEngine.hasRestoreSnapshot(forProfileID: activeID, config: cfg) {
             available = activeID
         } else {
             available = nil
@@ -1857,7 +1857,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     }
 
     /// Applies a profile unconditionally without toggle-restoring the previous workspace
-    /// (used by Save & Apply in the Profile Editor).
+    /// (used by the Apply button and status bar menu).
     func applyProfileDirectly(_ profile: WorkspaceProfile) {
         glassPaneController.dismiss()
         guard ensureAccessibilityForAction() else { return }
@@ -1865,6 +1865,12 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
         profileEngine.applyProfile(profile) { [weak self] batch in
             self?.recordBatchInPreSnapStore(batch)
         }
+    }
+
+    func restorePreviousWorkspace() {
+        glassPaneController.dismiss()
+        guard ensureAccessibilityForAction() else { return }
+        profileEngine.restorePreviousWorkspace()
     }
 
     func triggerProfileShortcut(_ profile: WorkspaceProfile) {

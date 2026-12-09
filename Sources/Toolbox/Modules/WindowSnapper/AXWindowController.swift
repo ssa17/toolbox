@@ -31,7 +31,7 @@ struct WindowSnapUndoItem: Codable, Equatable, Identifiable, Sendable {
     let appName: String
     let windowTitle: String
     let initialFrameAX: CGRect
-    let afterFrameAX: CGRect
+    var afterFrameAX: CGRect
     let displaySignature: DisplaySignature?
     let zoneName: String
     let timestamp: Date
@@ -1465,6 +1465,36 @@ final class AXWindowController: @unchecked Sendable {
         }
     }
 
+    static func clampedRestoreFrame(
+        initialFrameAX: CGRect,
+        displays: [ConnectedDisplay]
+    ) -> (frameAX: CGRect, targetDisplay: ConnectedDisplay?) {
+        guard !displays.isEmpty else {
+            return (initialFrameAX, nil)
+        }
+        let targetCenter = CGPoint(x: initialFrameAX.midX, y: initialFrameAX.midY)
+        if let containing = displays.first(where: { $0.frameAX.contains(targetCenter) }) {
+            return (initialFrameAX, containing)
+        }
+        if let bestIntersecting = displays
+            .compactMap({ disp -> (display: ConnectedDisplay, area: CGFloat)? in
+                let inter = disp.frameAX.intersection(initialFrameAX)
+                guard !inter.isNull, inter.width > 0, inter.height > 0 else { return nil }
+                return (disp, inter.width * inter.height)
+            })
+            .max(by: { $0.area < $1.area })?.display {
+            return (initialFrameAX, bestIntersecting)
+        }
+
+        let fallback = displays.first(where: \.isMain) ?? displays[0]
+        let usable = fallback.usableAX
+        let w = min(initialFrameAX.width, usable.width)
+        let h = min(initialFrameAX.height, usable.height)
+        let x = min(max(initialFrameAX.minX, usable.minX), usable.maxX - w)
+        let y = min(max(initialFrameAX.minY, usable.minY), usable.maxY - h)
+        return (CGRect(x: x, y: y, width: w, height: h), fallback)
+    }
+
     func restoreUndoBatch(
         _ batch: WindowSnapUndoBatch,
         displays: [ConnectedDisplay],
@@ -1477,36 +1507,68 @@ final class AXWindowController: @unchecked Sendable {
 
         axQueue.async { [weak self] in
             var remoteRestored = 0
+            var verifyQueue: [(element: AXUIElement, targetFrameAX: CGRect, usableAX: CGRect, targetDisplayFrameAX: CGRect?)] = []
             if let self {
                 for item in remoteItems {
                     guard let targetElement = self.resolveElement(for: item, overrideElements: overrideElements) else {
                         continue
                     }
-                    let targetCenter = CGPoint(x: item.initialFrameAX.midX, y: item.initialFrameAX.midY)
-                    let targetDisplay = displays.first { $0.frameAX.contains(targetCenter) }
-                        ?? displays.first(where: \.isMain)
-                        ?? displays.first
-                    let usableAX = targetDisplay?.usableAX ?? item.initialFrameAX
+                    let clamped = Self.clampedRestoreFrame(initialFrameAX: item.initialFrameAX, displays: displays)
+                    let targetFrameAX = clamped.frameAX
+                    let targetDisplay = clamped.targetDisplay
+                    let usableAX = targetDisplay?.usableAX ?? targetFrameAX
                     let currentFrame = Self.copyFrameAX(of: targetElement) ?? item.afterFrameAX
-                    if abs(currentFrame.minX - item.initialFrameAX.minX) <= 2.0
-                        && abs(currentFrame.minY - item.initialFrameAX.minY) <= 2.0
-                        && abs(currentFrame.width - item.initialFrameAX.width) <= 2.0
-                        && abs(currentFrame.height - item.initialFrameAX.height) <= 2.0 {
+                    if abs(currentFrame.minX - targetFrameAX.minX) <= 2.0
+                        && abs(currentFrame.minY - targetFrameAX.minY) <= 2.0
+                        && abs(currentFrame.width - targetFrameAX.width) <= 2.0
+                        && abs(currentFrame.height - targetFrameAX.height) <= 2.0 {
                         remoteRestored += 1
                         continue
                     }
                     let sourceDisplay = displays.first {
                         $0.frameAX.contains(CGPoint(x: currentFrame.midX, y: currentFrame.midY))
                     }
-                    if Self.applyFrameSequenceSync(
+                    if let result = Self.applyFrameSequenceSync(
                         to: targetElement,
                         currentFrameAX: currentFrame,
-                        targetFrameAX: item.initialFrameAX,
+                        targetFrameAX: targetFrameAX,
                         usableAXRect: usableAX,
                         sourceDisplayFrameAX: sourceDisplay?.frameAX,
                         targetDisplayFrameAX: targetDisplay?.frameAX
-                    ) != nil {
+                    ) {
                         remoteRestored += 1
+                        let actual = result.appliedFrameAX
+                        let needsRetry = !result.clampedForMinSize && (
+                            abs(actual.minX - targetFrameAX.minX) > 14.0
+                                || abs(actual.minY - targetFrameAX.minY) > 14.0
+                                || abs(actual.width - targetFrameAX.width) > 14.0
+                                || abs(actual.height - targetFrameAX.height) > 14.0
+                        )
+                        if needsRetry {
+                            verifyQueue.append((
+                                element: targetElement,
+                                targetFrameAX: targetFrameAX,
+                                usableAX: usableAX,
+                                targetDisplayFrameAX: targetDisplay?.frameAX
+                            ))
+                        }
+                    }
+                }
+                if !verifyQueue.isEmpty {
+                    Thread.sleep(forTimeInterval: 0.16)
+                    for entry in verifyQueue {
+                        let currentFrame = Self.copyFrameAX(of: entry.element) ?? entry.targetFrameAX
+                        let sourceDisplay = displays.first {
+                            $0.frameAX.contains(CGPoint(x: currentFrame.midX, y: currentFrame.midY))
+                        }
+                        _ = Self.applyFrameSequenceSync(
+                            to: entry.element,
+                            currentFrameAX: currentFrame,
+                            targetFrameAX: entry.targetFrameAX,
+                            usableAXRect: entry.usableAX,
+                            sourceDisplayFrameAX: sourceDisplay?.frameAX,
+                            targetDisplayFrameAX: entry.targetDisplayFrameAX
+                        )
                     }
                 }
                 self.removeCachedElements(for: batch.items.map(\.id))
@@ -1516,14 +1578,12 @@ final class AXWindowController: @unchecked Sendable {
             Task { @MainActor in
                 var selfRestored = 0
                 for item in selfItems {
-                    let targetCenter = CGPoint(x: item.initialFrameAX.midX, y: item.initialFrameAX.midY)
-                    let targetDisplay = displays.first { $0.frameAX.contains(targetCenter) }
-                        ?? displays.first(where: \.isMain)
-                        ?? displays.first
-                    let usableAX = targetDisplay?.usableAX ?? item.initialFrameAX
+                    let clamped = Self.clampedRestoreFrame(initialFrameAX: item.initialFrameAX, displays: displays)
+                    let targetFrameAX = clamped.frameAX
+                    let usableAX = clamped.targetDisplay?.usableAX ?? targetFrameAX
                     if Self.applySelfWindowFrameMainActor(
                         windowNumber: item.windowNumber,
-                        targetFrameAX: item.initialFrameAX,
+                        targetFrameAX: targetFrameAX,
                         usableAXRect: usableAX
                     ) != nil {
                         selfRestored += 1
@@ -1550,7 +1610,13 @@ final class AXWindowController: @unchecked Sendable {
                 return cached.element
             }
         }
-        let windows = windowsForAppSync(pid: item.pid)
+        let rawWindows = windowsForAppSync(pid: item.pid)
+        let cgEntries = Self.onScreenLayerZeroWindows().filter { $0.ownerPID == item.pid }
+        let windows = Self.enrichWindows(rawWindows, withCGEntries: cgEntries)
+        if let targetNumber = item.windowNumber,
+           let byWindowNumber = windows.first(where: { $0.windowNumber == targetNumber }) {
+            return byWindowNumber.elementBox.element
+        }
         if let byFrame = windows.first(where: { win in
             abs(win.frameAX.minX - item.afterFrameAX.minX) <= 24
                 && abs(win.frameAX.minY - item.afterFrameAX.minY) <= 24
@@ -1563,7 +1629,10 @@ final class AXWindowController: @unchecked Sendable {
            let byTitle = windows.first(where: { $0.title == item.windowTitle }) {
             return byTitle.elementBox.element
         }
-        return windows.first?.elementBox.element
+        if windows.count == 1 && item.windowNumber == nil {
+            return windows[0].elementBox.element
+        }
+        return nil
     }
 
     static func onScreenLayerZeroWindows() -> [CGWindowLayerZeroEntry] {

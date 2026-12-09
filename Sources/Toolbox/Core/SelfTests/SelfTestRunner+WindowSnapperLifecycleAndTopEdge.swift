@@ -206,8 +206,9 @@ extension SelfTestRunner {
         )
         toggleTestCfg.restorePreviousWorkspaceOnShortcutToggle = false
         expect(
-            !testProfileEngine.canRestorePreviousWorkspace(forProfileID: profile.id, config: toggleTestCfg),
-            "canRestorePreviousWorkspace must be false when restorePreviousWorkspaceOnShortcutToggle is disabled"
+            !testProfileEngine.canRestorePreviousWorkspace(forProfileID: profile.id, config: toggleTestCfg)
+                && testProfileEngine.hasRestoreSnapshot(forProfileID: profile.id, config: toggleTestCfg),
+            "canRestorePreviousWorkspace must respect restorePreviousWorkspaceOnShortcutToggle while hasRestoreSnapshot stays true for explicit Restore button"
         )
         toggleTestCfg.restorePreviousWorkspaceOnShortcutToggle = true
         toggleTestCfg.activeProfileID = "different-profile-id"
@@ -270,6 +271,153 @@ extension SelfTestRunner {
         expect(
             emptyRaise.isEmpty,
             "windowUndoIDsToRaiseOnRestore must return empty when placed app was not previously visible"
+        )
+
+        // Full z-order restore including interleaved placed windows
+        let interleavedItems = [
+            makeUndoItem(id: "z1-placed-top", bundleID: "com.google.Chrome"),
+            makeUndoItem(id: "z2-hidden", bundleID: "com.example.hidden"),
+            makeUndoItem(id: "z3-slack", bundleID: "com.tinyspeck.slackmacgap"),
+            makeUndoItem(id: "z4-placed-low", bundleID: "com.jetbrains.intellij"),
+            makeUndoItem(id: "z5-below", bundleID: "com.apple.Terminal")
+        ]
+        let fullRaiseOrder = ProfileEngine.fullWindowUndoIDsToRaiseOnRestore(
+            preVisibleUndoIDs: interleavedItems.map(\.id),
+            preProfileWindows: interleavedItems,
+            placedBundleIDs: ["com.google.Chrome", "com.jetbrains.intellij"],
+            rehiddenBundleIDs: ["com.example.hidden"]
+        )
+        expect(
+            fullRaiseOrder == ["z4-placed-low", "z3-slack", "z1-placed-top"],
+            "fullWindowUndoIDsToRaiseOnRestore must preserve interleaved covering + placed order back-to-front while skipping rehidden apps (got \(fullRaiseOrder))"
+        )
+        let frontmostOnlyRaise = ProfileEngine.fullWindowUndoIDsToRaiseOnRestore(
+            preVisibleUndoIDs: interleavedItems.map(\.id),
+            preProfileWindows: interleavedItems,
+            placedBundleIDs: ["com.google.Chrome"],
+            rehiddenBundleIDs: []
+        )
+        expect(
+            frontmostOnlyRaise.isEmpty,
+            "fullWindowUndoIDsToRaiseOnRestore must return empty when single placed window was already frontmost"
+        )
+
+        // Merged restore snapshot on re-apply
+        let origChromeItem = WindowSnapUndoItem(
+            id: "orig-chrome",
+            pid: 201,
+            windowNumber: 901,
+            bundleIdentifier: "com.google.Chrome",
+            appName: "Google Chrome",
+            windowTitle: "Work",
+            initialFrameAX: CGRect(x: 40, y: 40, width: 900, height: 700),
+            afterFrameAX: CGRect(x: 0, y: 25, width: 720, height: 875),
+            displaySignature: mainDisp.signature,
+            zoneName: "Pre-Profile"
+        )
+        let newSlackItem = WindowSnapUndoItem(
+            id: "new-slack",
+            pid: 202,
+            windowNumber: 902,
+            bundleIdentifier: "com.tinyspeck.slackmacgap",
+            appName: "Slack",
+            windowTitle: "General",
+            initialFrameAX: CGRect(x: 100, y: 100, width: 800, height: 600),
+            afterFrameAX: CGRect(x: 100, y: 100, width: 800, height: 600),
+            displaySignature: mainDisp.signature,
+            zoneName: "Pre-Profile"
+        )
+        let duplicateChromeItem = WindowSnapUndoItem(
+            id: "dup-chrome",
+            pid: 201,
+            windowNumber: 901,
+            bundleIdentifier: "com.google.Chrome",
+            appName: "Google Chrome",
+            windowTitle: "Work",
+            initialFrameAX: CGRect(x: 0, y: 25, width: 720, height: 875),
+            afterFrameAX: CGRect(x: 0, y: 25, width: 720, height: 875),
+            displaySignature: mainDisp.signature,
+            zoneName: "Pre-Profile"
+        )
+        let existingSnap = WorkspaceProfileRestoreSnapshot(
+            profileID: "p-same",
+            profileName: "Same",
+            previousActiveProfileID: "p-prev",
+            previousDisplayLayouts: [],
+            preProfileWindows: [origChromeItem],
+            preProfileElementsByUndoID: [:],
+            preVisibleWindowUndoIDs: ["orig-chrome"],
+            placedBundleIDs: ["com.google.Chrome"],
+            unminimizedElements: [],
+            unhiddenBundleIDs: ["com.apple.Notes"],
+            newlyLaunchedBundleIDs: [],
+            wasToolboxMainWindowVisible: false,
+            previouslyFrontmostBundleID: "com.apple.Finder"
+        )
+        let incomingSameSnap = WorkspaceProfileRestoreSnapshot(
+            profileID: "p-same",
+            profileName: "Same",
+            previousActiveProfileID: nil,
+            previousDisplayLayouts: [],
+            preProfileWindows: [duplicateChromeItem, newSlackItem],
+            preProfileElementsByUndoID: [:],
+            preVisibleWindowUndoIDs: ["dup-chrome", "new-slack"],
+            placedBundleIDs: [],
+            unminimizedElements: [],
+            unhiddenBundleIDs: ["com.tinyspeck.slackmacgap"],
+            newlyLaunchedBundleIDs: [],
+            wasToolboxMainWindowVisible: true,
+            previouslyFrontmostBundleID: "com.google.Chrome"
+        )
+        let mergedSame = ProfileEngine.mergedRestoreSnapshot(existing: existingSnap, incoming: incomingSameSnap)
+        expect(
+            mergedSame.previousActiveProfileID == "p-prev"
+                && mergedSame.previouslyFrontmostBundleID == "com.apple.Finder"
+                && mergedSame.preProfileWindows.map(\.id) == ["orig-chrome", "new-slack"]
+                && mergedSame.preProfileWindows[0].initialFrameAX == origChromeItem.initialFrameAX
+                && mergedSame.unhiddenBundleIDs == ["com.apple.Notes", "com.tinyspeck.slackmacgap"],
+            "mergedRestoreSnapshot must preserve original frames/metadata and append unseen windows when re-applying the same profile"
+        )
+        let incomingOtherSnap = WorkspaceProfileRestoreSnapshot(
+            profileID: "p-other",
+            profileName: "Other",
+            previousActiveProfileID: "p-same",
+            previousDisplayLayouts: [],
+            preProfileWindows: [newSlackItem],
+            preProfileElementsByUndoID: [:],
+            preVisibleWindowUndoIDs: ["new-slack"],
+            placedBundleIDs: [],
+            unminimizedElements: [],
+            unhiddenBundleIDs: [],
+            newlyLaunchedBundleIDs: [],
+            wasToolboxMainWindowVisible: false,
+            previouslyFrontmostBundleID: "com.tinyspeck.slackmacgap"
+        )
+        let replacedOther = ProfileEngine.mergedRestoreSnapshot(existing: existingSnap, incoming: incomingOtherSnap)
+        expect(
+            replacedOther.profileID == "p-other" && replacedOther.preProfileWindows.map(\.id) == ["new-slack"],
+            "mergedRestoreSnapshot must replace snapshot when switching to a different profile ID"
+        )
+
+        // Restore frame clamping for connected vs disconnected displays
+        let connectedFrame = CGRect(x: 120, y: 60, width: 800, height: 600)
+        let clampedOnConnected = AXWindowController.clampedRestoreFrame(
+            initialFrameAX: connectedFrame,
+            displays: [mainDisp]
+        )
+        expect(
+            clampedOnConnected.frameAX == connectedFrame && clampedOnConnected.targetDisplay?.displayID == mainDisp.displayID,
+            "clampedRestoreFrame must preserve frame when target display is still connected"
+        )
+        let offscreenDisconnectedFrame = CGRect(x: -2560, y: 120, width: 1800, height: 1100)
+        let clampedFallback = AXWindowController.clampedRestoreFrame(
+            initialFrameAX: offscreenDisconnectedFrame,
+            displays: [mainDisp]
+        )
+        expect(
+            clampedFallback.targetDisplay?.displayID == mainDisp.displayID
+                && mainDisp.usableAX.contains(clampedFallback.frameAX),
+            "clampedRestoreFrame must clamp off-screen frame from a disconnected display inside fallback usableAX (got \(clampedFallback.frameAX))"
         )
 
         let selfPID = ProcessInfo.processInfo.processIdentifier

@@ -435,6 +435,38 @@ extension SelfTestRunner {
             "DisplayRegistry must clear sleep state on unlock for clamshell wake and defer reconcile until unlocked"
         )
 
+        let clearedLock = DisplayRegistry.reconciledLockSleepState(
+            isScreenLocked: true,
+            isDisplayAsleep: false,
+            liveSessionLocked: false,
+            liveMainDisplayAsleep: false
+        )
+        let clearedSleep = DisplayRegistry.reconciledLockSleepState(
+            isScreenLocked: false,
+            isDisplayAsleep: true,
+            liveSessionLocked: false,
+            liveMainDisplayAsleep: false
+        )
+        let preservedWhenLockedOrNil = DisplayRegistry.reconciledLockSleepState(
+            isScreenLocked: true,
+            isDisplayAsleep: true,
+            liveSessionLocked: true,
+            liveMainDisplayAsleep: nil
+        )
+        let neverFlipsFalseToTrue = DisplayRegistry.reconciledLockSleepState(
+            isScreenLocked: false,
+            isDisplayAsleep: false,
+            liveSessionLocked: true,
+            liveMainDisplayAsleep: true
+        )
+        expect(
+            !clearedLock.isScreenLocked && !clearedLock.isDisplayAsleep
+                && !clearedSleep.isScreenLocked && !clearedSleep.isDisplayAsleep
+                && preservedWhenLockedOrNil.isScreenLocked && preservedWhenLockedOrNil.isDisplayAsleep
+                && !neverFlipsFalseToTrue.isScreenLocked && !neverFlipsFalseToTrue.isDisplayAsleep,
+            "DisplayRegistry.reconciledLockSleepState must clear stale lock/sleep flags when live session is unlocked/awake without overriding active suppression"
+        )
+
         let seededEngine = ProfileEngine(axController: AXWindowController())
         let seededDisplay = ConnectedDisplay(
             displayID: 42,
@@ -577,6 +609,37 @@ extension SelfTestRunner {
                 && autoApplyEngine.lastAutoTriggeredTopologyKey == ProfileEngine.topologyKey(for: [seededDisplay], swapExternalDisplays: false)
                 && autoApplyEngine.lastObservedConnectedDisplays == [seededDisplay],
             "handleDisplaysReconfigured must skip auto-apply on display-count reduction while still recording the new topology and displays"
+        )
+
+        let retryEngine = ProfileEngine(axController: AXWindowController())
+        let oneDisplayKey = ProfileEngine.topologyKey(for: [seededDisplay], swapExternalDisplays: false)
+        let twoDisplayKey = ProfileEngine.topologyKey(for: [seededDisplay, extDisplay], swapExternalDisplays: false)
+        retryEngine.seedCurrentTopology(connectedDisplays: [seededDisplay], swapExternalDisplays: false)
+        retryEngine.handleDisplaysReconfigured(
+            connectedDisplays: [seededDisplay, extDisplay],
+            config: autoApplyCfg
+        ) { _ in }
+        expect(
+            retryEngine.isApplyingProfile && retryEngine.lastAutoTriggeredTopologyKey == twoDisplayKey,
+            "handleDisplaysReconfigured must start auto-apply when an external display is connected"
+        )
+        retryEngine.cancelInFlightApply(revertPendingAutoTopology: true)
+        expect(
+            !retryEngine.isApplyingProfile && retryEngine.lastAutoTriggeredTopologyKey == oneDisplayKey,
+            "cancelInFlightApply(revertPendingAutoTopology: true) must roll back lastAutoTriggeredTopologyKey so the follow-up display event retries"
+        )
+        retryEngine.handleDisplaysReconfigured(
+            connectedDisplays: [seededDisplay, extDisplay],
+            config: autoApplyCfg
+        ) { _ in }
+        expect(
+            retryEngine.isApplyingProfile && retryEngine.lastAutoTriggeredTopologyKey == twoDisplayKey,
+            "handleDisplaysReconfigured must retry auto-apply after an interrupted reconfiguration settles"
+        )
+        retryEngine.cancelInFlightApply(revertPendingAutoTopology: false)
+        expect(
+            !retryEngine.isApplyingProfile && retryEngine.lastAutoTriggeredTopologyKey == twoDisplayKey,
+            "cancelInFlightApply(revertPendingAutoTopology: false) must preserve lastAutoTriggeredTopologyKey on manual cancellation"
         )
 
         // Unset surviving displays & display window snapshot tests:

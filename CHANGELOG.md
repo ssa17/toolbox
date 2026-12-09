@@ -9,6 +9,13 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Window Snapper** — Workspace Profile Editor now uses a single primary **Save** button (removing **Save & Apply**), and active profiles keep a dedicated **Restore** button alongside **Apply** in both Settings and the menu bar popover
+
+### Fixed
+- **Window Snapper** — connecting an external monitor reliably triggers auto-apply Workspace Profiles even after lock/sleep transitions or rapid display reconfiguration bursts
+- **Window Snapper** — restoring a previous workspace preserves original window positions across re-applies, restores interleaved window layering, clamps windows from disconnected displays onto surviving screens, and retries cross-display placement
+
 ## [1.6.9] - 2026-12-09
 
 ### Added
