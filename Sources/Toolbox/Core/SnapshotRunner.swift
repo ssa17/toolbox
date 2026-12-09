@@ -1891,19 +1891,27 @@ enum SnapshotRunner {
     private static func saveUpdateDialogSnapshot(to url: URL) {
         let controller = ToolboxUpdateWindowController()
         controller.populatePreviewAvailable(
-            version: "1.1",
-            currentVersion: "1.0",
-            sizeBytes: 3_420_000,
+            version: "1.6.10",
+            currentVersion: "1.6.9",
+            sizeBytes: 10_593_803,
             notes: """
-            ### What's New in Toolbox 1.1
-            - **Inline Settings update checker** — progress bar, version badge, and last checked timestamp.
-            - **Custom dark update dialog** — shown only when a new release is ready.
-            - **Update-available indicators** — across the sidebar, dashboard banner, and status bar menu.
+            ### Added
+            - **Shortcut Picker & Chord Switch** — every shortcut row now features a Basic / Advanced chord switch and visual keycap grid, with Hyper Key (`⌃ ⌥ ⌘`) defaults.
+
+            ### Changed
+            - **Window Snapper** — Workspace Profile Editor now uses a single primary **Save** button, and active profiles keep a dedicated **Restore** action.
+            - **Keep Awake** — redesigned as an on-demand timer with live countdown and inactivity reset.
+
+            ### Fixed
+            - **Window Snapper** — connecting an external monitor reliably triggers auto-apply Workspace Profiles even after lock or sleep transitions.
+            - **Port Killer** — floating popover closes automatically after stopping a port.
             """
         )
         guard let view = controller.window.contentView else { return }
+        controller.window.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+        view.layoutSubtreeIfNeeded()
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
             view.cacheDisplay(in: view.bounds, to: rep)

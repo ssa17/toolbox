@@ -480,6 +480,41 @@ extension SelfTestRunner {
         expect(dialog.currentSubtitleForTesting.contains("v1.0"), "Custom update dialog subtitle must include current version")
         expect(!dialog.window.isVisible, "populatePreviewAvailable must stay offscreen during headless testing")
 
+        let mdSections = ReleaseNotesParser.parse(
+            text: """
+            ### Added
+
+            - **Hyper Key** — hold for `⌃ ⌥ ⌘`
+
+
+            ### Changed
+            - **Window Snapper** — cleaner editor
+
+            ### Fixed
+            - **Port Killer** — auto close
+            """,
+            format: "markdown"
+        )
+        expectEqual(mdSections.count, 3, "Markdown release notes should parse into 3 sections")
+        expectEqual(mdSections[0].kind, .added, "First section should classify as .added")
+        expectEqual(mdSections[0].items, [.bullet("**Hyper Key** — hold for `⌃ ⌥ ⌘`")], "Added section should drop blank lines and preserve inline markers")
+        expectEqual(mdSections[1].kind, .changed, "Second section should classify as .changed")
+        expectEqual(mdSections[2].kind, .fixed, "Third section should classify as .fixed")
+
+        let htmlSections = ReleaseNotesParser.parse(
+            text: "<h3>Release</h3><p>Bug fixes &amp; polish</p>",
+            format: "html"
+        )
+        expectEqual(htmlSections.count, 1, "HTML release notes should parse into a clean section")
+        expectEqual(htmlSections[0].items, [.paragraph("Release"), .paragraph("Bug fixes & polish")], "HTML parser should strip tags and decode entities")
+
+        let inlineTokens = ReleaseNotesParser.parseInline("**Bold** and `code` with *unclosed **tail")
+        expectEqual(
+            inlineTokens,
+            [.bold("Bold"), .text(" and "), .code("code"), .text(" with *unclosed **tail")],
+            "Inline parser should parse bold and code spans and keep unclosed markers literal"
+        )
+
         manager.configureStateForTesting(
             isChecking: false,
             checkProgress: 0,

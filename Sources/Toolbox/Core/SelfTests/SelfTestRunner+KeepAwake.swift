@@ -250,5 +250,85 @@ extension SelfTestRunner {
             expectEqual(module.activeSessionKind, .temp, "Disarming persistent mode must leave an active temp session running")
             expectEqual(module.activePresetMinutes, 15, "Disarming persistent mode must preserve temp session duration")
         }
+
+        // 6. Wake refresh on active persistent session, 2s debounce, temp immunity, and paused no-op.
+        do {
+            let module = KeepAwakeModule()
+            defer { module.stop() }
+            module.start()
+            module.reload(with: cfg)
+            expectEqual(module.activeSessionKind, .persistent, "Persistent session should start when armed")
+            let initialExpiresAt = module.expiresAt
+            expect(initialExpiresAt != nil, "Persistent session should set expiresAt")
+
+            module.handleSystemWake(now: Date().addingTimeInterval(0.5))
+            expectEqual(module.expiresAt, initialExpiresAt, "Back-to-back wake inside 2s debounce window must not re-activate")
+
+            module.handleSystemWake(now: Date().addingTimeInterval(3.0))
+            expectEqual(module.activeSessionKind, .persistent, "Wake refresh must preserve persistent session kind")
+            if let initialExpiresAt, let refreshedExpiresAt = module.expiresAt {
+                expect(refreshedExpiresAt > initialExpiresAt, "Wake after 2s debounce should refresh persistent session deadline")
+            } else {
+                expect(false, "Refreshed persistent session must keep expiresAt")
+            }
+
+            module.activate(minutes: 15, kind: .temp)
+            module.handleSystemWake(now: Date().addingTimeInterval(3.0))
+            expectEqual(module.activeSessionKind, .temp, "Wake must leave an active temp session untouched")
+            expectEqual(module.activePresetMinutes, 15, "Wake must preserve active temp session duration")
+
+            module.stop()
+            module.handleSystemWake(now: Date().addingTimeInterval(3.0))
+            expectEqual(module.activeSessionKind, nil, "Wake must be a no-op while paused")
+        }
+
+        // 7. Return-activity re-arm guard math.
+        do {
+            let expiry = Date(timeIntervalSince1970: 5_000)
+            let jiggleAt = expiry.addingTimeInterval(-20)
+
+            expect(
+                !KeepAwakeModule.shouldRearmOnUserActivity(
+                    watchSince: expiry,
+                    now: expiry.addingTimeInterval(5),
+                    idleSeconds: 600,
+                    lastSyntheticJiggleAt: jiggleAt
+                ),
+                "Pre-expiry idle activity must not re-arm persistent session"
+            )
+            expect(
+                !KeepAwakeModule.shouldRearmOnUserActivity(
+                    watchSince: expiry,
+                    now: expiry.addingTimeInterval(2),
+                    idleSeconds: 1.0,
+                    lastSyntheticJiggleAt: expiry.addingTimeInterval(0.5)
+                ),
+                "Synthetic jiggle inside grace window must not re-arm persistent session"
+            )
+            expect(
+                KeepAwakeModule.shouldRearmOnUserActivity(
+                    watchSince: expiry,
+                    now: expiry.addingTimeInterval(5),
+                    idleSeconds: 1.0,
+                    lastSyntheticJiggleAt: jiggleAt
+                ),
+                "Real user input after expiry must re-arm persistent session"
+            )
+        }
+
+        // 8. Live persistentDurationMinutes change updates active persistent session.
+        do {
+            let module = KeepAwakeModule()
+            defer { module.stop() }
+            module.start()
+            module.reload(with: cfg)
+            expectEqual(module.activePresetMinutes, 30, "Initial persistent session should use 30m")
+
+            var updatedCfg = cfg
+            updatedCfg.keepAwake.persistentDurationMinutes = 60
+            module.reload(with: updatedCfg)
+            expectEqual(module.activeSessionKind, .persistent, "Duration change should keep persistent session active")
+            expectEqual(module.activePresetMinutes, 60, "Duration change should immediately update active persistent duration to 60m")
+        }
     }
 }

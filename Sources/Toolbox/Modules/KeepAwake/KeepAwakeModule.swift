@@ -81,17 +81,21 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     private var hasAssertion = false
     private var tickTimer: Timer?
     private var powerInfoRefreshTimer: Timer?
+    private var armedWatchTimer: Timer?
     private var lastKnownActivity: Date = .distantPast
     /// When the current session was activated; the session always lasts at least the
     /// chosen duration from this moment, regardless of machine idle time.
     private var activationDate: Date = .distantPast
     private var lastSyntheticJiggleAt: Date = .distantPast
+    private var armedReturnWatchSince: Date?
+    private var armedReturnLastSyntheticJiggleAt: Date = .distantPast
     private var lastDisplayedStatusMinutes: Int?
     private var lastToggleUptime: TimeInterval = -.greatestFiniteMagnitude
     private var isRefreshingPowerInfo = false
     private var hotKeyArmed = false
     private var didHandleInitialLaunch = false
-    private var wakeObserver: NSObjectProtocol?
+    private var workspaceWakeObservers: [NSObjectProtocol] = []
+    private var screenUnlockObserver: NSObjectProtocol?
     private var lastPersistentEnabled: Bool = false
     private var lastAppEnabled: Bool = true
     /// Set when the user explicitly ends the session (button/shortcut) while
@@ -106,11 +110,15 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     /// persistent mode, including the re-arm after a system wake).
     var isPersistentSessionActive: Bool { activeSessionKind == .persistent }
 
-    /// Re-arm the session after the system wakes. No-op when persistent mode is off
-    /// or a session is already active.
-    func handleSystemWake() {
-        guard config.persistentEnabled, activeSessionKind == nil else { return }
+    /// Re-arm or refresh the persistent session after system wake, display wake, or screen unlock.
+    /// No-op when persistent mode is off, Toolbox is paused, or a temp session is active.
+    func handleSystemWake(now: Date = Date()) {
+        guard config.persistentEnabled, lastAppEnabled, activeSessionKind != .temp else { return }
+        if activeSessionKind == .persistent && now.timeIntervalSince(activationDate) < 2.0 {
+            return
+        }
         userDisarmedSession = false
+        stopArmedReturnWatch()
         activate(minutes: config.persistentDurationMinutes, kind: .persistent)
     }
 
@@ -180,16 +188,24 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
                 lastPersistentEnabled = config.persistentEnabled
                 userDisarmedSession = false
                 if config.persistentEnabled {
+                    stopArmedReturnWatch()
                     if activeSessionKind != .temp {
                         activate(minutes: config.persistentDurationMinutes, kind: .persistent)
                     }
-                } else if activeSessionKind == .persistent {
-                    deactivate()
+                } else {
+                    stopArmedReturnWatch()
+                    if activeSessionKind == .persistent {
+                        deactivate()
+                    }
                 }
             } else if wasPaused && config.persistentEnabled && activeSessionKind == nil && !userDisarmedSession {
                 activate(minutes: config.persistentDurationMinutes, kind: .persistent)
             } else if isAwakeActive {
-                applyActiveStrategy()
+                if activeSessionKind == .persistent && activePresetMinutes != config.persistentDurationMinutes {
+                    activate(minutes: config.persistentDurationMinutes, kind: .persistent)
+                } else {
+                    applyActiveStrategy()
+                }
             }
         }
     }
@@ -203,9 +219,26 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
     }
 
     private func registerWakeObserver() {
-        guard wakeObserver == nil else { return }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
+        guard workspaceWakeObservers.isEmpty && screenUnlockObserver == nil else { return }
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let workspaceEvents: [NSNotification.Name] = [
+            NSWorkspace.didWakeNotification,
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification
+        ]
+        workspaceWakeObservers = workspaceEvents.map { name in
+            workspaceCenter.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleSystemWake()
+                }
+            }
+        }
+        screenUnlockObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -219,9 +252,13 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         HotKeyManager.shared.unregister(name: hotKeyName)
         hotKeyArmed = false
         lastAppEnabled = false
-        if let wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
-            self.wakeObserver = nil
+        for observer in workspaceWakeObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        workspaceWakeObservers.removeAll()
+        if let screenUnlockObserver {
+            DistributedNotificationCenter.default().removeObserver(screenUnlockObserver)
+            self.screenUnlockObserver = nil
         }
         deactivate()
     }
@@ -291,6 +328,7 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         tickTimer = nil
         powerInfoRefreshTimer?.invalidate()
         powerInfoRefreshTimer = nil
+        stopArmedReturnWatch()
         lastKnownActivity = .distantPast
         activationDate = .distantPast
         lastSyntheticJiggleAt = .distantPast
@@ -305,6 +343,58 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
         if activeSessionKind != nil {
             activeSessionKind = nil
             ModuleRegistry.shared.notifyChanged()
+        }
+    }
+
+    nonisolated static func shouldRearmOnUserActivity(
+        watchSince: Date,
+        now: Date,
+        idleSeconds: TimeInterval,
+        lastSyntheticJiggleAt: Date,
+        syntheticGraceSeconds: TimeInterval = 1.5
+    ) -> Bool {
+        let measuredActivity = now.addingTimeInterval(-idleSeconds)
+        if measuredActivity <= lastSyntheticJiggleAt.addingTimeInterval(syntheticGraceSeconds) {
+            return false
+        }
+        return measuredActivity > watchSince
+    }
+
+    private func startArmedReturnWatch(since: Date, lastSyntheticJiggleAt: Date) {
+        stopArmedReturnWatch()
+        armedReturnWatchSince = since
+        armedReturnLastSyntheticJiggleAt = lastSyntheticJiggleAt
+        armedWatchTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleArmedReturnTick()
+            }
+        }
+    }
+
+    private func stopArmedReturnWatch() {
+        armedWatchTimer?.invalidate()
+        armedWatchTimer = nil
+        armedReturnWatchSince = nil
+        armedReturnLastSyntheticJiggleAt = .distantPast
+    }
+
+    func handleArmedReturnTick(now: Date = Date(), idleSeconds: TimeInterval? = nil) {
+        guard config.persistentEnabled,
+              lastAppEnabled,
+              activeSessionKind == nil,
+              !userDisarmedSession,
+              let watchSince = armedReturnWatchSince
+        else { return }
+
+        let measuredIdle = idleSeconds ?? Self.userIdleSeconds()
+        if Self.shouldRearmOnUserActivity(
+            watchSince: watchSince,
+            now: now,
+            idleSeconds: measuredIdle,
+            lastSyntheticJiggleAt: armedReturnLastSyntheticJiggleAt
+        ) {
+            stopArmedReturnWatch()
+            activate(minutes: config.persistentDurationMinutes, kind: .persistent)
         }
     }
 
@@ -361,7 +451,13 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
                 remainingSeconds = remaining
             }
             if now >= deadline {
+                let shouldWatchForReturn = config.persistentEnabled && lastAppEnabled && !userDisarmedSession
+                let expiredAt = now
+                let lastJiggle = lastSyntheticJiggleAt
                 deactivate()
+                if shouldWatchForReturn {
+                    startArmedReturnWatch(since: expiredAt, lastSyntheticJiggleAt: lastJiggle)
+                }
                 return
             }
         }

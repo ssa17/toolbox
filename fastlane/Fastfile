@@ -150,23 +150,30 @@ lane :release do
   notes_file = "#{releases_dir}/#{APP_NAME}-#{version}.md"
   if File.exist?(changelog)
     lines = File.read(changelog).lines
-    start = lines.index { |l| l =~ /^##\s+\[Unreleased\]/ }
-    if start
-      rest  = lines[(start + 1)..]
-      rel   = rest.index { |l| l =~ /^##\s+\[/ }
-      end_i = rel.nil? ? lines.size : start + 1 + rel
-      body  = lines[(start + 1)...end_i].join
-      if body.strip.empty?
-        UI.message "No entries under [Unreleased] — the release will have no notes."
-      else
-        File.write(notes_file, body)
-        UI.success "Release notes → #{APP_NAME}-#{version}.md"
-      end
-      lines[start] = "## [#{version}] - #{Time.now.utc.strftime('%Y-%m-%d')}\n"
-      lines.insert(start, "## [Unreleased]\n\n")
+    extract_section = lambda do |header_regex|
+      idx = lines.index { |l| l =~ header_regex }
+      return [nil, ""] unless idx
+      rest = lines[(idx + 1)..] || []
+      rel = rest.index { |l| l =~ /^##\s+\[/ }
+      end_i = rel.nil? ? lines.size : idx + 1 + rel
+      [idx, lines[(idx + 1)...end_i].join]
+    end
+
+    unreleased_idx, unreleased_body = extract_section.call(/^##\s+\[Unreleased\]/)
+    if unreleased_idx && !unreleased_body.strip.empty?
+      File.write(notes_file, unreleased_body)
+      UI.success "Release notes → #{APP_NAME}-#{version}.md"
+      lines[unreleased_idx] = "## [#{version}] - #{Time.now.utc.strftime('%Y-%m-%d')}\n"
+      lines.insert(unreleased_idx, "## [Unreleased]\n\n")
       File.write(changelog, lines.join)
     else
-      UI.message "CHANGELOG.md has no [Unreleased] section — the release will have no notes."
+      _, version_body = extract_section.call(/^##\s+\[#{Regexp.escape(version)}\]/)
+      if !version_body.strip.empty?
+        File.write(notes_file, version_body)
+        UI.success "Release notes (from [#{version}]) → #{APP_NAME}-#{version}.md"
+      else
+        UI.important "⚠️  No entries under [Unreleased] or [#{version}] in CHANGELOG.md, the release and appcast will have no release notes."
+      end
     end
   else
     UI.message "No CHANGELOG.md — the release will have no notes."
