@@ -3,13 +3,28 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.8</title>
-            <pubDate>Tue, 08 Dec 2026 00:17:23 +0000</pubDate>
-            <sparkle:version>1.6.8</sparkle:version>
-            <sparkle:shortVersionString>1.6.8</sparkle:shortVersionString>
+            <title>1.6.9</title>
+            <pubDate>Wed, 09 Dec 2026 10:27:45 +0000</pubDate>
+            <sparkle:version>1.6.9</sparkle:version>
+            <sparkle:shortVersionString>1.6.9</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.8/Toolbox-1.6.8.zip" length="10411149" type="application/octet-stream" sparkle:edSignature="bu8uqHomx1rJeDW3i6xDqMJNgUpsSS9c3ChCYRjElkqmHurHsV1QqGoPqoNmeksH9KhEtEdBu4BhvEslg5ggBg=="/>
+            <description sparkle:format="markdown"><![CDATA[
+### Added
+- **Shortcut Picker & Chord Switch** — every shortcut row now features a fixed-width Basic / Advanced chord switch and Key picker above the clickable shortcut preview, with a visual keycap grid highlighting used or macOS-reserved keys and a Hyper Key setup tip until enabled
+- **Window Snapper** — directional arrow cycling now includes a centered third as its fourth step (half, two-thirds, third, then centered third)
+- **Quick Screenshot** — Compress now auto-compresses when HEIC/JPEG is a clear win and previews the target size, or keeps the lossless original if already optimized
+
+### Changed
+- **Hyper Key & Standardized Shortcuts** — Caps Lock Hyper Key now works with a single toggle (hold for `⌃ ⌥ ⌘`, quick tap for Caps Lock), default shortcuts across Clipboard, Keep Awake, Screen OCR, Custom Commands, and Call Controls standardize on the Hyper Key chord, and toggle shortcuts sit at the top of Keep Awake, Dock Click to Minimize, and Scroll Direction
+- **Clipboard & Call Controls** — deleting unpinned clipboard items no longer asks for confirmation, and Call Controls removes the redundant Presets dropdown in favor of the visual shortcut picker
+
+### Fixed
+- **Port Killer** — the floating popover now closes automatically after stopping a port, and cancelled admin prompts no longer leave rows spinning
+- **Quick Screenshot** — Compress & Copy keeps the editor open when the image is already optimized
+
+]]></description>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.9/Toolbox-1.6.9.zip" length="10572123" type="application/octet-stream" sparkle:edSignature="+neujy9eHXoN06qqMBS3VyPeuH+Tr8x+utRy4C8rI2/sekRDp6cgQ+CAjXpZcqBMafj/Q63SrQbMiJLP02xACg=="/>
         </item>
     </channel>
 </rss>
