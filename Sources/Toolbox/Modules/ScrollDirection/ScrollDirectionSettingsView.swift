@@ -60,6 +60,25 @@ struct ScrollDirectionSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            FeatureToggleShortcutCard(
+                accentColor: module.accentColor,
+                title: "Toggle Shortcut",
+                subtitle: "Optional. Press this shortcut to turn scroll inversion on or off from anywhere."
+            ) {
+                ShortcutRecorderView(
+                    shortcut: configManager.config.scrollDirection.shortcut,
+                    defaultShortcut: ShortcutSpec.none,
+                    sourceID: "scroll_direction",
+                    registrationKey: module.hotKeyName
+                ) { newShortcut in
+                    configManager.config.scrollDirection.shortcut = newShortcut
+                }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
+            }
+
             FeatureCardGridSection(
                 "Device to Invert",
                 subtitle: "macOS uses one scroll direction for every pointing device. Pick which one to flip relative to System Settings."
@@ -92,27 +111,6 @@ struct ScrollDirectionSettingsView: View {
                     }
                 }
             }
-
-            FeatureSection("Shortcut") {
-                SettingRow(
-                    "Toggle shortcut",
-                    subtitle: "Optional global shortcut to turn scroll inversion on or off."
-                ) {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.scrollDirection.shortcut,
-                        defaultShortcut: ShortcutSpec.none,
-                        sourceID: "scroll_direction",
-                        registrationKey: module.hotKeyName
-                    ) { newShortcut in
-                        configManager.config.scrollDirection.shortcut = newShortcut
-                    }
-                }
-                .toolboxRowAnchorHighlight(
-                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                    color: module.accentColor
-                )
-            }
-            .id(ModuleFocusAnchor.shortcuts.rawValue)
 
             FeatureSection(
                 "Interactive Scroll Test",

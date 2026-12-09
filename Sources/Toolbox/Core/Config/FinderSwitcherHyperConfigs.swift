@@ -221,41 +221,6 @@ struct WindowSwitcherConfig: Codable, Equatable, Sendable {
     }
 }
 
-enum HyperKeyHoldMode: String, Codable, CaseIterable, Identifiable, Sendable {
-    case toolboxChord = "toolbox_chord"
-    case classicHyper = "classic_hyper"
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .toolboxChord: return "⌃ ⌥ ⌘ (Toolbox Chord)"
-        case .classicHyper: return "⌃ ⌥ ⇧ ⌘ (Classic Hyper)"
-        }
-    }
-
-    var shortLabel: String {
-        switch self {
-        case .toolboxChord: return "⌃ ⌥ ⌘"
-        case .classicHyper: return "⌃ ⌥ ⇧ ⌘"
-        }
-    }
-
-    var modifiers: [KeyModifier] {
-        switch self {
-        case .toolboxChord: return [.control, .option, .command]
-        case .classicHyper: return [.control, .option, .shift, .command]
-        }
-    }
-
-    var cgEventFlags: CGEventFlags {
-        switch self {
-        case .toolboxChord: return [.maskControl, .maskAlternate, .maskCommand]
-        case .classicHyper: return [.maskControl, .maskAlternate, .maskShift, .maskCommand]
-        }
-    }
-}
-
 enum HyperKeyTapAction: String, Codable, CaseIterable, Identifiable, Sendable {
     case capsLock = "caps_lock"
     case escape = "escape"
@@ -278,18 +243,15 @@ struct HyperKeyConfig: Codable, Equatable, Sendable {
     static let defaultTapThresholdMs = 250
 
     var enabled: Bool = false
-    var holdMode: HyperKeyHoldMode = .toolboxChord
     var tapAction: HyperKeyTapAction = .capsLock
     var tapThresholdMs: Int = HyperKeyConfig.defaultTapThresholdMs
 
     init(
         enabled: Bool = false,
-        holdMode: HyperKeyHoldMode = .toolboxChord,
         tapAction: HyperKeyTapAction = .capsLock,
         tapThresholdMs: Int = HyperKeyConfig.defaultTapThresholdMs
     ) {
         self.enabled = enabled
-        self.holdMode = holdMode
         self.tapAction = tapAction
         self.tapThresholdMs = Self.clampedTapThresholdMs(tapThresholdMs)
     }
@@ -297,7 +259,6 @@ struct HyperKeyConfig: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
-        holdMode = try c.decodeIfPresent(HyperKeyHoldMode.self, forKey: .holdMode) ?? .toolboxChord
         tapAction = try c.decodeIfPresent(HyperKeyTapAction.self, forKey: .tapAction) ?? .capsLock
         let decodedThreshold = try c.decodeIfPresent(Int.self, forKey: .tapThresholdMs) ?? Self.defaultTapThresholdMs
         tapThresholdMs = Self.clampedTapThresholdMs(decodedThreshold)

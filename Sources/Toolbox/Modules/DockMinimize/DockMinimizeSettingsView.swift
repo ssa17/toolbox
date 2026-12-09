@@ -38,6 +38,25 @@ struct DockMinimizeSettingsView: View {
                 }
             }
 
+            FeatureToggleShortcutCard(
+                accentColor: module.accentColor,
+                title: "Toggle Shortcut",
+                subtitle: "Optional. Press this shortcut to turn Dock Click to Minimize on or off from anywhere."
+            ) {
+                ShortcutRecorderView(
+                    shortcut: configManager.config.dockMinimize.shortcut,
+                    defaultShortcut: ShortcutSpec.none,
+                    sourceID: "dock_minimize",
+                    registrationKey: module.hotKeyName
+                ) { newShortcut in
+                    configManager.config.dockMinimize.shortcut = newShortcut
+                }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
+            }
+
             FeatureCardGridSection("Click Action", subtitle: "What happens when you click the active app's Dock icon.") {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     GridRow {
@@ -96,28 +115,7 @@ struct DockMinimizeSettingsView: View {
                         .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                         .pointerCursor()
                 }
-
-                Divider()
-
-                SettingRow(
-                    "Toggle shortcut",
-                    subtitle: "Optional global shortcut to turn Dock Click to Minimize on or off."
-                ) {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.dockMinimize.shortcut,
-                        defaultShortcut: ShortcutSpec.none,
-                        sourceID: "dock_minimize",
-                        registrationKey: module.hotKeyName
-                    ) { newShortcut in
-                        configManager.config.dockMinimize.shortcut = newShortcut
-                    }
-                }
-                .toolboxRowAnchorHighlight(
-                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                    color: module.accentColor
-                )
             }
-            .id(ModuleFocusAnchor.shortcuts.rawValue)
 
             FeatureSection("Excluded Applications", subtitle: "Apps listed here keep default macOS Dock click behavior.") {
                 VStack(alignment: .leading, spacing: 10) {

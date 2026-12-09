@@ -553,13 +553,11 @@ extension SelfTestRunner {
         let defaults = ToolboxConfig()
         expect(defaults.schemaVersion == 22, "ToolboxConfig schemaVersion must be 22")
         expect(!defaults.hyperKey.enabled, "HyperKey must default to disabled")
-        expect(defaults.hyperKey.holdMode == .toolboxChord, "HyperKey holdMode must default to .toolboxChord")
         expect(defaults.hyperKey.tapAction == .capsLock, "HyperKey tapAction must default to .capsLock")
         expect(defaults.hyperKey.tapThresholdMs == 250, "HyperKey tapThresholdMs must default to 250")
 
         var custom = ToolboxConfig()
         custom.hyperKey.enabled = true
-        custom.hyperKey.holdMode = .classicHyper
         custom.hyperKey.tapAction = .escape
         custom.hyperKey.tapThresholdMs = 310
         if let data = try? JSONEncoder().encode(custom),
@@ -585,7 +583,6 @@ extension SelfTestRunner {
         if let data = partialJSON.data(using: .utf8),
            let decodedPartial = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
             expect(decodedPartial.hyperKey.enabled, "Partial hyperKey.enabled should decode")
-            expect(decodedPartial.hyperKey.holdMode == .toolboxChord, "Partial hyperKey should fill holdMode default")
             expect(
                 decodedPartial.hyperKey.tapThresholdMs == HyperKeyConfig.maxTapThresholdMs,
                 "Out-of-range tapThresholdMs must clamp to \(HyperKeyConfig.maxTapThresholdMs)"
@@ -639,7 +636,7 @@ extension SelfTestRunner {
             videoShortcut: CallControlsConfig.defaultVideoShortcut
         )
 
-        var machine = HyperKeyStateMachine(holdMode: .toolboxChord, tapAction: .capsLock, tapThresholdMs: 250)
+        var machine = HyperKeyStateMachine(tapAction: .capsLock, tapThresholdMs: 250)
 
         // 1. Quick tap (< 250 ms) triggers tap action
         let d1 = machine.handleKeyDown(
@@ -776,7 +773,7 @@ extension SelfTestRunner {
         // 7. Window Snapper hold-to-preview honors held Hyper Key virtual modifiers
         let hyperHeldFlags = WindowSnapperModule.combinedLiveModifierFlags(
             systemFlags: [],
-            hyperKeyFlags: HyperKeyHoldMode.toolboxChord.cgEventFlags
+            hyperKeyFlags: HyperKeyStateMachine.chordFlags
         )
         expect(
             KeyboardPreviewState.modifiersStillHeld([.control, .option, .command], liveFlags: hyperHeldFlags),
@@ -789,11 +786,11 @@ extension SelfTestRunner {
         )
         let hyperPlusShiftFlags = WindowSnapperModule.combinedLiveModifierFlags(
             systemFlags: .maskShift,
-            hyperKeyFlags: HyperKeyHoldMode.toolboxChord.cgEventFlags
+            hyperKeyFlags: HyperKeyStateMachine.chordFlags
         )
         expect(
             KeyboardPreviewState.modifiersStillHeld([.control, .option, .shift, .command], liveFlags: hyperPlusShiftFlags),
-            "Holding Caps Lock + Shift must satisfy Classic Hyper modifier hold checks"
+            "Holding Caps Lock + Shift must satisfy the Hyper + Shift modifier hold checks"
         )
     }
     static func testHyperKeyModuleLifecycleAndShortcutsNavigation() {

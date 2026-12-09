@@ -100,6 +100,25 @@ struct KeepAwakeSettingsView: View {
         let appEnabled = configManager.config.general.appEnabled
 
         VStack(alignment: .leading, spacing: 22) {
+            FeatureToggleShortcutCard(
+                accentColor: module.accentColor,
+                title: "Toggle Shortcut",
+                subtitle: "Press this shortcut to turn Keep Awake on or off from anywhere."
+            ) {
+                ShortcutRecorderView(
+                    shortcut: configManager.config.keepAwake.shortcut,
+                    defaultShortcut: ShortcutSpec(key: "k", modifiers: [.control, .option, .command]),
+                    sourceID: "keep_awake",
+                    registrationKey: "keep_awake.toggle"
+                ) { newShortcut in
+                    configManager.config.keepAwake.shortcut = newShortcut
+                }
+                .toolboxRowAnchorHighlight(
+                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
+                    color: module.accentColor
+                )
+            }
+
             FeatureSection("Persistent Keep Awake", subtitle: "Keeps your Mac awake for the set duration after each wake.") {
                 SettingRow(
                     "Persistent duration",
@@ -251,24 +270,7 @@ struct KeepAwakeSettingsView: View {
                 }
             }
 
-            FeatureSection("Shortcut & Defaults") {
-                SettingRow("Toggle shortcut") {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.keepAwake.shortcut,
-                        defaultShortcut: ShortcutSpec(key: "k", modifiers: [.control, .option, .command]),
-                        sourceID: "keep_awake",
-                        registrationKey: "keep_awake.toggle"
-                    ) { newShortcut in
-                        configManager.config.keepAwake.shortcut = newShortcut
-                    }
-                }
-                .toolboxRowAnchorHighlight(
-                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                    color: module.accentColor
-                )
-
-                Divider()
-
+            FeatureSection("Defaults") {
                 if configManager.config.keepAwake.strategy != .smartMouseJiggle {
                     SettingRow("Also prevent display sleep", subtitle: "Keeps your screen from dimming or turning off while Keep Awake is active.") {
                         Toggle("", isOn: $configManager.config.keepAwake.preventDisplaySleep)
@@ -288,7 +290,6 @@ struct KeepAwakeSettingsView: View {
                         .disabled(configManager.config.keepAwake.persistentEnabled)
                 }
             }
-            .id(ModuleFocusAnchor.shortcuts.rawValue)
 
             FeatureSection("Display Sleep & Timing", subtitle: "Reads your Mac power settings so nudges fire just before the screen turns off.") {
                 SettingRow("Detected Display Sleep", subtitle: module.powerInfo.summaryText) {

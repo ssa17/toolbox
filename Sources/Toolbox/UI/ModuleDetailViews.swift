@@ -328,3 +328,49 @@ struct ModuleDetailContainerView: View {
         }
     }
 }
+
+/// Prominent, separated first item for feature pages whose global hotkey
+/// enables or disables the feature. Sits above every other setting so the
+/// enable/disable binding is the first thing on the page.
+struct FeatureToggleShortcutCard<Content: View>: View {
+    let accentColor: Color
+    let title: String
+    let subtitle: String
+    let content: () -> Content
+
+    var body: some View {
+        SectionCard(accentTint: accentColor) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11)
+                        .fill(accentColor.opacity(0.18))
+                        .frame(width: 44, height: 44)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11)
+                                .strokeBorder(accentColor.opacity(0.28), lineWidth: 1)
+                        )
+                    Image(systemName: "power")
+                        .toolboxFont(.title3.weight(.semibold))
+                        .foregroundStyle(ToolboxTheme.readableAccentText(for: accentColor))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .toolboxFont(.headline)
+                        .textSelection(.enabled)
+                    Text(subtitle)
+                        .toolboxFont(.callout)
+                        .foregroundStyle(Color.primary.opacity(0.74))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+            }
+
+            Divider()
+
+            content()
+        }
+        .id(ModuleFocusAnchor.shortcuts.rawValue)
+    }
+}

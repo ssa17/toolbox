@@ -29,7 +29,7 @@ struct CapsLockHyperKeySectionView: View {
                 SettingRow(
                     "Enable Caps Lock Hyper Key",
                     subtitle: isEnabled
-                        ? "Hold Caps Lock for \(configManager.config.hyperKey.holdMode.shortLabel); tap for \(configManager.config.hyperKey.tapAction.label)."
+                        ? "Hold Caps Lock for ⌃ ⌥ ⌘ (the Toolbox chord); shortcuts at the Advanced modifier level use Hyper + Shift. Tap for \(configManager.config.hyperKey.tapAction.label)."
                         : "Off — Caps Lock behaves normally. Turn on to use Caps Lock + Key across Toolbox and other apps."
                 ) {
                     Toggle("", isOn: configBinding.enabled)
@@ -58,20 +58,6 @@ struct CapsLockHyperKeySectionView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                    }
-
-                    Divider()
-
-                    SettingRow(
-                        "Hold Caps Lock Acts As",
-                        subtitle: "Toolbox Chord matches all default Toolbox shortcuts out of the box. Shortcuts set to the Advanced modifier level use Hyper + Shift (⇧ ⌃ ⌥ ⌘)."
-                    ) {
-                        ToolboxSegmentedControl(
-                            options: HyperKeyHoldMode.allCases,
-                            selection: configBinding.holdMode,
-                            accentColor: .indigo,
-                            label: \.label
-                        )
                     }
 
                     Divider()

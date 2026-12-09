@@ -40,7 +40,11 @@ struct HyperKeyStateMachine: Equatable, Sendable {
     static let f18KeyCode: UInt16 = UInt16(kVK_F18) // 79
     static let syntheticEventTag: Int64 = 0x544C4258 // 'TLBX'
 
-    var holdMode: HyperKeyHoldMode = .toolboxChord
+    // The Hyper Key always acts as the Toolbox chord (⌃⌥⌘). Advanced-level
+    // shortcuts add Shift on top via the physical-modifier union below.
+    static let chordModifiers: [KeyModifier] = [.control, .option, .command]
+    static let chordFlags: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
+
     var tapAction: HyperKeyTapAction = .capsLock
     var tapThresholdMs: Int = HyperKeyConfig.defaultTapThresholdMs
 
@@ -88,8 +92,8 @@ struct HyperKeyStateMachine: Equatable, Sendable {
         usedAsChord = true
 
         let physicalMods = Self.modifiers(from: flags)
-        let effectiveMods = Self.orderedModifierUnion(holdMode.modifiers, physicalMods)
-        let effectiveFlags = holdMode.cgEventFlags.union(Self.cgFlags(for: effectiveMods))
+        let effectiveMods = Self.orderedModifierUnion(Self.chordModifiers, physicalMods)
+        let effectiveFlags = Self.chordFlags.union(Self.cgFlags(for: effectiveMods))
 
         // Fast Path 1: Direct in-process dispatch for registered Toolbox Carbon hotkeys.
         if let binding = registeredHotKeys.first(where: {
@@ -269,10 +273,9 @@ final class HyperKeyEventTap: @unchecked Sendable {
 
     func updateConfig(_ config: HyperKeyConfig) {
         let heldFlags: CGEventFlags = stateLock.withLock { state in
-            state.machine.holdMode = config.holdMode
             state.machine.tapAction = config.tapAction
             state.machine.tapThresholdMs = HyperKeyConfig.clampedTapThresholdMs(config.tapThresholdMs)
-            return state.machine.isHeld ? state.machine.holdMode.cgEventFlags : []
+            return state.machine.isHeld ? HyperKeyStateMachine.chordFlags : []
         }
         syncSharedHeldModifiers(heldFlags)
     }
@@ -470,7 +473,7 @@ final class HyperKeyEventTap: @unchecked Sendable {
                     registeredHotKeys: registeredHotKeys,
                     callControls: callControls
                 )
-                return (d, state.machine.isHeld ? state.machine.holdMode.cgEventFlags : [])
+                return (d, state.machine.isHeld ? HyperKeyStateMachine.chordFlags : [])
             }
 
         case .keyUp:
@@ -481,7 +484,7 @@ final class HyperKeyEventTap: @unchecked Sendable {
                     userData: userData,
                     timestampNs: timestampNs
                 )
-                return (d, state.machine.isHeld ? state.machine.holdMode.cgEventFlags : [])
+                return (d, state.machine.isHeld ? HyperKeyStateMachine.chordFlags : [])
             }
 
         default:

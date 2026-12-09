@@ -72,7 +72,7 @@ final class HyperKeyModule: ObservableObject, ToolboxModule {
     }
 
     func shortcutText(in config: ToolboxConfig) -> String? {
-        config.hyperKey.enabled ? "⇪ → \(config.hyperKey.holdMode.shortLabel)" : nil
+        config.hyperKey.enabled ? "⇪ → ⌃ ⌥ ⌘" : nil
     }
 
     func statusText(in config: ToolboxConfig, accessibilityGranted: Bool) -> String {
@@ -148,7 +148,7 @@ final class HyperKeyModule: ObservableObject, ToolboxModule {
         if tapStarted {
             DeveloperEventLog.shared.record(
                 .hyperKey,
-                "Hyper Key active (\(fullConfig.hyperKey.holdMode.shortLabel))",
+                "Hyper Key active (⌃ ⌥ ⌘)",
                 detail: "Tap: \(fullConfig.hyperKey.tapAction.label) (\(fullConfig.hyperKey.tapThresholdMs) ms)"
             )
         }

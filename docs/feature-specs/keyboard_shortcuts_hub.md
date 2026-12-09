@@ -88,11 +88,6 @@ Inspired by the cleanest macOS shortcut experiences (**Raycast**, **CleanShot X*
 
 ### Configuration (`HyperKeyConfig`)
 ```swift
-enum HyperKeyHoldMode: String, Codable, CaseIterable, Sendable {
-    case toolboxChord = "toolbox_chord" // ⌃ ⌥ ⌘
-    case classicHyper = "classic_hyper" // ⌃ ⌥ ⇧ ⌘
-}
-
 enum HyperKeyTapAction: String, Codable, CaseIterable, Sendable {
     case capsLock = "caps_lock"
     case escape = "escape"
@@ -101,11 +96,11 @@ enum HyperKeyTapAction: String, Codable, CaseIterable, Sendable {
 
 struct HyperKeyConfig: Codable, Equatable, Sendable {
     var enabled: Bool = false
-    var holdMode: HyperKeyHoldMode = .toolboxChord
     var tapAction: HyperKeyTapAction = .capsLock
     var tapThresholdMs: Int = 250
 }
 ```
+Holding Caps Lock always maps to the Toolbox chord (⌃ ⌥ ⌘); the former "Hold Caps Lock Acts As" hold-mode picker was removed so the toggle has exactly one behavior. Shortcuts at the Advanced modifier level still reach Hyper + Shift (⇧ ⌃  ⌘) via the physical-modifier union.
 - `ToolboxConfig`: add `var hyperKey: HyperKeyConfig = HyperKeyConfig()` with lenient `decodeIfPresent` defaults and bump `schemaVersion`.
 
 ### Verification & Self-Tests

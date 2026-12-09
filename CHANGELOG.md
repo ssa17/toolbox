@@ -17,8 +17,10 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ### Changed
 - **Port Killer** — the floating port popover now closes itself shortly after a port is stopped, so the window no longer sits open over your work
 - **Clipboard** — deleting a history item no longer asks for confirmation; only pinned items (which persist across restarts) still confirm before being removed
-- **Clipboard, Keep Awake, Screen OCR, and Custom Commands**: default global shortcuts now use the Toolbox chord (Control Option Command) to match the Hyper Key hold mode and make consistent binding easier; each shortcut remains fully customizable
+- **Clipboard, Keep Awake, Screen OCR, and Custom Commands**: default global shortcuts now use the Toolbox chord (Control Option Command), the chord the Hyper Key holds, to make consistent binding easier; each shortcut remains fully customizable
 - **Call Controls**: the default mic and video keybinds move to Control Option Command Space and Control Option Command M, clearing a clash with the Clipboard chord; both stay fully customizable
+- **Hyper Key** — the "Hold Caps Lock Acts As" picker is gone: turning the feature on now always maps Caps Lock to the Toolbox chord (⌃ ⌥ ⌘), one toggle, one behavior; Advanced-level shortcuts still reach Hyper + Shift
+- **Keep Awake, Dock Click to Minimize, and Scroll Direction** — the enable/disable global shortcut is now a prominent, separated card as the first item on each page instead of being buried among the other settings
 
 ### Fixed
 - **Port Killer** — a cancelled admin authorization or failed stop no longer leaves the port row spinning forever with no way to retry
