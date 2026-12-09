@@ -9,6 +9,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.6.10] - 2026-12-09
+
 ### Changed
 - **Window Snapper** — Workspace Profile Editor now uses a single primary **Save** button (removing **Save & Apply**), and active profiles keep a dedicated **Restore** button alongside **Apply** in both Settings and the menu bar popover
 
