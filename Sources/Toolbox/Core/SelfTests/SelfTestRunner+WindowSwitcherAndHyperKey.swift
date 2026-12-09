@@ -553,12 +553,10 @@ extension SelfTestRunner {
         let defaults = ToolboxConfig()
         expect(defaults.schemaVersion == 22, "ToolboxConfig schemaVersion must be 22")
         expect(!defaults.hyperKey.enabled, "HyperKey must default to disabled")
-        expect(defaults.hyperKey.tapAction == .capsLock, "HyperKey tapAction must default to .capsLock")
         expect(defaults.hyperKey.tapThresholdMs == 250, "HyperKey tapThresholdMs must default to 250")
 
         var custom = ToolboxConfig()
         custom.hyperKey.enabled = true
-        custom.hyperKey.tapAction = .escape
         custom.hyperKey.tapThresholdMs = 310
         if let data = try? JSONEncoder().encode(custom),
            let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: data) {
@@ -636,7 +634,7 @@ extension SelfTestRunner {
             videoShortcut: CallControlsConfig.defaultVideoShortcut
         )
 
-        var machine = HyperKeyStateMachine(tapAction: .capsLock, tapThresholdMs: 250)
+        var machine = HyperKeyStateMachine(tapThresholdMs: 250)
 
         // 1. Quick tap (< 250 ms) triggers tap action
         let d1 = machine.handleKeyDown(
@@ -655,24 +653,9 @@ extension SelfTestRunner {
             userData: 0,
             timestampNs: 1_120_000_000
         )
-        expect(u1 == .triggerTapAction(.capsLock) && !machine.isHeld, "Quick F18 release must trigger .capsLock tap action")
-
-        // Escape & Disabled tap actions
-        machine.tapAction = .escape
-        _ = machine.handleKeyDown(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], isAutoRepeat: false, userData: 0, timestampNs: 2_000_000_000, registeredHotKeys: [], callControls: callBindings)
-        expect(
-            machine.handleKeyUp(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], userData: 0, timestampNs: 2_100_000_000) == .triggerTapAction(.escape),
-            "Quick tap with .escape configured must emit .triggerTapAction(.escape)"
-        )
-        machine.tapAction = .none
-        _ = machine.handleKeyDown(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], isAutoRepeat: false, userData: 0, timestampNs: 3_000_000_000, registeredHotKeys: [], callControls: callBindings)
-        expect(
-            machine.handleKeyUp(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], userData: 0, timestampNs: 3_100_000_000) == .triggerTapAction(.none),
-            "Quick tap with .none configured must emit .triggerTapAction(.none)"
-        )
+        expect(u1 == .toggleCapsLock && !machine.isHeld, "Quick F18 release must trigger the Caps Lock tap")
 
         // 2. Slow hold (> tapThresholdMs) without chord must NOT toggle Caps Lock
-        machine.tapAction = .capsLock
         _ = machine.handleKeyDown(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], isAutoRepeat: false, userData: 0, timestampNs: 4_000_000_000, registeredHotKeys: [], callControls: callBindings)
         let slowUp = machine.handleKeyUp(keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], userData: 0, timestampNs: 4_400_000_000)
         expect(slowUp == .heldReleasedWithoutChord, "Slow hold release must not trigger tap action")

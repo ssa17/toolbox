@@ -773,7 +773,6 @@ enum SnapshotRunner {
         PermissionsManager.shared.setSimulatedAccessibilityGranted(true)
         PermissionsManager.shared.setSimulatedInputMonitoringGranted(true)
         configManager.config.hyperKey.enabled = true
-        configManager.config.hyperKey.tapAction = .capsLock
         configManager.config.hyperKey.tapThresholdMs = 250
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navShortcuts),

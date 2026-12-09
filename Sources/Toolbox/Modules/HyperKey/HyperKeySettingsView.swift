@@ -21,7 +21,7 @@ struct CapsLockHyperKeySectionView: View {
         let isEnabled = configManager.config.hyperKey.enabled
         FeatureSection(
             "Caps Lock Hyper Key",
-            subtitle: "Turn Caps Lock into a dual-role modifier key: hold for a chord, or tap quickly for Caps Lock or Escape.",
+            subtitle: "Turn Caps Lock into a dual-role modifier key: hold for the Toolbox chord, or tap quickly to toggle Caps Lock.",
             highlightKey: AnchorHighlightState.shortcutsKey(.hyperKey),
             highlightColor: .indigo
         ) {
@@ -29,7 +29,7 @@ struct CapsLockHyperKeySectionView: View {
                 SettingRow(
                     "Enable Caps Lock Hyper Key",
                     subtitle: isEnabled
-                        ? "Hold Caps Lock for ⌃ ⌥ ⌘ (the Toolbox chord); shortcuts at the Advanced modifier level use Hyper + Shift. Tap for \(configManager.config.hyperKey.tapAction.label)."
+                        ? "Hold Caps Lock for ⌃ ⌥ ⌘ (the Toolbox chord); shortcuts at the Advanced modifier level use Hyper + Shift. A quick tap toggles Caps Lock."
                         : "Off — Caps Lock behaves normally. Turn on to use Caps Lock + Key across Toolbox and other apps."
                 ) {
                     Toggle("", isOn: configBinding.enabled)
@@ -63,41 +63,25 @@ struct CapsLockHyperKeySectionView: View {
                     Divider()
 
                     SettingRow(
-                        "Single Tap Caps Lock",
-                        subtitle: "Action triggered when Caps Lock is pressed and released quickly without another key."
+                        "Tap Speed Threshold",
+                        subtitle: "Presses shorter than \(configManager.config.hyperKey.tapThresholdMs) ms count as a tap; a tap toggles Caps Lock."
                     ) {
-                        ToolboxSegmentedControl(
-                            options: HyperKeyTapAction.allCases,
-                            selection: configBinding.tapAction,
-                            accentColor: .indigo,
-                            label: \.label
-                        )
-                    }
+                        HStack(spacing: 10) {
+                            Slider(
+                                value: Binding(
+                                    get: { Double(configManager.config.hyperKey.tapThresholdMs) },
+                                    set: { configManager.config.hyperKey.tapThresholdMs = HyperKeyConfig.clampedTapThresholdMs(Int($0.rounded())) }
+                                ),
+                                in: Double(HyperKeyConfig.minTapThresholdMs)...Double(HyperKeyConfig.maxTapThresholdMs),
+                                step: 10
+                            )
+                            .frame(width: 150)
+                            .pointerCursor()
 
-                    if configManager.config.hyperKey.tapAction != .none {
-                        Divider()
-
-                        SettingRow(
-                            "Tap Speed Threshold",
-                            subtitle: "Presses shorter than \(configManager.config.hyperKey.tapThresholdMs) ms count as a tap."
-                        ) {
-                            HStack(spacing: 10) {
-                                Slider(
-                                    value: Binding(
-                                        get: { Double(configManager.config.hyperKey.tapThresholdMs) },
-                                        set: { configManager.config.hyperKey.tapThresholdMs = HyperKeyConfig.clampedTapThresholdMs(Int($0.rounded())) }
-                                    ),
-                                    in: Double(HyperKeyConfig.minTapThresholdMs)...Double(HyperKeyConfig.maxTapThresholdMs),
-                                    step: 10
-                                )
-                                .frame(width: 150)
-                                .pointerCursor()
-
-                                Text("\(configManager.config.hyperKey.tapThresholdMs) ms")
-                                    .toolboxFont(.caption.monospacedDigit().weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 54, alignment: .trailing)
-                            }
+                            Text("\(configManager.config.hyperKey.tapThresholdMs) ms")
+                                .toolboxFont(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 54, alignment: .trailing)
                         }
                     }
 

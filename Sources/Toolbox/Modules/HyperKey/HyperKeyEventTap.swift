@@ -33,7 +33,7 @@ struct HyperKeyStateMachine: Equatable, Sendable {
         case dispatchCallControls(action: CallActionKind, shortcut: ShortcutSpec)
         case synthesizeThirdPartyKeyDown(keyCode: UInt16, modifiers: [KeyModifier], flags: CGEventFlags)
         case synthesizeThirdPartyKeyUp(keyCode: UInt16, modifiers: [KeyModifier], flags: CGEventFlags)
-        case triggerTapAction(HyperKeyTapAction)
+        case toggleCapsLock
         case heldReleasedWithoutChord
     }
 
@@ -45,7 +45,6 @@ struct HyperKeyStateMachine: Equatable, Sendable {
     static let chordModifiers: [KeyModifier] = [.control, .option, .command]
     static let chordFlags: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
 
-    var tapAction: HyperKeyTapAction = .capsLock
     var tapThresholdMs: Int = HyperKeyConfig.defaultTapThresholdMs
 
     private(set) var isHeld: Bool = false
@@ -154,7 +153,7 @@ struct HyperKeyStateMachine: Equatable, Sendable {
             usedAsChord = false
 
             if !wasChord && elapsedMs <= tapThresholdMs {
-                return .triggerTapAction(tapAction)
+                return .toggleCapsLock
             }
             if !wasChord {
                 return .heldReleasedWithoutChord
@@ -273,7 +272,6 @@ final class HyperKeyEventTap: @unchecked Sendable {
 
     func updateConfig(_ config: HyperKeyConfig) {
         let heldFlags: CGEventFlags = stateLock.withLock { state in
-            state.machine.tapAction = config.tapAction
             state.machine.tapThresholdMs = HyperKeyConfig.clampedTapThresholdMs(config.tapThresholdMs)
             return state.machine.isHeld ? HyperKeyStateMachine.chordFlags : []
         }
@@ -529,28 +527,10 @@ final class HyperKeyEventTap: @unchecked Sendable {
             postThirdPartyKeyUp(keyCode: targetKeyCode, flags: synthFlags)
             return nil
 
-        case .triggerTapAction(let action):
-            switch action {
-            case .capsLock:
-                let toggleCB = onToggleCapsLock
-                Task { @MainActor in
-                    toggleCB?()
-                }
-            case .escape:
-                postEscapeTap()
-                emitLiveEvent(HyperKeyLiveEvent(
-                    timestamp: Date(),
-                    summary: "Tapped → Escape (⎋)",
-                    detail: nil,
-                    kind: .tapAction
-                ))
-            case .none:
-                emitLiveEvent(HyperKeyLiveEvent(
-                    timestamp: Date(),
-                    summary: "Tapped → Ignored (Single Tap Disabled)",
-                    detail: nil,
-                    kind: .tapAction
-                ))
+        case .toggleCapsLock:
+            let toggleCB = onToggleCapsLock
+            Task { @MainActor in
+                toggleCB?()
             }
             return nil
 
@@ -603,21 +583,6 @@ final class HyperKeyEventTap: @unchecked Sendable {
                 flagsUp.flags = currentPhysical
                 flagsUp.setIntegerValueField(.eventSourceUserData, value: HyperKeyStateMachine.syntheticEventTag)
                 flagsUp.post(tap: .cgSessionEventTap)
-            }
-        }
-    }
-
-    private func postEscapeTap() {
-        postQueue.async {
-            guard let source = CGEventSource(stateID: .hidSystemState) else { return }
-            if let down = CGEvent(keyboardEventSource: source, virtualKey: UInt16(kVK_Escape), keyDown: true),
-               let up = CGEvent(keyboardEventSource: source, virtualKey: UInt16(kVK_Escape), keyDown: false) {
-                down.flags = []
-                up.flags = []
-                down.setIntegerValueField(.eventSourceUserData, value: HyperKeyStateMachine.syntheticEventTag)
-                up.setIntegerValueField(.eventSourceUserData, value: HyperKeyStateMachine.syntheticEventTag)
-                down.post(tap: .cgSessionEventTap)
-                up.post(tap: .cgSessionEventTap)
             }
         }
     }

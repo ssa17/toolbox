@@ -5,7 +5,7 @@
 ### Purpose & User Value
 Two tightly connected problems solved in one place:
 1. **Central Per-Feature Shortcut Hub:** With 10+ shipped and 9+ planned modules, hunting across separate module pages to check which keys are bound, which chords are free, or why two features collide creates unnecessary friction. A dedicated **Keyboard Shortcuts** sidebar view organizes every Toolbox keybind into clean, feature-by-feature sections so users can inspect, search, test, and rebind everything from one calm command center.
-2. **Caps Lock as a Dual-Role Hyper Key (Tap vs. Hold):** Caps Lock sits on prime home-row real estate yet is rarely used. Holding Caps Lock + any key triggers a full modifier chord—defaulting to **`⌃ ⌥ ⌘` (Toolbox's 3-modifier chord family)** so every default Toolbox shortcut (`Caps Lock + P`, `Caps Lock + M`, `Caps Lock + ←/→/↑/↓`, etc.) works immediately with zero rebinding, or optionally **`⌃ ⌥ ⇧ ⌘` (Classic 4-Key Hyper)**—while a quick single press-and-release toggles normal Caps Lock (or optional `Escape` / `Disabled`).
+2. **Caps Lock as a Dual-Role Hyper Key (Tap vs. Hold):** Caps Lock sits on prime home-row real estate yet is rarely used. Holding Caps Lock + any key triggers a full modifier chord, **`⌃ ⌥ ⌘` (Toolbox's 3-modifier chord family)**, so every default Toolbox shortcut (`Caps Lock + P`, `Caps Lock + M`, `Caps Lock + ←/→/↑/↓`, etc.) works immediately with zero rebinding, while a quick single press-and-release toggles normal Caps Lock.
 
 ### User Flows & UX
 Inspired by the cleanest macOS shortcut experiences (**Raycast**, **CleanShot X**, **Arc**, **BetterTouchTool**, and **HotkeyClash**) while using Toolbox's own design primitives (`FeatureSection`, `SettingRow`, `ToolboxSegmentedControl`, `ShortcutRecorderView`, `ShortcutConflictStatusView`, `StatusBadge`, `.pointerCursor()`):
@@ -21,8 +21,8 @@ Inspired by the cleanest macOS shortcut experiences (**Raycast**, **CleanShot X*
   - When toggled OFF, collapses to a single clean `SettingRow` toggle so users who only want shortcut organization experience zero visual bloat.
   - Expands smoothly when toggled ON to reveal:
     - **Inline Permissions Check** (shown only if Accessibility or Input Monitoring is missing) + a 1-line check reminding users to keep **System Settings → Keyboard → Modifier Keys → Caps Lock** set to **"Caps Lock"** (overriding it natively to *No Action* starves macOS 14+/15 event taps of raw hardware presses).
-    - **Hold Caps Lock acts as** (`ToolboxSegmentedControl`): **`⌃ ⌥ ⌘` (Toolbox Chord — Recommended)** vs **`⌃ ⌥ ⇧ ⌘` (Classic 4-Key Hyper)**.
-    - **Single Tap Caps Lock** (`ToolboxSegmentedControl`): **`Toggle Caps Lock`** (default), **`Escape`**, or **`Disabled`**, plus **Tap Speed** slider (`120–400 ms`, default `250 ms`).
+    - **Hold is one chord:** holding Caps Lock always acts as the Toolbox chord (⌃ ⌥ ⌘); shortcuts at the Advanced modifier level reach Hyper + Shift via the physical-modifier union.
+    - **Tap Speed Threshold** slider (120–400 ms, default 250 ms): a quick tap always toggles Caps Lock, so the tap action is no longer configurable.
     - **Live Key Tester Micro-Strip** (BetterTouchTool-inspired): press `Caps Lock` alone or `Caps Lock + <key>` right on the page to see live feedback (`"Tapped → Toggle Caps Lock"` or `"Held → Dispatched Port Killer (⌃ ⌥ ⌘ P)"`).
 - **Section 2 — Visual Key Map (`FeatureSection`, Collapsible Availability Matrix):**
   - Collapsible drawer (collapsed by default to keep the screen serene) with a modifier-family `ToolboxSegmentedControl` (`⌃ ⌥ ⌘`, `⌥ ⌘`, `⇧ ⌘`, `⌃ ⌥ ⇧ ⌘`).
@@ -80,23 +80,14 @@ Inspired by the cleanest macOS shortcut experiences (**Raycast**, **CleanShot X*
      - **Fast Path (Toolbox shortcuts):** When `F18` is held and a non-modifier key `K` receives `keyDown`, compute `(K, activeHyperModifiers)` and check `HotKeyManager`'s lock-protected snapshot of registered Toolbox bindings. If matched, swallow `keyDown` (`return nil`), mark `usedAsChord = true`, and invoke that Toolbox action directly on `@MainActor`—100% deterministic with zero Carbon synthetic-flag drops.
      - **Pass-Through / Third-Party App Path (unmatched chords):** When no registered Toolbox shortcut matches `(K, activeHyperModifiers)`, mark `usedAsChord = true` and post a complete `0x544C4258`-tagged modifier lifecycle (`kCGEventFlagsChanged` down → modified `keyDown` / `keyUp` → `kCGEventFlagsChanged` up) via `.cgSessionEventTap` so downstream apps and taps receive clean modifier transitions.
    - **Single Tap-and-Release (`F18` `keyUp`):** Swallow event and set `isHeld = false`. If `!usedAsChord && (now - downTimestamp) <= tapThresholdMs`:
-     - `.capsLock`: toggle OS Caps Lock via `IOHIDSetModifierLockState` (`kIOHIDCapsLockState`).
-     - `.escape`: post `0x544C4258`-tagged `Escape` (`keyCode 53`) `keyDown` + `keyUp`.
-     - `.none`: no-op.
+     - Emit `.toggleCapsLock`, the only tap action: it toggles OS Caps Lock.
 4. **Guaranteed Restoration Invariant:**
    - Restore `UserKeyMapping` back to its pre-Toolbox state and tear down the tap in `stop()`, whenever `enabled == false` or `config.general.appEnabled == false`, whenever Accessibility or Input Monitoring is revoked, and unconditionally in `AppDelegate.applicationWillTerminate(_:)`. On app launch, if `hyperKey.enabled == false`, clean up any leftover `0x700000039 → 0x70000006D` mapping.
 
 ### Configuration (`HyperKeyConfig`)
 ```swift
-enum HyperKeyTapAction: String, Codable, CaseIterable, Sendable {
-    case capsLock = "caps_lock"
-    case escape = "escape"
-    case none = "none"
-}
-
 struct HyperKeyConfig: Codable, Equatable, Sendable {
     var enabled: Bool = false
-    var tapAction: HyperKeyTapAction = .capsLock
     var tapThresholdMs: Int = 250
 }
 ```
@@ -106,7 +97,7 @@ Holding Caps Lock always maps to the Toolbox chord (⌃ ⌥ ⌘); the former "Ho
 ### Verification & Self-Tests
 - **Zero Default Shortcut Collisions (`SelfTestRunner`):** Iterate `ShortcutCatalog.all` against `ToolboxConfig()` defaults and assert no two non-`.none` defaults share the same `ShortcutSpec`.
 - **Direct Dispatch & `HyperKeyStateMachine` (`SelfTestRunner`):**
-  - Quick tap (`< tapThresholdMs`, no other key) → emits `.triggerTapAction(.capsLock)` / `.escape` / `.none`.
+  - Quick tap (`< tapThresholdMs`, no other key) → emits `.toggleCapsLock`, which synthesizes the Caps Lock toggle. The tap action is no longer configurable.
   - Slow hold-and-release (`> tapThresholdMs`, no other key) → does NOT trigger Caps Lock tap.
   - Hold + registered Toolbox key (`P`) → returns `.dispatchToolboxHotKey("port_killer.toggle")`, sets `usedAsChord = true`, and releasing `F18` does NOT toggle Caps Lock.
   - Hold + unmatched key (`L`) → returns `.synthesizeThirdPartyChord`, sets `usedAsChord = true`, and cleans up cleanly on key rollover (releasing `F18` before `L` keyUp).

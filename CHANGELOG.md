@@ -20,6 +20,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Clipboard, Keep Awake, Screen OCR, and Custom Commands**: default global shortcuts now use the Toolbox chord (Control Option Command), the chord the Hyper Key holds, to make consistent binding easier; each shortcut remains fully customizable
 - **Call Controls**: the default mic and video keybinds move to Control Option Command Space and Control Option Command M, clearing a clash with the Clipboard chord; both stay fully customizable
 - **Hyper Key** — the "Hold Caps Lock Acts As" picker is gone: turning the feature on now always maps Caps Lock to the Toolbox chord (⌃ ⌥ ⌘), one toggle, one behavior; Advanced-level shortcuts still reach Hyper + Shift
+- **Hyper Key** — a quick tap now always toggles Caps Lock: the "Single Tap Caps Lock" picker is gone (hold stays the Toolbox chord), and the Tap Speed Threshold slider still controls the tap/hold cutoff
 - **Keep Awake, Dock Click to Minimize, and Scroll Direction** — the enable/disable global shortcut is now a prominent, separated card as the first item on each page instead of being buried among the other settings
 
 ### Fixed

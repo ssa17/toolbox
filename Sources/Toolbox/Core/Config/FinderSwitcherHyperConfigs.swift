@@ -221,45 +221,25 @@ struct WindowSwitcherConfig: Codable, Equatable, Sendable {
     }
 }
 
-enum HyperKeyTapAction: String, Codable, CaseIterable, Identifiable, Sendable {
-    case capsLock = "caps_lock"
-    case escape = "escape"
-    case none = "none"
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .capsLock: return "Toggle Caps Lock"
-        case .escape: return "Escape"
-        case .none: return "Disabled"
-        }
-    }
-}
-
 struct HyperKeyConfig: Codable, Equatable, Sendable {
     static let minTapThresholdMs = 120
     static let maxTapThresholdMs = 400
     static let defaultTapThresholdMs = 250
 
     var enabled: Bool = false
-    var tapAction: HyperKeyTapAction = .capsLock
     var tapThresholdMs: Int = HyperKeyConfig.defaultTapThresholdMs
 
     init(
         enabled: Bool = false,
-        tapAction: HyperKeyTapAction = .capsLock,
         tapThresholdMs: Int = HyperKeyConfig.defaultTapThresholdMs
     ) {
         self.enabled = enabled
-        self.tapAction = tapAction
         self.tapThresholdMs = Self.clampedTapThresholdMs(tapThresholdMs)
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
-        tapAction = try c.decodeIfPresent(HyperKeyTapAction.self, forKey: .tapAction) ?? .capsLock
         let decodedThreshold = try c.decodeIfPresent(Int.self, forKey: .tapThresholdMs) ?? Self.defaultTapThresholdMs
         tapThresholdMs = Self.clampedTapThresholdMs(decodedThreshold)
     }

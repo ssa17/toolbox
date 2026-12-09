@@ -3,13 +3,13 @@ import Combine
 import Foundation
 import SwiftUI
 
-/// Turns Caps Lock into a dual-role Hyper Key (hold for `⌃ ⌥ ⌘` or `⌃ ⌥ ⇧ ⌘`, quick tap for Caps Lock / Escape / Disabled).
+/// Turns Caps Lock into a dual-role Hyper Key (hold for the `⌃ ⌥ ⌘` Toolbox chord; a quick tap toggles Caps Lock).
 @MainActor
 final class HyperKeyModule: ObservableObject, ToolboxModule {
     let id = "hyper_key"
     let name = "Keyboard Shortcuts & Hyper Key"
     let tagline = "Organize every Toolbox shortcut by feature and turn Caps Lock into a dual-role Hyper Key."
-    let aboutSummary = "Maps Caps Lock in-process via IOKit HID UserKeyMapping to F18 and intercepts it on a dedicated background CGEventTap. Holding Caps Lock acts as a full modifier chord with deterministic direct dispatch for Toolbox shortcuts; a quick tap toggles Caps Lock or sends Escape."
+    let aboutSummary = "Maps Caps Lock in-process via IOKit HID UserKeyMapping to F18 and intercepts it on a dedicated background CGEventTap. Holding Caps Lock acts as a full modifier chord with deterministic direct dispatch for Toolbox shortcuts; a quick tap toggles Caps Lock."
     let featureTips = [
         "Use Hold = ⌃ ⌥ ⌘ (Toolbox Chord) so every default Toolbox shortcut works with Caps Lock + Key immediately.",
         "Keep System Settings → Keyboard → Modifier Keys → Caps Lock set to “Caps Lock” so macOS delivers raw key presses.",
@@ -149,7 +149,7 @@ final class HyperKeyModule: ObservableObject, ToolboxModule {
             DeveloperEventLog.shared.record(
                 .hyperKey,
                 "Hyper Key active (⌃ ⌥ ⌘)",
-                detail: "Tap: \(fullConfig.hyperKey.tapAction.label) (\(fullConfig.hyperKey.tapThresholdMs) ms)"
+                detail: "Tap toggles Caps Lock (\(fullConfig.hyperKey.tapThresholdMs) ms)"
             )
         }
         ModuleRegistry.shared.notifyChanged()
