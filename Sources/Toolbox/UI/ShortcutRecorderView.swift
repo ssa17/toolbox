@@ -325,21 +325,30 @@ struct ShortcutRecorderView: View {
         )
     }
 
-    /// Basic / Advanced / Custom level control. Switching level keeps the
-    /// recorded key and only rewrites the modifier chord; `.custom` leaves the
-    /// combo untouched until the recorder captures a new one.
-    private var modifierLevelBinding: Binding<ShortcutModifierLevel> {
+    /// Basic / Advanced chord presets plus a key menu, so a shortcut can be
+    /// set without recording. Free-form combos stay representable: the chord
+    /// segment shows nothing selected and the key menu includes the current
+    /// key when it is outside the preset list.
+    private static let presetKeys: [String] =
+        "abcdefghijklmnopqrstuvwxyz".map { String($0) } + "0123456789".map { String($0) } + ["space"]
+
+    private var chordBinding: Binding<ShortcutModifierLevel?> {
         Binding(
-            get: { ShortcutModifierLevel.level(for: shortcut.modifiers) },
+            get: {
+                let level = ShortcutModifierLevel.level(for: shortcut.modifiers)
+                return level == .custom ? nil : level
+            },
             set: { level in
-                guard level != .custom else {
-                    // Custom means "record my own combo": jump straight into the
-                    // recorder instead of leaving the picker a silent no-op.
-                    beginOrStopCapture()
-                    return
-                }
+                guard let level else { return }
                 onChange(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
             }
+        )
+    }
+
+    private var keyBinding: Binding<String> {
+        Binding(
+            get: { shortcut.key },
+            set: { key in onChange(ShortcutSpec(key: key, modifiers: shortcut.modifiers)) }
         )
     }
 
@@ -360,20 +369,36 @@ struct ShortcutRecorderView: View {
 
     private var modifierLevelRow: some View {
         HStack(spacing: 6) {
-            Text("Level")
+            Text("Chord")
                 .toolboxFont(.caption)
                 .foregroundStyle(.secondary)
-            Picker("Modifier level", selection: modifierLevelBinding) {
-                ForEach(ShortcutModifierLevel.allCases) { level in
-                    Text(level.rawValue).tag(level)
-                }
+            Picker("Modifier chord", selection: chordBinding) {
+                Text(ShortcutModifierLevel.basic.rawValue)
+                    .tag(ShortcutModifierLevel.basic as ShortcutModifierLevel?)
+                Text(ShortcutModifierLevel.advanced.rawValue)
+                    .tag(ShortcutModifierLevel.advanced as ShortcutModifierLevel?)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 170)
+            .frame(width: 130)
             .pointerCursor()
             .disabled(isRecording)
-            .help("Basic: ⌃ ⌥ ⌘ + key (Hyper Key). Advanced: ⇧ ⌃ ⌥ ⌘ + key (Hyper Key + Shift). Custom: record any combination.")
+            .help("Basic: ⌃ ⌥ ⌘ + key (Hyper Key). Advanced: ⇧ ⌃ ⌥ ⌘ + key (Hyper Key + Shift). Click the shortcut to record any other combination.")
+            Text("Key")
+                .toolboxFont(.caption)
+                .foregroundStyle(.secondary)
+            Picker("Key", selection: keyBinding) {
+                if !Self.presetKeys.contains(shortcut.key) {
+                    Text(shortcut.keyDisplayLabel).tag(shortcut.key)
+                }
+                ForEach(Self.presetKeys, id: \.self) { key in
+                    Text(ShortcutSpec(key: key, modifiers: []).keyDisplayLabel).tag(key)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 90)
+            .pointerCursor()
+            .disabled(isRecording)
             Spacer(minLength: 0)
         }
     }
