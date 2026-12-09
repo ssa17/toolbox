@@ -336,41 +336,53 @@ struct FeatureToggleShortcutCard<Content: View>: View {
     let accentColor: Color
     let title: String
     let subtitle: String
+    var highlightKey: String? = nil
+    var showHyperKeyHint: Bool = true
     let content: () -> Content
 
+    @ObservedObject private var configManager = ConfigManager.shared
+
     var body: some View {
-        SectionCard(accentTint: accentColor) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11)
-                        .fill(accentColor.opacity(0.18))
-                        .frame(width: 44, height: 44)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11)
-                                .strokeBorder(accentColor.opacity(0.28), lineWidth: 1)
-                        )
-                    Image(systemName: "power")
-                        .toolboxFont(.title3.weight(.semibold))
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: accentColor))
+        let card = SectionCard(accentTint: accentColor) {
+            SettingRowLayout(spacing: 14, verticalSpacing: 12, minLabelWidth: 180) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(accentColor.opacity(0.18))
+                            .frame(width: 36, height: 36)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(accentColor.opacity(0.28), lineWidth: 1)
+                            )
+                        Image(systemName: "power")
+                            .toolboxFont(.callout.weight(.semibold))
+                            .foregroundStyle(ToolboxTheme.readableAccentText(for: accentColor))
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .toolboxFont(.headline)
+                            .textSelection(.enabled)
+                        Text(subtitle)
+                            .toolboxFont(.callout)
+                            .foregroundStyle(Color.primary.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .toolboxFont(.headline)
-                        .textSelection(.enabled)
-                    Text(subtitle)
-                        .toolboxFont(.callout)
-                        .foregroundStyle(Color.primary.opacity(0.74))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
+                content()
             }
 
-            Divider()
-
-            content()
+            if showHyperKeyHint && !configManager.config.hyperKey.enabled {
+                HyperKeyHintStrip()
+            }
         }
         .id(ModuleFocusAnchor.shortcuts.rawValue)
+
+        if let highlightKey {
+            card.toolboxSectionAnchorHighlight(key: highlightKey, color: accentColor)
+        } else {
+            card
+        }
     }
 }

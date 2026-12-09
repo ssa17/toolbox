@@ -813,7 +813,8 @@ extension WindowSnapperSettingsView {
             ShortcutRecorderView(
                 shortcut: zone.shortcut,
                 sourceID: "window_snapper.zone.\(currentLayout.id).\(zone.id)",
-                registrationKey: "window_snapper.zone.\(currentLayout.id).\(zone.id)"
+                registrationKey: "window_snapper.zone.\(currentLayout.id).\(zone.id)",
+                accentColor: module.accentColor
             ) { newShortcut in
                 var updated = currentLayout
                 updated.customZones[idx].shortcut = newShortcut

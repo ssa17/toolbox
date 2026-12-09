@@ -69,7 +69,8 @@ struct ImageCompressorSettingsView: View {
                         shortcut: cfg.shortcut,
                         defaultShortcut: ImageCompressorConfig.defaultShortcut,
                         sourceID: "image_compressor",
-                        registrationKey: module.hotKeyName
+                        registrationKey: module.hotKeyName,
+                        accentColor: module.accentColor
                     ) { newShortcut in
                         configManager.config.imageCompressor.shortcut = newShortcut
                         if !newShortcut.isEmpty && !configManager.config.imageCompressor.enabled {
@@ -83,11 +84,14 @@ struct ImageCompressorSettingsView: View {
                         .help(cfg.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
             .toolboxRowAnchorHighlight(
                 key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
                 color: module.accentColor
             )
+
+            HyperKeyHintStrip()
         }
         .id(ModuleFocusAnchor.shortcuts.rawValue)
     }

@@ -103,20 +103,18 @@ struct KeepAwakeSettingsView: View {
             FeatureToggleShortcutCard(
                 accentColor: module.accentColor,
                 title: "Toggle Shortcut",
-                subtitle: "Press this shortcut to turn Keep Awake on or off from anywhere."
+                subtitle: "Press this shortcut to turn Keep Awake on or off from anywhere.",
+                highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts)
             ) {
                 ShortcutRecorderView(
                     shortcut: configManager.config.keepAwake.shortcut,
                     defaultShortcut: ShortcutSpec(key: "k", modifiers: [.control, .option, .command]),
                     sourceID: "keep_awake",
-                    registrationKey: "keep_awake.toggle"
+                    registrationKey: "keep_awake.toggle",
+                    accentColor: module.accentColor
                 ) { newShortcut in
                     configManager.config.keepAwake.shortcut = newShortcut
                 }
-                .toolboxRowAnchorHighlight(
-                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                    color: module.accentColor
-                )
             }
 
             FeatureSection("Persistent Keep Awake", subtitle: "Keeps your Mac awake for the set duration after each wake.") {

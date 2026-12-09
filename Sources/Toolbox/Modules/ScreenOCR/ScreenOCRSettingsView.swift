@@ -63,7 +63,7 @@ struct ScreenOCRSettingsView: View {
         let appEnabled = configManager.config.general.appEnabled
 
         return FeatureSection(
-            "Capture & Permission",
+            "Capture & Shortcut",
             subtitle: "Grab text or QR codes from anywhere on screen with a single crosshair selection."
         ) {
             SettingRow(
@@ -104,7 +104,8 @@ struct ScreenOCRSettingsView: View {
                         shortcut: configManager.config.screenOCR.shortcut,
                         defaultShortcut: ShortcutSpec(key: "0", modifiers: [.control, .option, .command]),
                         sourceID: "screen_ocr",
-                        registrationKey: module.hotKeyName
+                        registrationKey: module.hotKeyName,
+                        accentColor: module.accentColor
                     ) { newShortcut in
                         configManager.config.screenOCR.shortcut = newShortcut
                         if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
@@ -118,11 +119,14 @@ struct ScreenOCRSettingsView: View {
                         .help(configManager.config.screenOCR.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
             .toolboxRowAnchorHighlight(
                 key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
                 color: module.accentColor
             )
+
+            HyperKeyHintStrip()
 
             Divider()
 

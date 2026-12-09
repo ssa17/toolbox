@@ -767,6 +767,22 @@ enum SnapshotRunner {
             to: outURL.appendingPathComponent("shortcuts_hub.png")
         )
 
+        saveViewSnapshot(
+            ShortcutPickerPopover(
+                shortcut: configManager.config.clipboard.shortcut,
+                defaultShortcut: ClipboardConfig().shortcut,
+                sourceID: "clipboard",
+                registrationKey: "clipboard.toggle",
+                accentColor: .teal,
+                onChange: { _ in },
+                onStartRecording: {},
+                onDismiss: {}
+            )
+            .background(Color(nsColor: .windowBackgroundColor)),
+            size: NSSize(width: 352, height: 420),
+            to: outURL.appendingPathComponent("shortcut_picker_popover.png")
+        )
+
         let prevHyperKey = configManager.config.hyperKey
         let prevSimAXHyper = PermissionsManager.shared.simulatedAccessibilityGranted
         let prevSimInputHyper = PermissionsManager.shared.simulatedInputMonitoringGranted

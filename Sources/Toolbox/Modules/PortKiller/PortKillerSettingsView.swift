@@ -138,7 +138,8 @@ struct PortKillerSettingsView: View {
                         shortcut: configManager.config.portKiller.shortcut,
                         defaultShortcut: ShortcutSpec(key: "p", modifiers: [.control, .option, .command]),
                         sourceID: "port_killer",
-                        registrationKey: module.hotKeyName
+                        registrationKey: module.hotKeyName,
+                        accentColor: module.accentColor
                     ) { newShortcut in
                         configManager.config.portKiller.shortcut = newShortcut
                         if !newShortcut.isEmpty && !configManager.config.portKiller.enabled {
@@ -158,6 +159,8 @@ struct PortKillerSettingsView: View {
                 key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
                 color: module.accentColor
             )
+
+            HyperKeyHintStrip()
 
             Divider()
 

@@ -921,6 +921,7 @@ struct ShortcutsHubView: View {
                 defaultShortcut: descriptor.defaultSpec,
                 sourceID: descriptor.id,
                 registrationKey: descriptor.registrationKey,
+                accentColor: accentColor,
                 showConflictWarnings: true
             ) { next in
                 assignShortcut(next, to: descriptor)

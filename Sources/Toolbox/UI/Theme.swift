@@ -910,15 +910,16 @@ struct ShortcutPill: View {
             ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
                 Text(token)
                     .toolboxFont(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.primary.opacity(0.84))
+                    .foregroundStyle(Color.primary.opacity(0.88))
                     .lineLimit(1)
-                    .frame(minWidth: 16, minHeight: 18)
-                    .padding(.horizontal, token.count > 1 ? 4 : 2)
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                    .frame(minWidth: 18, minHeight: 20)
+                    .padding(.horizontal, token.count > 1 ? 5 : 2.5)
+                    .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
                     )
+                    .shadow(color: .black.opacity(0.32), radius: 0.5, x: 0, y: 1)
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
@@ -1468,7 +1469,7 @@ struct SettingRow<Trailing: View>: View {
     }
 }
 
-private struct SettingRowLayout: Layout {
+internal struct SettingRowLayout: Layout {
     var spacing: CGFloat = 14
     var verticalSpacing: CGFloat = 10
     var minLabelWidth: CGFloat = 170
@@ -1920,7 +1921,7 @@ private struct ToolboxRowAnchorHighlightModifier: ViewModifier {
     }
 }
 
-private struct ToolboxSectionAnchorHighlightModifier: ViewModifier {
+internal struct ToolboxSectionAnchorHighlightModifier: ViewModifier {
     let key: String
     let color: Color
     @ObservedObject private var highlightState = AnchorHighlightState.shared
@@ -1966,5 +1967,10 @@ extension View {
     /// Highlights this row briefly whenever `AnchorHighlightState.shared.activeKey` matches `key`.
     func toolboxRowAnchorHighlight(key: String, color: Color, cornerRadius: CGFloat = 8) -> some View {
         modifier(ToolboxRowAnchorHighlightModifier(key: key, color: color, cornerRadius: cornerRadius))
+    }
+
+    /// Highlights a full section card briefly whenever `AnchorHighlightState.shared.activeKey` matches `key`.
+    func toolboxSectionAnchorHighlight(key: String, color: Color) -> some View {
+        modifier(ToolboxSectionAnchorHighlightModifier(key: key, color: color))
     }
 }

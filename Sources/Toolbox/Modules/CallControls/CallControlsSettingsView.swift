@@ -62,7 +62,7 @@ struct CallControlsSettingsView: View {
 
     private var liveStatusSection: some View {
         return FeatureSection(
-            "LIVE CALL & AUDIO STATUS",
+            "Live Call & Audio Status",
             subtitle: "Mute or unmute your mic, check camera state, and switch audio outputs."
         ) {
             VStack(alignment: .leading, spacing: 12) {
@@ -297,97 +297,59 @@ struct CallControlsSettingsView: View {
         let cfg = configManager.config.callControls
 
         return FeatureSection(
-            "MY MIC & VIDEO KEYBINDS",
+            "Mic & Video Shortcuts",
             subtitle: "Set your own Mic and Video shortcuts once and use them in any app to toggle your mic and override enabled call apps.",
             highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
             highlightColor: module.accentColor
         ) {
-            VStack(alignment: .leading, spacing: 0) {
-                keybindReadinessStrip(cfg: cfg)
+            keybindReadinessStrip(cfg: cfg)
 
-                SettingRow(
-                    "My Mic Keybind",
-                    subtitle: cfg.overrideScope == .everywhere
-                        ? "Works anywhere: toggles your macOS mic and overrides enabled call apps (FaceTime, Teams, Zoom, Slack, Meet)."
-                        : "Translated to each enabled call app's native mute shortcut (e.g. ⌘ ⇧ M in FaceTime/Teams, ⌘ ⇧ A in Zoom)."
-                ) {
-                    HStack(spacing: 6) {
-                        Menu("Presets") {
-                            Button("⌃ ⌥ ⌘ Space (Global-safe)") {
-                                configManager.config.callControls.micShortcut = ShortcutSpec(key: "space", modifiers: [.control, .option, .command])
-                                promptAccessibilityIfNeeded()
-                            }
-                            Button("⌘ ⇧ Space (Slack style)") {
-                                configManager.config.callControls.micShortcut = ShortcutSpec(key: "space", modifiers: [.command, .shift])
-                                promptAccessibilityIfNeeded()
-                            }
-                            Button("⌥ ⇧ M (Option + Shift + M)") {
-                                configManager.config.callControls.micShortcut = ShortcutSpec(key: "m", modifiers: [.option, .shift])
-                                promptAccessibilityIfNeeded()
-                            }
-                        }
-                        .menuStyle(.borderedButton)
-                        .controlSize(.small)
-                        .fixedSize()
-                        .pointerCursor()
-
-                        ShortcutRecorderView(
-                            shortcut: configManager.config.callControls.micShortcut,
-                            defaultShortcut: CallControlsConfig.defaultMicShortcut,
-                            sourceID: "call_controls.mic"
-                        ) { newShortcut in
-                            configManager.config.callControls.micShortcut = newShortcut
-                            promptAccessibilityIfNeeded()
-                        }
-                    }
+            SettingRow(
+                "My Mic Keybind",
+                subtitle: cfg.overrideScope == .everywhere
+                    ? "Works anywhere: toggles your macOS mic and overrides enabled call apps (FaceTime, Teams, Zoom, Slack, Meet)."
+                    : "Translated to each enabled call app's native mute shortcut (e.g. ⌘ ⇧ M in FaceTime/Teams, ⌘ ⇧ A in Zoom)."
+            ) {
+                ShortcutRecorderView(
+                    shortcut: configManager.config.callControls.micShortcut,
+                    defaultShortcut: CallControlsConfig.defaultMicShortcut,
+                    sourceID: "call_controls.mic",
+                    accentColor: module.accentColor
+                ) { newShortcut in
+                    configManager.config.callControls.micShortcut = newShortcut
+                    promptAccessibilityIfNeeded()
                 }
+            }
 
-                Divider()
-                    .padding(.vertical, 10)
+            Divider()
 
-                SettingRow(
-                    "My Video Keybind",
-                    subtitle: "Toggles camera inside apps with a video shortcut (\(CallControlsModule.videoCapableAppsSummary(from: cfg.appShortcutMappings))). macOS and FaceTime have no camera mute shortcut."
-                ) {
-                    HStack(spacing: 6) {
-                        Menu("Presets") {
-                            Button("⌃ ⌥ ⌘ M (Global-safe)") {
-                                configManager.config.callControls.videoShortcut = ShortcutSpec(key: "m", modifiers: [.control, .option, .command])
-                                promptAccessibilityIfNeeded()
-                            }
-                            Button("⌘ ⇧ V (Zoom style)") {
-                                configManager.config.callControls.videoShortcut = ShortcutSpec(key: "v", modifiers: [.command, .shift])
-                                promptAccessibilityIfNeeded()
-                            }
-                        }
-                        .menuStyle(.borderedButton)
-                        .controlSize(.small)
-                        .fixedSize()
-                        .pointerCursor()
-
-                        ShortcutRecorderView(
-                            shortcut: configManager.config.callControls.videoShortcut,
-                            defaultShortcut: CallControlsConfig.defaultVideoShortcut,
-                            sourceID: "call_controls.video"
-                        ) { newShortcut in
-                            configManager.config.callControls.videoShortcut = newShortcut
-                            promptAccessibilityIfNeeded()
-                        }
-                    }
+            SettingRow(
+                "My Video Keybind",
+                subtitle: "Toggles camera inside apps with a video shortcut (\(CallControlsModule.videoCapableAppsSummary(from: cfg.appShortcutMappings))). macOS and FaceTime have no camera mute shortcut."
+            ) {
+                ShortcutRecorderView(
+                    shortcut: configManager.config.callControls.videoShortcut,
+                    defaultShortcut: CallControlsConfig.defaultVideoShortcut,
+                    sourceID: "call_controls.video",
+                    accentColor: module.accentColor
+                ) { newShortcut in
+                    configManager.config.callControls.videoShortcut = newShortcut
+                    promptAccessibilityIfNeeded()
                 }
+            }
 
-                Divider()
-                    .padding(.vertical, 10)
+            HyperKeyHintStrip()
 
-                SettingRow(
-                    "Also Mute macOS Hardware Mic",
-                    subtitle: "Also mutes system input alongside call-app toggles. Leave off to prevent Slack or Teams system-mute warning banners."
-                ) {
-                    Toggle("", isOn: $configManager.config.callControls.syncHardwareMuteWithAppMicToggle)
-                        .labelsHidden()
-                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                        .pointerCursor()
-                }
+            Divider()
+
+            SettingRow(
+                "Also Mute macOS Hardware Mic",
+                subtitle: "Also mutes system input alongside call-app toggles. Leave off to prevent Slack or Teams system-mute warning banners."
+            ) {
+                Toggle("", isOn: $configManager.config.callControls.syncHardwareMuteWithAppMicToggle)
+                    .labelsHidden()
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                    .pointerCursor()
             }
         }
         .id(ModuleFocusAnchor.shortcuts.rawValue)
@@ -494,7 +456,6 @@ struct CallControlsSettingsView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 7))
-            .padding(.bottom, 12)
         }
     }
 
@@ -565,7 +526,7 @@ struct CallControlsSettingsView: View {
         let enabledCount = mappings.filter(\.enabled).count
 
         return FeatureSection(
-            "CALL APPS TO OVERRIDE",
+            "Call Apps to Override",
             subtitle: "Toggle which apps respond to your unified keybinds. Built-in presets stay ready; added apps scan menu bar controls automatically."
         ) {
             VStack(alignment: .leading, spacing: 10) {
@@ -857,6 +818,8 @@ struct CallControlsSettingsView: View {
                 .foregroundStyle(.secondary)
             ShortcutRecorderView(
                 shortcut: uiState.customMicShortcut,
+                accentColor: module.accentColor,
+                allowsChordKeyPicker: false,
                 showConflictWarnings: false
             ) { newVal in
                 uiState.customMicShortcut = newVal
@@ -871,6 +834,8 @@ struct CallControlsSettingsView: View {
                 .foregroundStyle(.secondary)
             ShortcutRecorderView(
                 shortcut: uiState.customVideoShortcut,
+                accentColor: module.accentColor,
+                allowsChordKeyPicker: false,
                 showConflictWarnings: false
             ) { newVal in
                 uiState.customVideoShortcut = newVal
@@ -1140,98 +1105,93 @@ struct CallControlsSettingsView: View {
 
     private var floatingPillAndNotificationsSection: some View {
         FeatureSection(
-            "FLOATING PILL & NOTIFICATIONS",
+            "Floating Pill & Notifications",
             subtitle: "Customize the floating Mic & Camera badge and HUD toast confirmations.",
             highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .floatingPill),
             highlightColor: module.accentColor
         ) {
-            VStack(spacing: 0) {
-                SettingRow(
-                    "Floating Call Status Pill",
-                    subtitle: "Keeps a small, draggable Mic & Camera badge on screen (defaults to top-right). Also toggleable from the Menu Bar."
-                ) {
-                    HStack(spacing: 8) {
-                        if configManager.config.callControls.showFloatingMicIndicator {
-                            let hasCustomPosition = module.hasCustomFloatingPillPosition
-                            Button("Reset Corner") {
-                                module.resetFloatingPillPosition()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .focusEffectDisabled()
-                            .disabled(!hasCustomPosition)
-                            .help(
-                                hasCustomPosition
-                                    ? "Move floating pill back to the top-right corner"
-                                    : "Already at the default top-right corner"
-                            )
-                            .pointerCursor(hasCustomPosition)
+            SettingRow(
+                "Floating Call Status Pill",
+                subtitle: "Keeps a small, draggable Mic & Camera badge on screen (defaults to top-right). Also toggleable from the Menu Bar."
+            ) {
+                HStack(spacing: 8) {
+                    if configManager.config.callControls.showFloatingMicIndicator {
+                        let hasCustomPosition = module.hasCustomFloatingPillPosition
+                        Button("Reset Corner") {
+                            module.resetFloatingPillPosition()
                         }
-
-                        Toggle("", isOn: $configManager.config.callControls.showFloatingMicIndicator)
-                            .labelsHidden()
-                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                            .pointerCursor()
-                    }
-                }
-
-                if configManager.config.callControls.showFloatingMicIndicator {
-                    Divider()
-                        .padding(.vertical, 10)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        SettingRow(
-                            "Only Show During Active Calls",
-                            subtitle: "Automatically shows the pill when your microphone or camera is in use, and hides it when idle."
-                        ) {
-                            Toggle("", isOn: $configManager.config.callControls.showFloatingPillOnlyDuringCalls)
-                                .labelsHidden()
-                                .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                                .pointerCursor()
-                        }
-
-                        if configManager.config.callControls.showFloatingPillOnlyDuringCalls {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(module.isCallOrMediaActive ? Color.green : Color.secondary.opacity(0.6))
-                                    .frame(width: 6, height: 6)
-                                Text(
-                                    module.isCallOrMediaActive
-                                        ? "Call or media stream active now: pill is visible."
-                                        : "No mic or camera stream active right now: pill stays hidden until a call starts."
-                                )
-                                .toolboxFont(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                            }
-                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .focusEffectDisabled()
+                        .disabled(!hasCustomPosition)
+                        .help(
+                            hasCustomPosition
+                                ? "Move floating pill back to the top-right corner"
+                                : "Already at the default top-right corner"
+                        )
+                        .pointerCursor(hasCustomPosition)
                     }
 
-                    Divider()
-                        .padding(.vertical, 10)
-
-                    SettingRow(
-                        "Include Video Camera Status in Pill",
-                        subtitle: "Shows live camera status in the pill. Clickable to toggle video in \(CallControlsModule.videoCapableAppsSummary(from: configManager.config.callControls.appShortcutMappings)); monitor-only elsewhere."
-                    ) {
-                        Toggle("", isOn: $configManager.config.callControls.showVideoInFloatingIndicator)
-                            .labelsHidden()
-                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                            .pointerCursor()
-                    }
-                }
-
-                Divider()
-                    .padding(.vertical, 10)
-
-                SettingRow(
-                    "Show Toast Notifications",
-                    subtitle: "Displays a brief HUD confirmation when toggling mic mute, relaying a call shortcut, or switching audio devices."
-                ) {
-                    Toggle("", isOn: $configManager.config.callControls.showToasts)
+                    Toggle("", isOn: $configManager.config.callControls.showFloatingMicIndicator)
                         .labelsHidden()
                         .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                         .pointerCursor()
                 }
+            }
+
+            if configManager.config.callControls.showFloatingMicIndicator {
+                Divider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    SettingRow(
+                        "Only Show During Active Calls",
+                        subtitle: "Automatically shows the pill when your microphone or camera is in use, and hides it when idle."
+                    ) {
+                        Toggle("", isOn: $configManager.config.callControls.showFloatingPillOnlyDuringCalls)
+                            .labelsHidden()
+                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                            .pointerCursor()
+                    }
+
+                    if configManager.config.callControls.showFloatingPillOnlyDuringCalls {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(module.isCallOrMediaActive ? Color.green : Color.secondary.opacity(0.6))
+                                .frame(width: 6, height: 6)
+                            Text(
+                                module.isCallOrMediaActive
+                                    ? "Call or media stream active now: pill is visible."
+                                    : "No mic or camera stream active right now: pill stays hidden until a call starts."
+                            )
+                            .toolboxFont(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Divider()
+
+                SettingRow(
+                    "Include Video Camera Status in Pill",
+                    subtitle: "Shows live camera status in the pill. Clickable to toggle video in \(CallControlsModule.videoCapableAppsSummary(from: configManager.config.callControls.appShortcutMappings)); monitor-only elsewhere."
+                ) {
+                    Toggle("", isOn: $configManager.config.callControls.showVideoInFloatingIndicator)
+                        .labelsHidden()
+                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                        .pointerCursor()
+                }
+            }
+
+            Divider()
+
+            SettingRow(
+                "Show Toast Notifications",
+                subtitle: "Displays a brief HUD confirmation when toggling mic mute, relaying a call shortcut, or switching audio devices."
+            ) {
+                Toggle("", isOn: $configManager.config.callControls.showToasts)
+                    .labelsHidden()
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                    .pointerCursor()
             }
         }
         .id(ModuleFocusAnchor.floatingPill.rawValue)
@@ -1239,84 +1199,81 @@ struct CallControlsSettingsView: View {
 
     private var typingGuardAndFallbackSection: some View {
         FeatureSection(
-            "TYPING GUARD & HARDWARE FALLBACK",
+            "Typing Guard & Hardware Fallback",
             subtitle: "Automatically mute while typing, or bind an optional hardware-only mic mute key."
         ) {
-            VStack(spacing: 0) {
-                SettingRow(
-                    "Auto-Mute Mic While Typing",
-                    subtitle: "Passively mutes your macOS mic while typing and unmutes after a pause. Manual mute always takes precedence."
-                ) {
-                    Toggle("", isOn: Binding(
-                        get: { configManager.config.callControls.autoMuteWhileTyping },
-                        set: { newVal in
-                            configManager.config.callControls.autoMuteWhileTyping = newVal
-                            if newVal && !permissions.isAccessibilityGranted {
-                                permissions.promptAndOpenSettings()
-                            }
+            SettingRow(
+                "Auto-Mute Mic While Typing",
+                subtitle: "Passively mutes your macOS mic while typing and unmutes after a pause. Manual mute always takes precedence."
+            ) {
+                Toggle("", isOn: Binding(
+                    get: { configManager.config.callControls.autoMuteWhileTyping },
+                    set: { newVal in
+                        configManager.config.callControls.autoMuteWhileTyping = newVal
+                        if newVal && !permissions.isAccessibilityGranted {
+                            permissions.promptAndOpenSettings()
                         }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-                }
-
-                if configManager.config.callControls.autoMuteWhileTyping {
-                    Divider()
-                        .padding(.vertical, 10)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Typing Restore Delay")
-                                    .toolboxFont(.callout.weight(.medium))
-                                Text("How long after your last keystroke Toolbox waits before unmuting the microphone.")
-                                    .toolboxFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("\(configManager.config.callControls.typingUnmuteDelayMs) ms")
-                                .toolboxFont(.caption.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.primary.opacity(0.07), in: Capsule())
-                        }
-
-                        Slider(
-                            value: Binding(
-                                get: { Double(configManager.config.callControls.typingUnmuteDelayMs) },
-                                set: { configManager.config.callControls.typingUnmuteDelayMs = Int($0.rounded()) }
-                            ),
-                            in: 250...1000,
-                            step: 50
-                        )
-                        .pointerCursor()
-
-                        HStack {
-                            Text("250 ms")
-                            Spacer()
-                            Text("1000 ms")
-                        }
-                        .toolboxFont(.caption2.monospacedDigit())
-                        .foregroundStyle(.tertiary)
                     }
-                }
+                ))
+                .labelsHidden()
+                .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                .pointerCursor()
+            }
 
+            if configManager.config.callControls.autoMuteWhileTyping {
                 Divider()
-                    .padding(.vertical, 10)
 
-                SettingRow(
-                    "Hardware-Only Mic Shortcut (Optional)",
-                    subtitle: "Separate macOS-only mic mute shortcut (works without Accessibility; leaves call apps untouched)."
-                ) {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.callControls.osMuteShortcut,
-                        sourceID: "call_controls.os_mute",
-                        registrationKey: module.osMuteHotKeyName
-                    ) { newShortcut in
-                        configManager.config.callControls.osMuteShortcut = newShortcut
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Typing Restore Delay")
+                                .toolboxFont(.callout.weight(.medium))
+                            Text("How long after your last keystroke Toolbox waits before unmuting the microphone.")
+                                .toolboxFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(configManager.config.callControls.typingUnmuteDelayMs) ms")
+                            .toolboxFont(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.07), in: Capsule())
                     }
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(configManager.config.callControls.typingUnmuteDelayMs) },
+                            set: { configManager.config.callControls.typingUnmuteDelayMs = Int($0.rounded()) }
+                        ),
+                        in: 250...1000,
+                        step: 50
+                    )
+                    .pointerCursor()
+
+                    HStack {
+                        Text("250 ms")
+                        Spacer()
+                        Text("1000 ms")
+                    }
+                    .toolboxFont(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                }
+            }
+
+            Divider()
+
+            SettingRow(
+                "Hardware-Only Mic Shortcut (Optional)",
+                subtitle: "Separate macOS-only mic mute shortcut (works without Accessibility; leaves call apps untouched)."
+            ) {
+                ShortcutRecorderView(
+                    shortcut: configManager.config.callControls.osMuteShortcut,
+                    sourceID: "call_controls.os_mute",
+                    registrationKey: module.osMuteHotKeyName,
+                    accentColor: module.accentColor
+                ) { newShortcut in
+                    configManager.config.callControls.osMuteShortcut = newShortcut
                 }
             }
         }
@@ -1339,7 +1296,7 @@ struct CallControlsSettingsView: View {
         }()
 
         return FeatureSection(
-            "BLUETOOTH HEADPHONE AUDIO",
+            "Bluetooth Headphone Audio",
             subtitle: "Bluetooth can't carry stereo sound and a headset microphone at the same time - pick which one Toolbox protects."
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1520,7 +1477,7 @@ struct CallControlsSettingsView: View {
         let favOutputs = Set(configManager.config.callControls.favoriteOutputUIDs)
 
         return FeatureSection(
-            "AUDIO DEVICES & QUICK SWITCHING",
+            "Audio Devices & Quick Switching",
             subtitle: "Click any device to make it default, or star favorite outputs to cycle between them with one shortcut."
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1531,7 +1488,8 @@ struct CallControlsSettingsView: View {
                     ShortcutRecorderView(
                         shortcut: configManager.config.callControls.cycleOutputShortcut,
                         sourceID: "call_controls.cycle_output",
-                        registrationKey: module.cycleOutputHotKeyName
+                        registrationKey: module.cycleOutputHotKeyName,
+                        accentColor: module.accentColor
                     ) { newShortcut in
                         configManager.config.callControls.cycleOutputShortcut = newShortcut
                     }

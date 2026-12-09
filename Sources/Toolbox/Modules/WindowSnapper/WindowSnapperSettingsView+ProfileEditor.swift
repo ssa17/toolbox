@@ -544,7 +544,8 @@ extension WindowSnapperSettingsView {
                             ShortcutRecorderView(
                                 shortcut: draft.shortcut,
                                 sourceID: "window_snapper.profile.\(draft.id)",
-                                registrationKey: "window_snapper.profile.\(draft.id)"
+                                registrationKey: "window_snapper.profile.\(draft.id)",
+                                accentColor: module.accentColor
                             ) { newShortcut in
                                 uiState.editingProfileDraft?.shortcut = newShortcut
                             }

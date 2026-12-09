@@ -63,20 +63,18 @@ struct ScrollDirectionSettingsView: View {
             FeatureToggleShortcutCard(
                 accentColor: module.accentColor,
                 title: "Toggle Shortcut",
-                subtitle: "Optional. Press this shortcut to turn scroll inversion on or off from anywhere."
+                subtitle: "Optional. Press this shortcut to turn scroll inversion on or off from anywhere.",
+                highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts)
             ) {
                 ShortcutRecorderView(
                     shortcut: configManager.config.scrollDirection.shortcut,
                     defaultShortcut: ShortcutSpec.none,
                     sourceID: "scroll_direction",
-                    registrationKey: module.hotKeyName
+                    registrationKey: module.hotKeyName,
+                    accentColor: module.accentColor
                 ) { newShortcut in
                     configManager.config.scrollDirection.shortcut = newShortcut
                 }
-                .toolboxRowAnchorHighlight(
-                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                    color: module.accentColor
-                )
             }
 
             FeatureCardGridSection(

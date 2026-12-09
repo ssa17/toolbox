@@ -41,20 +41,18 @@ struct DockMinimizeSettingsView: View {
             FeatureToggleShortcutCard(
                 accentColor: module.accentColor,
                 title: "Toggle Shortcut",
-                subtitle: "Optional. Press this shortcut to turn Dock Click to Minimize on or off from anywhere."
+                subtitle: "Optional. Press this shortcut to turn Dock Click to Minimize on or off from anywhere.",
+                highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts)
             ) {
                 ShortcutRecorderView(
                     shortcut: configManager.config.dockMinimize.shortcut,
                     defaultShortcut: ShortcutSpec.none,
                     sourceID: "dock_minimize",
-                    registrationKey: module.hotKeyName
+                    registrationKey: module.hotKeyName,
+                    accentColor: module.accentColor
                 ) { newShortcut in
                     configManager.config.dockMinimize.shortcut = newShortcut
                 }
-                .toolboxRowAnchorHighlight(
-                    key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                    color: module.accentColor
-                )
             }
 
             FeatureCardGridSection("Click Action", subtitle: "What happens when you click the active app's Dock icon.") {

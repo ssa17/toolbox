@@ -94,6 +94,8 @@ struct CustomCommandsSettingsView: View {
                             }
                         }
                     }
+
+                    HyperKeyHintStrip()
                 }
             }
             .id(ModuleFocusAnchor.shortcuts.rawValue)
@@ -238,6 +240,7 @@ struct CustomCommandsSettingsView: View {
                     shortcut: draft.shortcut,
                     defaultShortcut: ShortcutSpec(key: "r", modifiers: [.control, .option, .command]),
                     sourceID: nil,
+                    accentColor: module.accentColor,
                     showConflictWarnings: false
                 ) { newShortcut in
                     draft.shortcut = newShortcut
@@ -387,6 +390,7 @@ struct CustomCommandsSettingsView: View {
                         defaultShortcut: ShortcutSpec.none,
                         sourceID: sourceID,
                         registrationKey: sourceID,
+                        accentColor: module.accentColor,
                         showConflictWarnings: false
                     ) { newShortcut in
                         cmdBinding.wrappedValue.shortcut = newShortcut

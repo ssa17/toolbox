@@ -99,7 +99,8 @@ struct WindowSwitcherSettingsView: View {
                     shortcut: configManager.config.windowSwitcher.currentAppOnlyShortcut,
                     defaultShortcut: ShortcutSpec.none,
                     sourceID: "window_switcher.current_app",
-                    registrationKey: module.currentAppHotKeyName
+                    registrationKey: module.currentAppHotKeyName,
+                    accentColor: module.accentColor
                 ) { newShortcut in
                     configManager.config.windowSwitcher.currentAppOnlyShortcut = newShortcut
                 }
@@ -108,6 +109,8 @@ struct WindowSwitcherSettingsView: View {
                 key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
                 color: module.accentColor
             )
+
+            HyperKeyHintStrip()
 
             Divider()
 

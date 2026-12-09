@@ -660,7 +660,8 @@ extension SelfTestRunner {
             "folder.badge.gearshape", "scissors", "lock.shield", "waveform.path.ecg",
             "checkmark.shield", "nosign", "rectangle.stack", "list.bullet",
             "square.grid.2x2", "magnifyingglass", "minus.circle", "eye.slash",
-            "xmark.circle", "app.dashed", "rectangle.split.3x1"
+            "xmark.circle", "app.dashed", "rectangle.split.3x1",
+            "capslock.fill", "chevron.down", "record.circle"
         ]
         for sym in uiSymbols {
             expect(NSImage(systemSymbolName: sym, accessibilityDescription: nil) != nil,
@@ -743,5 +744,75 @@ extension SelfTestRunner {
         expect(cfg.portKiller.shortcut == PortKillerConfig().shortcut, "resetAllShortcutsToDefaults must restore Port Killer shortcut")
         expect(cfg.windowSnapper.hotKeys.leftHalf == WindowSnapperHotKeys.toolboxSafe.leftHalf, "resetAllShortcutsToDefaults must restore Window Snapper leftHalf")
         expect(cfg.portKiller.enabled && cfg.clipboard.enabled, "resetAllShortcutsToDefaults must preserve non-shortcut flags")
+    }
+
+    static func testShortcutPickerCatalogAndConflicts() {
+        expect(
+            ShortcutPickerCatalog.preferredInitialChord(for: .none) == .basic,
+            "Unassigned shortcut should default picker chord to Basic"
+        )
+        expect(
+            ShortcutPickerCatalog.preferredInitialChord(for: ShortcutSpec(key: "v", modifiers: [.control, .option, .command])) == .basic,
+            "⌃⌥⌘ shortcut should default picker chord to Basic"
+        )
+        expect(
+            ShortcutPickerCatalog.preferredInitialChord(for: ShortcutSpec(key: "v", modifiers: [.control, .option, .shift, .command])) == .advanced,
+            "⇧⌃⌥⌘ shortcut should default picker chord to Advanced"
+        )
+        expect(
+            ShortcutPickerCatalog.preferredInitialChord(for: ShortcutSpec(key: "v", modifiers: [.command, .shift])) == .basic,
+            "Custom chord shortcut should fall back to Basic in picker"
+        )
+
+        var cfg = ToolboxConfig()
+        cfg.clipboard.enabled = true
+        cfg.clipboard.shortcut = ShortcutSpec(key: "v", modifiers: [.control, .option, .command])
+        cfg.portKiller.enabled = true
+        cfg.portKiller.shortcut = ShortcutSpec(key: "p", modifiers: [.control, .option, .command])
+
+        let usageExcludingPortKiller = ShortcutPickerCatalog.keyUsageMap(
+            for: .basic,
+            excludingSourceID: "port_killer",
+            in: cfg,
+        )
+        expect(
+            usageExcludingPortKiller["v"] == .inApp("Clipboard History"),
+            "keyUsageMap must flag Clipboard History on 'v' when inspecting from Port Killer (got: \(String(describing: usageExcludingPortKiller["v"])))"
+        )
+        expect(
+            usageExcludingPortKiller["p"] == nil,
+            "keyUsageMap must exclude the caller's own sourceID ('port_killer') from 'p' (got: \(String(describing: usageExcludingPortKiller["p"])))"
+        )
+
+        let usageExcludingNothing = ShortcutPickerCatalog.keyUsageMap(
+            for: .basic,
+            excludingSourceID: nil,
+            in: cfg,
+        )
+        expect(
+            usageExcludingNothing["p"] == .inApp("Port Killer"),
+            "keyUsageMap without exclusion must flag Port Killer on 'p'"
+        )
+
+        if let (spec, desc) = HotKeyManager.wellKnownSystemShortcuts.first(where: {
+            ShortcutModifierLevel.level(for: $0.key.modifiers) == .basic
+                && ShortcutPickerCatalog.allGridKeys.contains($0.key.key)
+        }) {
+            let cleanCfg = ToolboxConfig()
+            let sysUsage = ShortcutPickerCatalog.keyUsageMap(
+                for: .basic,
+                excludingSourceID: nil,
+                in: cleanCfg,
+            )
+            if case .system(let actualDesc) = sysUsage[spec.key] {
+                expect(actualDesc == desc, "System shortcut description mismatch on '\(spec.key)'")
+            } else {
+                // Only fail if no active Toolbox module already occupies that key
+                let occupiedByApp = ShortcutCatalog.descriptors(in: cleanCfg).contains {
+                    $0.participatesInConflicts(cleanCfg, nil) && $0.read(cleanCfg) == spec
+                }
+                expect(occupiedByApp, "Expected system shortcut '\(spec.key)' to be flagged in keyUsageMap")
+            }
+        }
     }
 }

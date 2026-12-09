@@ -73,6 +73,8 @@ extension WindowSnapperSettingsView {
                     }
                 }
             }
+
+            HyperKeyHintStrip(message: "Enable Caps Lock Hyper Key to snap windows with Caps Lock + Arrow / Key instead of holding ⌃ ⌥ ⌘.")
         }
         .id(ModuleFocusAnchor.shortcuts.rawValue)
 
@@ -165,7 +167,8 @@ extension WindowSnapperSettingsView {
                         shortcut: cfg.hotKeys.shortcut(for: action),
                         defaultShortcut: WindowSnapperHotKeys.toolboxSafe.shortcut(for: action),
                         sourceID: action.sourceID,
-                        registrationKey: action.registrationName
+                        registrationKey: action.registrationName,
+                        accentColor: module.accentColor
                     ) { newShortcut in
                         configManager.config.windowSnapper.hotKeys.setShortcut(newShortcut, for: action)
                     }
@@ -230,7 +233,8 @@ extension WindowSnapperSettingsView {
                         ShortcutRecorderView(
                             shortcut: profile.shortcut,
                             sourceID: "window_snapper.profile.\(profile.id)",
-                            registrationKey: "window_snapper.profile.\(profile.id)"
+                            registrationKey: "window_snapper.profile.\(profile.id)",
+                            accentColor: module.accentColor
                         ) { newShortcut in
                             if let targetIdx = configManager.config.windowSnapper.profiles.firstIndex(where: { $0.id == profile.id }) {
                                 configManager.config.windowSnapper.profiles[targetIdx].shortcut = newShortcut

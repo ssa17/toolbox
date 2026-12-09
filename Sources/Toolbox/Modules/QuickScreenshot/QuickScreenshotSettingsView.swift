@@ -86,7 +86,8 @@ struct QuickScreenshotSettingsView: View {
                         shortcut: cfg.shortcut,
                         defaultShortcut: QuickScreenshotConfig.defaultShortcut,
                         sourceID: "quick_screenshot",
-                        registrationKey: module.hotKeyName
+                        registrationKey: module.hotKeyName,
+                        accentColor: module.accentColor
                     ) { newShortcut in
                         configManager.config.quickScreenshot.shortcut = newShortcut
                         if !newShortcut.isEmpty && !configManager.config.quickScreenshot.enabled {
@@ -100,11 +101,14 @@ struct QuickScreenshotSettingsView: View {
                         .help(cfg.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
             .toolboxRowAnchorHighlight(
                 key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
                 color: module.accentColor
             )
+
+            HyperKeyHintStrip()
 
             Divider()
 

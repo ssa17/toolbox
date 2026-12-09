@@ -96,37 +96,44 @@ struct ClipboardSettingsView: View {
         VStack(alignment: .leading, spacing: 22) {
             FeatureSection("Shortcut & Paste Behavior") {
                 SettingRow(
-                    "Open Clipboard Dropdown",
+                    "Clipboard Dropdown",
+                    subtitle: "Open your searchable pinned and recent clips right now."
+                ) {
+                    Button {
+                        DispatchQueue.main.async {
+                            module.showPopover()
+                        }
+                    } label: {
+                        Label("Open Dropdown", systemImage: "doc.on.clipboard")
+                    }
+                    .buttonStyle(.toolboxProminent(.teal))
+                    .controlSize(.regular)
+                    .focusEffectDisabled()
+                    .pointerCursor()
+                }
+
+                Divider()
+
+                SettingRow(
+                    "Global Shortcut",
                     subtitle: "Summon your pinned and recent clips from anywhere."
                 ) {
-                    HStack(spacing: 8) {
-                        ShortcutRecorderView(
-                            shortcut: configManager.config.clipboard.shortcut,
-                            defaultShortcut: ShortcutSpec(key: "v", modifiers: [.control, .option, .command]),
-                            sourceID: "clipboard",
-                            registrationKey: module.hotKeyName
-                        ) { newShortcut in
-                            configManager.config.clipboard.shortcut = newShortcut
-                        }
-
-                        Button {
-                            DispatchQueue.main.async {
-                                module.showPopover()
-                            }
-                        } label: {
-                            Label("Open Dropdown", systemImage: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .focusEffectDisabled()
-                        .pointerCursor()
+                    ShortcutRecorderView(
+                        shortcut: configManager.config.clipboard.shortcut,
+                        defaultShortcut: ShortcutSpec(key: "v", modifiers: [.control, .option, .command]),
+                        sourceID: "clipboard",
+                        registrationKey: module.hotKeyName,
+                        accentColor: module.accentColor
+                    ) { newShortcut in
+                        configManager.config.clipboard.shortcut = newShortcut
                     }
-                    .fixedSize(horizontal: true, vertical: false)
                 }
                 .toolboxRowAnchorHighlight(
                     key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
                     color: module.accentColor
                 )
+
+                HyperKeyHintStrip()
 
                 Divider()
 
