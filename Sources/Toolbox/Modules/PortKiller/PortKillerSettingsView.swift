@@ -133,7 +133,7 @@ struct PortKillerSettingsView: View {
                 "Global Popover Shortcut",
                 subtitle: "Enable or disable the global shortcut; Port Killer is always available on demand."
             ) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ShortcutRecorderView(
                         shortcut: configManager.config.portKiller.shortcut,
                         defaultShortcut: ShortcutSpec(key: "p", modifiers: [.control, .option, .command]),
@@ -150,6 +150,7 @@ struct PortKillerSettingsView: View {
                     Toggle("", isOn: $configManager.config.portKiller.enabled)
                         .labelsHidden()
                         .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .frame(height: 28)
                         .help(configManager.config.portKiller.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }

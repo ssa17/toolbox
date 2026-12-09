@@ -64,7 +64,7 @@ struct ImageCompressorSettingsView: View {
                 "Global Studio Shortcut",
                 subtitle: "Enable or disable the global shortcut; Image Studio is always available on demand."
             ) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ShortcutRecorderView(
                         shortcut: cfg.shortcut,
                         defaultShortcut: ImageCompressorConfig.defaultShortcut,
@@ -81,6 +81,7 @@ struct ImageCompressorSettingsView: View {
                     Toggle("", isOn: $configManager.config.imageCompressor.enabled)
                         .labelsHidden()
                         .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .frame(height: 28)
                         .help(cfg.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }

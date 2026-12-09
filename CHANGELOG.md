@@ -12,7 +12,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ### Added
 - **Window Snapper**: the arrow-key directional cycle now includes a centered third as its fourth step (half, two-thirds, third, then centered third), so you can snap a window to the middle of the screen without opening the Zones editor
 - **Quick Screenshot** — Compress is now a best-practice auto-compress: it previews the achievable size next to the pixel dimensions, and when a high-quality HEIC/JPEG encode is a clear win it compresses to that and tells you the method and trade-off; otherwise it keeps the lossless original and says "already optimized." The editor image stays lossless, so plain Copy still gives the full-quality original
-- **Keyboard shortcuts** — every shortcut row now carries an inline Basic / Advanced chord switch beside the pill and a "Pick" button that opens a visual picker: chord cards plus a key grid that dots keys already used by another Toolbox feature or reserved by macOS, with Record Custom, Reset, and Clear in the footer; unassigned rows expose the picker too, and a calm Hyper Key nudge shows until the feature is enabled
+- **Keyboard shortcuts** — every shortcut row now carries a fixed-width Basic / Advanced chord switch and Key picker above the clickable shortcut preview (so switching chords never shifts controls), opening a visual keycap grid that marks keys used by another Toolbox feature or reserved by macOS, alongside Record Custom, Reset, and Clear; unassigned rows expose the picker too, and a calm Hyper Key nudge shows until enabled
 
 ### Changed
 - **Port Killer** — the floating port popover now closes itself shortly after a port is stopped, so the window no longer sits open over your work

@@ -324,10 +324,10 @@ private struct ShortcutChordLevelSwitch: View {
             segmentButton(.advanced, helpText: "Advanced chord (⇧ ⌃ ⌥ ⌘) — Hyper Key + Shift")
         }
         .padding(2.5)
-        .frame(height: 30)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .frame(height: 28)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
         )
         .animation(.easeInOut(duration: 0.15), value: activeLevel)
@@ -346,7 +346,7 @@ private struct ShortcutChordLevelSwitch: View {
                 .foregroundStyle(isSelected ? Color.primary : (isHovered ? Color.primary.opacity(0.88) : .secondary))
                 .lineLimit(1)
                 .padding(.horizontal, 8)
-                .frame(height: 25)
+                .frame(height: 23)
                 .background {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 5.5, style: .continuous)
@@ -448,22 +448,37 @@ struct ShortcutRecorderView: View {
             .frame(width: 1, height: 16)
     }
 
+    private var showsStackedHeader: Bool {
+        allowsChordKeyPicker && !shortcut.isEmpty
+    }
+
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
-            Group {
-                if isRecording {
-                    recordingControl
-                } else {
+            VStack(alignment: .trailing, spacing: 5) {
+                if showsStackedHeader {
                     HStack(spacing: 6) {
-                        if allowsChordKeyPicker && !shortcut.isEmpty {
-                            ShortcutChordLevelSwitch(
-                                activeLevel: ShortcutModifierLevel.level(for: shortcut.modifiers),
-                                accentColor: accentColor
-                            ) { level in
-                                popoverState.isPresented = false
-                                onChange(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
-                            }
+                        ShortcutChordLevelSwitch(
+                            activeLevel: ShortcutModifierLevel.level(for: shortcut.modifiers),
+                            accentColor: accentColor
+                        ) { level in
+                            coordinator.stopRecording(ifID: instance.id)
+                            popoverState.isPresented = false
+                            onChange(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
                         }
+
+                        keyPickerHeaderButton
+                    }
+                    .opacity(isRecording ? 0.45 : 1.0)
+
+                    if isRecording {
+                        recordingControl(expanded: true)
+                    } else {
+                        stackedPreviewControl
+                    }
+                } else {
+                    if isRecording {
+                        recordingControl(expanded: false)
+                    } else {
                         idleControl
                     }
                 }
@@ -493,12 +508,53 @@ struct ShortcutRecorderView: View {
         }
     }
 
-    private var recordingControl: some View {
+    private var keyPickerHeaderButton: some View {
+        Button {
+            coordinator.stopRecording(ifID: instance.id)
+            popoverState.isPresented.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Text("Key")
+                    .toolboxFont(.system(size: 11.5, weight: .medium))
+                Image(systemName: "chevron.down")
+                    .toolboxFont(.system(size: 8.5, weight: .semibold))
+            }
+            .foregroundStyle(popoverState.isPresented ? readableAccent : Color.primary.opacity(0.84))
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(
+                popoverState.isPresented ? accentColor.opacity(0.18) : Color.primary.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .strokeBorder(
+                        popoverState.isPresented ? readableAccent.opacity(0.55) : Color.primary.opacity(0.12),
+                        lineWidth: 1
+                    )
+            )
+            .menuRowHover(cornerRadius: 7.5, fillOpacity: popoverState.isPresented ? 0 : 0.05, borderOpacity: popoverState.isPresented ? 0 : 0.14)
+            .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel("Pick shortcut chord and key")
+        .help("Pick key or chord")
+        .pointerCursor()
+        .popover(isPresented: $popoverState.isPresented, arrowEdge: .bottom) {
+            shortcutPickerPopoverContent
+        }
+    }
+
+    private func recordingControl(expanded: Bool) -> some View {
         HStack(spacing: 0) {
             Button {
                 beginOrStopCapture()
             } label: {
                 HStack(spacing: 6) {
+                    if expanded {
+                        Spacer(minLength: 6)
+                    }
                     Circle()
                         .fill(readableAccent)
                         .frame(width: 6, height: 6)
@@ -510,9 +566,12 @@ struct ShortcutRecorderView: View {
                     } else {
                         ShortcutPill(tokens: coordinator.heldModifiers.map(\.symbol) + ["…"])
                     }
+                    if expanded {
+                        Spacer(minLength: 6)
+                    }
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 28)
+                .padding(.horizontal, expanded ? 4 : 10)
+                .frame(maxWidth: expanded ? .infinity : nil, minHeight: 28, maxHeight: 28)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -538,7 +597,7 @@ struct ShortcutRecorderView: View {
             .help("Cancel recording (Esc)")
             .pointerCursor()
         }
-        .frame(height: 30)
+        .frame(maxWidth: expanded ? .infinity : nil, minHeight: 30, maxHeight: 30)
         .background(accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
@@ -549,6 +608,89 @@ struct ShortcutRecorderView: View {
             RecorderWindowFrameReader { view in
                 instance.trackingView = view
             }
+        )
+    }
+
+    private var stackedPreviewControl: some View {
+        HStack(spacing: 0) {
+            Button {
+                beginOrStopCapture()
+            } label: {
+                HStack(spacing: 6) {
+                    Spacer(minLength: 8)
+                    ShortcutPill(shortcut: shortcut)
+                    Spacer(minLength: 8)
+                }
+                .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+                .contentShape(Rectangle())
+                .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
+                .background(
+                    RecorderWindowFrameReader { view in
+                        instance.trackingView = view
+                    }
+                )
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help("Click and press keys to record a custom shortcut")
+            .pointerCursor()
+
+            if hasResetButton, let defaultShortcut {
+                hairlineDivider
+
+                Button {
+                    popoverState.isPresented = false
+                    coordinator.stopRecording(ifID: instance.id)
+                    onChange(defaultShortcut)
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .toolboxFont(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 28)
+                        .contentShape(Rectangle())
+                        .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .accessibilityLabel("Reset shortcut to default")
+                .help("Reset to default (\(defaultShortcut.displayString))")
+                .pointerCursor()
+            }
+
+            if hasClearButton {
+                hairlineDivider
+
+                Button {
+                    popoverState.isPresented = false
+                    coordinator.stopRecording(ifID: instance.id)
+                    onChange(.none)
+                } label: {
+                    Image(systemName: "xmark")
+                        .toolboxFont(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 28)
+                        .contentShape(Rectangle())
+                        .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .accessibilityLabel("Clear shortcut")
+                .help("Clear shortcut")
+                .pointerCursor()
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
+        .background(
+            activeIssue != nil ? Color.orange.opacity(0.09) : Color.primary.opacity(0.065),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    activeIssue != nil ? Color.orange.opacity(0.62) : Color.primary.opacity(0.14),
+                    lineWidth: 1
+                )
         )
     }
 
@@ -593,21 +735,13 @@ struct ShortcutRecorderView: View {
                     coordinator.stopRecording(ifID: instance.id)
                     popoverState.isPresented.toggle()
                 } label: {
-                    Group {
-                        if shortcut.isEmpty {
-                            HStack(spacing: 4) {
-                                Text("Pick")
-                                    .toolboxFont(.caption.weight(.medium))
-                                Image(systemName: "chevron.down")
-                                    .toolboxFont(.system(size: 9, weight: .semibold))
-                            }
-                            .padding(.horizontal, 9)
-                        } else {
-                            Image(systemName: "chevron.down")
-                                .toolboxFont(.system(size: 9.5, weight: .semibold))
-                                .frame(width: 26)
-                        }
+                    HStack(spacing: 4) {
+                        Text("Pick")
+                            .toolboxFont(.caption.weight(.medium))
+                        Image(systemName: "chevron.down")
+                            .toolboxFont(.system(size: 9, weight: .semibold))
                     }
+                    .padding(.horizontal, 9)
                     .foregroundStyle(popoverState.isPresented ? readableAccent : .secondary)
                     .frame(height: 28)
                     .contentShape(Rectangle())
@@ -618,6 +752,9 @@ struct ShortcutRecorderView: View {
                 .accessibilityLabel("Pick shortcut chord and key")
                 .help("Pick key or chord")
                 .pointerCursor()
+                .popover(isPresented: $popoverState.isPresented, arrowEdge: .bottom) {
+                    shortcutPickerPopoverContent
+                }
             }
 
             if hasResetButton, let defaultShortcut {
@@ -677,26 +814,28 @@ struct ShortcutRecorderView: View {
                     lineWidth: 1
                 )
         )
-        .popover(isPresented: $popoverState.isPresented, arrowEdge: .bottom) {
-            ShortcutPickerPopover(
-                shortcut: shortcut,
-                defaultShortcut: defaultShortcut,
-                sourceID: sourceID,
-                registrationKey: registrationKey,
-                accentColor: accentColor,
-                showConflictWarnings: showConflictWarnings,
-                onChange: onChange,
-                onStartRecording: {
-                    popoverState.isPresented = false
-                    DispatchQueue.main.async {
-                        beginOrStopCapture()
-                    }
-                },
-                onDismiss: {
-                    popoverState.isPresented = false
+    }
+
+    @ViewBuilder
+    private var shortcutPickerPopoverContent: some View {
+        ShortcutPickerPopover(
+            shortcut: shortcut,
+            defaultShortcut: defaultShortcut,
+            sourceID: sourceID,
+            registrationKey: registrationKey,
+            accentColor: accentColor,
+            showConflictWarnings: showConflictWarnings,
+            onChange: onChange,
+            onStartRecording: {
+                popoverState.isPresented = false
+                DispatchQueue.main.async {
+                    beginOrStopCapture()
                 }
-            )
-        }
+            },
+            onDismiss: {
+                popoverState.isPresented = false
+            }
+        )
     }
 }
 

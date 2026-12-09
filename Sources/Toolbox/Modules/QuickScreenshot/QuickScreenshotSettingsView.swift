@@ -81,7 +81,7 @@ struct QuickScreenshotSettingsView: View {
                 "Global Capture Shortcut",
                 subtitle: "Enable or disable the global shortcut; Capture Now is always available on demand."
             ) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ShortcutRecorderView(
                         shortcut: cfg.shortcut,
                         defaultShortcut: QuickScreenshotConfig.defaultShortcut,
@@ -98,6 +98,7 @@ struct QuickScreenshotSettingsView: View {
                     Toggle("", isOn: $configManager.config.quickScreenshot.enabled)
                         .labelsHidden()
                         .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .frame(height: 28)
                         .help(cfg.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }

@@ -99,7 +99,7 @@ struct ScreenOCRSettingsView: View {
                 "Global Capture Shortcut",
                 subtitle: "Enable or disable the global shortcut; Screen OCR is always available on demand."
             ) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ShortcutRecorderView(
                         shortcut: configManager.config.screenOCR.shortcut,
                         defaultShortcut: ShortcutSpec(key: "0", modifiers: [.control, .option, .command]),
@@ -116,6 +116,7 @@ struct ScreenOCRSettingsView: View {
                     Toggle("", isOn: $configManager.config.screenOCR.enabled)
                         .labelsHidden()
                         .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                        .frame(height: 28)
                         .help(configManager.config.screenOCR.enabled ? "Disable global shortcut" : "Enable global shortcut")
                         .pointerCursor()
                 }
