@@ -1134,6 +1134,11 @@ struct ClipboardPopoverView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
+
+                ClipboardPreviewScrollMarker()
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
 
@@ -1478,6 +1483,21 @@ struct ClipboardPopoverView: View {
             module.deleteEntryNow(entry, in: filteredEntries)
         }
     }
+}
+
+/// A 1×1 non-interactive marker embedded in the text preview's scroll content.
+/// `ClipboardModule` locates it to find the preview's `NSScrollView` so arrow keys
+/// can scroll long previews while the row list behind stays hidden.
+final class ClipboardPreviewScrollMarkerNSView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+private struct ClipboardPreviewScrollMarker: NSViewRepresentable {
+    func makeNSView(context: Context) -> ClipboardPreviewScrollMarkerNSView {
+        ClipboardPreviewScrollMarkerNSView()
+    }
+
+    func updateNSView(_ nsView: ClipboardPreviewScrollMarkerNSView, context: Context) {}
 }
 
 private struct ClipboardRowVisibilityScrollView: NSViewRepresentable {

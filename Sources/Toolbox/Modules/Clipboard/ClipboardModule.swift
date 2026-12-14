@@ -824,6 +824,55 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         entries.filter { $0.matches(query: popoverState.query, filter: popoverState.filter) }
     }
 
+    static let previewScrollStep: CGFloat = 48
+
+    /// Locates the detail preview's scroll view through the marker embedded in its
+    /// content, so arrow keys can scroll long previews even while the row list
+    /// behind the preview is hidden (opacity 0 but still in the hierarchy).
+    static func findPreviewScrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if view is ClipboardPreviewScrollMarkerNSView {
+            return view.enclosingScrollView
+        }
+        for sub in view.subviews {
+            if let found = findPreviewScrollView(in: sub) { return found }
+        }
+        return nil
+    }
+
+    /// Pure clamp arithmetic for one arrow-key scroll step in the detail preview
+    /// (kept static so self-tests can exercise it without a live panel).
+    static func previewScrollTargetY(
+        visibleOriginY: CGFloat,
+        deltaY: CGFloat,
+        documentBounds: NSRect,
+        visibleHeight: CGFloat,
+        isFlipped: Bool
+    ) -> CGFloat? {
+        let minOriginY = documentBounds.minY
+        let maxOriginY = max(minOriginY, documentBounds.maxY - visibleHeight)
+        var targetY = visibleOriginY + (isFlipped ? deltaY : -deltaY)
+        targetY = min(max(minOriginY, targetY), maxOriginY)
+        return abs(targetY - visibleOriginY) > 0.5 ? targetY : nil
+    }
+
+    func scrollPreviewContent(by deltaY: CGFloat, in panel: NSPanel) {
+        guard let scrollView = Self.findPreviewScrollView(in: panel.contentView),
+              let documentView = scrollView.documentView else { return }
+        scrollView.layoutSubtreeIfNeeded()
+        let clipView = scrollView.contentView
+        let visibleRect = clipView.documentVisibleRect
+        guard let targetY = Self.previewScrollTargetY(
+            visibleOriginY: visibleRect.origin.y,
+            deltaY: deltaY,
+            documentBounds: documentView.bounds,
+            visibleHeight: visibleRect.height,
+            isFlipped: documentView.isFlipped
+        ) else { return }
+        clipView.scroll(to: NSPoint(x: visibleRect.origin.x, y: targetY))
+        scrollView.reflectScrolledClipView(clipView)
+    }
+
     private func installPopoverMonitors(for panel: NSPanel) {
         removePopoverMonitors()
 
@@ -923,13 +972,17 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
                     self.movePinnedEntry(target, by: event.keyCode == 126 ? -1 : 1, within: visible)
                 }
                 return nil
-            case 125: // Down Arrow
-                if self.popoverState.previewEntryID == nil {
+            case 125: // Down Arrow: move selection, or scroll the open detail preview
+                if self.popoverState.previewEntryID != nil {
+                    self.scrollPreviewContent(by: Self.previewScrollStep, in: panel)
+                } else {
                     self.popoverState.moveSelection(delta: 1, in: visible)
                 }
                 return nil
-            case 126: // Up Arrow
-                if self.popoverState.previewEntryID == nil {
+            case 126: // Up Arrow: move selection, or scroll the open detail preview
+                if self.popoverState.previewEntryID != nil {
+                    self.scrollPreviewContent(by: -Self.previewScrollStep, in: panel)
+                } else {
                     self.popoverState.moveSelection(delta: -1, in: visible)
                 }
                 return nil

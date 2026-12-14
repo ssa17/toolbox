@@ -406,6 +406,72 @@ extension SelfTestRunner {
         expect(liveClipboard.popoverState.selectedEntryID == viewedEntry.id, "Closing preview must stay on viewed entry (index 8), never jump to another row")
         let yAfterPreview = clipScrollView?.contentView.documentVisibleRect.origin.y ?? -1
         expect(abs(yAfterPreview - yBeforePreview) <= 2.0, "Closing preview must preserve list scroll position (before=\(yBeforePreview), after=\(yAfterPreview))")
+
+        // 5b. Detail preview arrow-key scrolling: up/down must scroll a long text preview
+        expect(
+            ClipboardModule.previewScrollTargetY(
+                visibleOriginY: 0, deltaY: 48,
+                documentBounds: NSRect(x: 0, y: 0, width: 400, height: 1000),
+                visibleHeight: 300, isFlipped: true
+            ) == 48,
+            "Flipped preview scroll down should move origin +48"
+        )
+        expect(
+            ClipboardModule.previewScrollTargetY(
+                visibleOriginY: 690, deltaY: 48,
+                documentBounds: NSRect(x: 0, y: 0, width: 400, height: 1000),
+                visibleHeight: 300, isFlipped: true
+            ) == 700,
+            "Flipped preview scroll down must clamp at max origin (docHeight - visibleHeight)"
+        )
+        expect(
+            ClipboardModule.previewScrollTargetY(
+                visibleOriginY: 100, deltaY: 48,
+                documentBounds: NSRect(x: 0, y: 0, width: 400, height: 1000),
+                visibleHeight: 300, isFlipped: false
+            ) == 52,
+            "Non-flipped preview scroll down should decrease origin by 48"
+        )
+        expect(
+            ClipboardModule.previewScrollTargetY(
+                visibleOriginY: 0, deltaY: 48,
+                documentBounds: NSRect(x: 0, y: 0, width: 400, height: 1000),
+                visibleHeight: 300, isFlipped: false
+            ) == nil,
+            "Non-flipped preview already at top must not scroll further"
+        )
+
+        let longPreviewText = (1...60).map { "Preview line \($0): the quick brown fox jumps" }.joined(separator: "\n")
+        liveClipboard.recordText(longPreviewText)
+        if let longEntry = liveClipboard.entries.first(where: { $0.text == longPreviewText }) {
+            liveClipboard.popoverState.selectedEntryID = longEntry.id
+            liveClipboard.popoverState.previewEntryID = longEntry.id
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+
+            let previewScrollView = ClipboardModule.findPreviewScrollView(in: clipPanel.contentView)
+            expect(previewScrollView != nil, "Text detail preview must expose its NSScrollView via the scroll marker")
+            if let previewScrollView {
+                let previewY0 = previewScrollView.contentView.documentVisibleRect.origin.y
+                expect(previewY0 <= 0.5, "Preview must open scrolled to top (y=\(previewY0))")
+                liveClipboard.scrollPreviewContent(by: ClipboardModule.previewScrollStep, in: clipPanel)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
+                let previewY1 = previewScrollView.contentView.documentVisibleRect.origin.y
+                expect(previewY1 > previewY0 + 20, "Down arrow must scroll a long preview down (y=\(previewY1) from \(previewY0))")
+                liveClipboard.scrollPreviewContent(by: -ClipboardModule.previewScrollStep, in: clipPanel)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
+                let previewY2 = previewScrollView.contentView.documentVisibleRect.origin.y
+                expect(abs(previewY2 - previewY0) <= 1.0, "Up arrow must scroll the preview back to top (y=\(previewY2))")
+                liveClipboard.scrollPreviewContent(by: -ClipboardModule.previewScrollStep, in: clipPanel)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
+                let previewY3 = previewScrollView.contentView.documentVisibleRect.origin.y
+                expect(abs(previewY3) <= 1.0, "Scrolling up past the top must clamp at y=0 (y=\(previewY3))")
+            }
+            liveClipboard.popoverState.previewEntryID = nil
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        } else {
+            failures.append("Long preview text entry must be recorded")
+        }
+
         liveClipboard.hidePopover()
         liveClipboard.clearHistory(keepPinned: false)
         liveClipboard.stop()
