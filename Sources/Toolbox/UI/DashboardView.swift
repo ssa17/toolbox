@@ -72,7 +72,7 @@ struct DashboardView: View {
                     }
 
                     if windowSnapper.sequoiaConflictStatus.shouldWarn(for: configManager.config.windowSnapper) {
-                        windowTilingConflictBanner
+                        MacOSTilingTipBanner(module: windowSnapper)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -431,59 +431,6 @@ struct DashboardView: View {
                     }
                     .buttonStyle(.toolboxProminent(.orange))
                     .controlSize(.large)
-                    .pointerCursor()
-                }
-            }
-        }
-    }
-
-    private var windowTilingConflictBanner: some View {
-        let count = windowSnapper.sequoiaConflictStatus.activeSettingLabels.count
-        return SectionCard(accentTint: .orange) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .toolboxFont(.title3)
-                        .foregroundStyle(.orange)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("macOS Native Window Tiling Is Enabled")
-                            .toolboxFont(.headline)
-                        Text("\(count) macOS Desktop & Dock tiling option\(count == 1 ? " is" : "s are") enabled. Turn \(count == 1 ? "it" : "them") off so Window Snapper handles every drag cleanly.")
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Button("Desktop & Dock Settings…") {
-                        WindowSnapperModule.openDesktopAndDockSettings()
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.regular)
-                    .pointerCursor()
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .toolboxFont(.title3)
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("macOS Native Window Tiling Is Enabled")
-                                .toolboxFont(.headline)
-                            Text("\(count) macOS Desktop & Dock tiling option\(count == 1 ? " is" : "s are") enabled. Turn \(count == 1 ? "it" : "them") off so Window Snapper handles every drag cleanly.")
-                                .toolboxFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Button("Desktop & Dock Settings…") {
-                        WindowSnapperModule.openDesktopAndDockSettings()
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.regular)
                     .pointerCursor()
                 }
             }

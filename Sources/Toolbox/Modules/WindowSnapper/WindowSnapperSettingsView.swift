@@ -177,7 +177,7 @@ struct WindowSnapperSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if module.sequoiaConflictStatus.shouldWarn(for: configManager.config.windowSnapper) {
-                macOSTilingConflictBanner
+                MacOSTilingTipBanner(module: module)
             }
 
             ViewThatFits(in: .horizontal) {
@@ -270,85 +270,6 @@ struct WindowSnapperSettingsView: View {
                pending.anchor == .shortcuts {
                 uiState.selectedTab = .shortcutsAndHistory
                 uiState.shortcutCategory = .all
-            }
-        }
-    }
-
-    var macOSTilingConflictBanner: some View {
-        let activeLabels = module.sequoiaConflictStatus.activeSettingLabels
-        return SectionCard(accentTint: .orange) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .toolboxFont(.title3)
-                        .foregroundStyle(.orange)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("macOS Native Window Tiling Is Enabled")
-                            .toolboxFont(.headline)
-                        Text("Turn off macOS's built-in tiling options in System Settings > Desktop & Dock > Windows so Toolbox Window Snapper handles every drag cleanly without competing overlays.")
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                if !activeLabels.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Currently enabled in Desktop & Dock:")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-                        ForEach(activeLabels, id: \.self) { label in
-                            HStack(spacing: 6) {
-                                Image(systemName: "circle.fill")
-                                    .font(.system(size: 5))
-                                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-                                Text(label)
-                                    .toolboxFont(.caption)
-                                    .foregroundStyle(.primary.opacity(0.88))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                }
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
-                        Button("Re-check") {
-                            module.refreshSequoiaConflictStatus()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .pointerCursor()
-
-                        Button("Desktop & Dock Settings…") {
-                            WindowSnapperModule.openDesktopAndDockSettings()
-                        }
-                        .buttonStyle(.toolboxProminent(.orange))
-                        .controlSize(.regular)
-                        .pointerCursor()
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("Desktop & Dock Settings…") {
-                            WindowSnapperModule.openDesktopAndDockSettings()
-                        }
-                        .buttonStyle(.toolboxProminent(.orange))
-                        .controlSize(.regular)
-                        .pointerCursor()
-
-                        Button("Re-check") {
-                            module.refreshSequoiaConflictStatus()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .pointerCursor()
-                    }
-                }
             }
         }
     }

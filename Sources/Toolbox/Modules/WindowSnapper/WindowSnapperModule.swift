@@ -374,6 +374,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     private var keyboardPreviewPollTimer: Timer?
     private var didBecomeActiveObserver: NSObjectProtocol?
     private var hasShownTilingConflictToastThisLaunch = false
+    private var sequoiaConflictStatusOverrideForTesting: SequoiaTilingConflictStatus?
     private var didShowDisplayReconfigLoadingToast = false
     private let keyboardPreviewTap = KeyboardSnapPreviewTap()
     private var lastKeyboardPreviewCancelUptime: TimeInterval = 0
@@ -613,12 +614,12 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             }
         }
         syncRuntimeComponents(appEnabled: ConfigManager.shared.config.general.appEnabled)
-        if config.drag.enabled && sequoiaConflictStatus.hasConflictWithToolboxDrag && !hasShownTilingConflictToastThisLaunch {
+        if sequoiaConflictStatus.shouldWarn(for: config) && !hasShownTilingConflictToastThisLaunch {
             hasShownTilingConflictToastThisLaunch = true
             HUDToast.shared.show(
-                title: "Turn off macOS tiling in Desktop & Dock so Window Snapper handles it all",
-                symbol: "exclamationmark.triangle.fill",
-                tint: .orange,
+                title: MacOSTilingTip.title,
+                symbol: symbolName,
+                tint: accentColor,
                 duration: 3.5
             )
         }
@@ -693,8 +694,20 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
         AnyView(WindowSnapperSettingsView(module: self))
     }
 
+    /// Re-reads macOS's tiling settings. Only publishes when they changed, because the
+    /// tiling tip banner calls this every couple of seconds while it's on screen.
     func refreshSequoiaConflictStatus() {
-        sequoiaConflictStatus = SnapGeometry.currentSequoiaTilingConflict()
+        let current = sequoiaConflictStatusOverrideForTesting ?? SnapGeometry.currentSequoiaTilingConflict()
+        if current != sequoiaConflictStatus {
+            sequoiaConflictStatus = current
+        }
+    }
+
+    /// Test hook: pins the macOS tiling status (pass nil to read System Settings again), so
+    /// snapshots can show the tiling tip on a Mac that already has tiling off.
+    func setSequoiaConflictStatusForTesting(_ status: SequoiaTilingConflictStatus?) {
+        sequoiaConflictStatusOverrideForTesting = status
+        refreshSequoiaConflictStatus()
     }
 
     static let desktopAndDockSettingsURL = URL(

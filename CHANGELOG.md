@@ -12,9 +12,10 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ### Changed
 - **Update Dialog** — redesigned the What's New update dialog with a version transition badge, section-grouped release notes (Added, Changed, Fixed), styled keyboard-shortcut chips, and a taller scrollable notes card with a GitHub release-notes link in the footer
 - **Keep Awake** — changing the persistent duration while a session is running now applies immediately
+- **Window Snapper** — the macOS window tiling warning is now a short, calmer tip that no longer looks like a permission request; the Dashboard and the Window Snapper page show the same one, and it goes away on its own once tiling is off
 
 ### Fixed
-- **Window Snapper** — the "macOS Native Window Tiling Is Enabled" warning no longer appears on the Window Snapper page while Window Snapper is off (it now matches the Dashboard), and its **Desktop & Dock Settings…** button brings System Settings to the front even when it's already open
+- **Window Snapper** — the macOS window tiling tip no longer appears on the Window Snapper page while Window Snapper is off (it now matches the Dashboard), and its **Desktop & Dock Settings…** button brings System Settings to the front even when it's already open
 - **Window Snapper** — snapping a large window into a smaller zone (for example a big Ghostty window to the bottom-right quarter) now resizes it into the zone instead of wrongly reporting that the app hit its minimum size
 - **Shortcuts** — recording a shortcut that's already in use now captures it and shows what's using it, instead of running that shortcut's action (macOS shortcuts like Spotlight, other apps' hotkeys, Call Controls, and the Window Switcher trigger all pause while you record)
 - **Clipboard**: ↑/↓ arrow keys now scroll the detail preview when viewing a long copied item, instead of doing nothing

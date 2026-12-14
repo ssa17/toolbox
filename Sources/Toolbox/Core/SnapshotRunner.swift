@@ -136,6 +136,34 @@ enum SnapshotRunner {
         )
         PermissionsManager.shared.setSimulatedAccessibilityGranted(prevSimAX)
 
+        // macOS tiling tip on the dashboard. Pin Apple's defaults (every tiling option on),
+        // since this Mac may already have tiling off. The second shot puts it under the
+        // Accessibility banner, to check the two no longer look alike.
+        let prevTipWindowSnapper = configManager.config.windowSnapper
+        let prevTipSimAX = PermissionsManager.shared.simulatedAccessibilityGranted
+        registry.windowSnapper.setSequoiaConflictStatusForTesting(snapshotTilingAllOn)
+        configManager.config.windowSnapper.enabled = true
+        PermissionsManager.shared.setSimulatedAccessibilityGranted(true)
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navDashboard),
+            size: NSSize(width: 940, height: 700),
+            to: outURL.appendingPathComponent("dashboard_macos_tiling_tip.png")
+        )
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navDashboard),
+            size: NSSize(width: 420, height: 680),
+            to: outURL.appendingPathComponent("dashboard_macos_tiling_tip_compact.png")
+        )
+        PermissionsManager.shared.setSimulatedAccessibilityGranted(false)
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navDashboard),
+            size: NSSize(width: 940, height: 760),
+            to: outURL.appendingPathComponent("dashboard_macos_tiling_tip_with_accessibility.png")
+        )
+        PermissionsManager.shared.setSimulatedAccessibilityGranted(prevTipSimAX)
+        configManager.config.windowSnapper = prevTipWindowSnapper
+        registry.windowSnapper.setSequoiaConflictStatusForTesting(nil)
+
         let navModule = NavigationState()
         navModule.selection = .module("dock_minimize")
         navModule.isSidebarVisible = true
@@ -662,6 +690,29 @@ enum SnapshotRunner {
             size: NSSize(width: 420, height: 820),
             to: outURL.appendingPathComponent("module_window_snapper_compact.png")
         )
+        registry.windowSnapper.setSequoiaConflictStatusForTesting(snapshotTilingAllOn)
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navWindowSnapper),
+            size: NSSize(width: 940, height: 760),
+            to: outURL.appendingPathComponent("module_window_snapper_macos_tiling_tip.png")
+        )
+        saveViewSnapshot(
+            ScrollView {
+                MacOSTilingTipBanner(module: registry.windowSnapper, showsSettingNames: true)
+                    .padding(16)
+            },
+            size: NSSize(width: 760, height: 220),
+            to: outURL.appendingPathComponent("macos_tiling_tip_expanded.png")
+        )
+        saveViewSnapshot(
+            ScrollView {
+                MacOSTilingTipBanner(module: registry.windowSnapper, showsSettingNames: true)
+                    .padding(16)
+            },
+            size: NSSize(width: 420, height: 280),
+            to: outURL.appendingPathComponent("macos_tiling_tip_expanded_narrow.png")
+        )
+        registry.windowSnapper.setSequoiaConflictStatusForTesting(nil)
         saveViewSnapshot(
             ScrollView {
                 WindowSnapperSettingsView(
@@ -1712,6 +1763,12 @@ enum SnapshotRunner {
         print("Saved UI snapshots to \(outURL.path)")
         return 0
     }
+
+    /// Apple's tiling defaults on macOS 15+ (every option on), for the tiling tip snapshots.
+    private static let snapshotTilingAllOn = SnapGeometry.evaluateSequoiaTilingConflict(
+        windowManagerDefaults: [:],
+        macOSMajorVersion: 15
+    )
 
     private static func saveViewSnapshot<V: View>(_ view: V, size: NSSize, to url: URL) {
         let darkWrapped = ZStack {

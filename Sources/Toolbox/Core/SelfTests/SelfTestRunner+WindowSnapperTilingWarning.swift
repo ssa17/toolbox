@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 extension SelfTestRunner {
@@ -51,6 +52,45 @@ extension SelfTestRunner {
             tilingOn.shouldWarn(for: dragOff),
             false,
             "Window Snapper with drag snapping off must not warn about macOS tiling"
+        )
+    }
+
+    /// The tiling tip re-reads macOS's settings every couple of seconds while it's on screen,
+    /// so a refresh that finds nothing new must not republish (and re-render the page), and
+    /// turning tiling off must publish once so the tip goes away.
+    static func testMacOSTilingTipRefreshPublishesOnlyChanges() {
+        let tilingOn = SnapGeometry.evaluateSequoiaTilingConflict(
+            windowManagerDefaults: [:],
+            macOSMajorVersion: 15
+        )
+        let tilingOff = SnapGeometry.evaluateSequoiaTilingConflict(
+            windowManagerDefaults: [
+                "EnableTilingByEdgeDrag": false,
+                "EnableTopTilingByEdgeDrag": false,
+                "EnableTilingOptionAccelerator": false
+            ],
+            macOSMajorVersion: 15
+        )
+
+        let module = WindowSnapperModule()
+        module.setSequoiaConflictStatusForTesting(tilingOn)
+        expectEqual(module.sequoiaConflictStatus, tilingOn, "Pinned tiling status should be published")
+
+        final class ChangeCounter { var count = 0 }
+        let counter = ChangeCounter()
+        let subscription = module.objectWillChange.sink { _ in counter.count += 1 }
+        defer { subscription.cancel() }
+
+        module.refreshSequoiaConflictStatus()
+        module.refreshSequoiaConflictStatus()
+        expectEqual(counter.count, 0, "Refreshing unchanged tiling settings must not republish")
+
+        module.setSequoiaConflictStatusForTesting(tilingOff)
+        expectEqual(counter.count, 1, "Turning tiling off must publish exactly once")
+        expectEqual(
+            module.sequoiaConflictStatus.hasConflictWithToolboxDrag,
+            false,
+            "With tiling off the tip must have nothing to show"
         )
     }
 }
