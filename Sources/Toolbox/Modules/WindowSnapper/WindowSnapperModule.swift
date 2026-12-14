@@ -375,6 +375,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     private var didBecomeActiveObserver: NSObjectProtocol?
     private var hasShownTilingConflictToastThisLaunch = false
     private var sequoiaConflictStatusOverrideForTesting: SequoiaTilingConflictStatus?
+    private var macOSTilingActions = MacOSTilingActions.live
     private var didShowDisplayReconfigLoadingToast = false
     private let keyboardPreviewTap = KeyboardSnapPreviewTap()
     private var lastKeyboardPreviewCancelUptime: TimeInterval = 0
@@ -708,6 +709,24 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     func setSequoiaConflictStatusForTesting(_ status: SequoiaTilingConflictStatus?) {
         sequoiaConflictStatusOverrideForTesting = status
         refreshSequoiaConflictStatus()
+    }
+
+    /// The tiling tip's **Turn Off** button: turns macOS's drag tiling off, which applies
+    /// live. If macOS still reports it on afterwards, opens Desktop & Dock instead so the
+    /// user can switch it off there.
+    func turnOffMacOSTiling() {
+        let saved = macOSTilingActions.writeOff()
+        refreshSequoiaConflictStatus()
+        if saved && !sequoiaConflictStatus.hasConflictWithToolboxDrag {
+            macOSTilingActions.confirmTurnedOff()
+        } else {
+            macOSTilingActions.openSettings()
+        }
+    }
+
+    /// Test hook: swaps what **Turn Off** does, so self-tests never touch System Settings.
+    func setMacOSTilingActionsForTesting(_ actions: MacOSTilingActions) {
+        macOSTilingActions = actions
     }
 
     static let desktopAndDockSettingsURL = URL(

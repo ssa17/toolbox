@@ -330,17 +330,39 @@ enum SnapGeometry {
         )
     }
 
+    /// macOS's own drag-tiling settings (System Settings › Desktop & Dock › Windows), which
+    /// compete with Window Snapper's drag snapping.
+    static let sequoiaTilingDomain = "com.apple.WindowManager"
+    static let sequoiaTilingPreferenceKeys = [
+        "EnableTilingByEdgeDrag",
+        "EnableTopTilingByEdgeDrag",
+        "EnableTilingOptionAccelerator"
+    ]
+
+    /// Turns macOS's drag tiling off by writing the same settings Desktop & Dock › Windows
+    /// writes. WindowManager picks the change up live, with no restart (checked on macOS 27.2:
+    /// a window dragged to the screen edge tiles or not right after the write). Returns
+    /// whether the write was saved.
+    @discardableResult
+    static func turnOffSequoiaTiling() -> Bool {
+        let appID = sequoiaTilingDomain as CFString
+        for key in sequoiaTilingPreferenceKeys {
+            CFPreferencesSetAppValue(key as CFString, kCFBooleanFalse, appID)
+        }
+        return CFPreferencesAppSynchronize(appID)
+    }
+
     static func currentSequoiaTilingConflict() -> SequoiaTilingConflictStatus {
-        let appID = "com.apple.WindowManager" as CFString
+        let appID = sequoiaTilingDomain as CFString
         CFPreferencesAppSynchronize(appID)
         var snapshot: [String: Any] = [:]
-        for key in ["EnableTilingByEdgeDrag", "EnableTopTilingByEdgeDrag", "EnableTilingOptionAccelerator"] {
+        for key in sequoiaTilingPreferenceKeys {
             if let val = CFPreferencesCopyAppValue(key as CFString, appID) {
                 snapshot[key] = val
             }
         }
         if snapshot.isEmpty,
-           let fallback = UserDefaults(suiteName: "com.apple.WindowManager")?.dictionaryRepresentation() {
+           let fallback = UserDefaults(suiteName: sequoiaTilingDomain)?.dictionaryRepresentation() {
             return evaluateSequoiaTilingConflict(windowManagerDefaults: fallback)
         }
         return evaluateSequoiaTilingConflict(windowManagerDefaults: snapshot)

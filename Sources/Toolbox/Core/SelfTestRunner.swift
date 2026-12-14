@@ -68,6 +68,7 @@ enum SelfTestRunner {
         ("testWindowSnapperHotKeysAndLifecycle", testWindowSnapperHotKeysAndLifecycle),
         ("testWindowSnapperNativeTilingWarning", testWindowSnapperNativeTilingWarning),
         ("testMacOSTilingTipRefreshPublishesOnlyChanges", testMacOSTilingTipRefreshPublishesOnlyChanges),
+        ("testMacOSTilingTipTurnOff", testMacOSTilingTipTurnOff),
         ("testWindowSnapperTopEdgePanel", testWindowSnapperTopEdgePanel),
         ("testWindowDragMonitorEndToEndLifecycle", testWindowDragMonitorEndToEndLifecycle),
         ("testFinderEnhancerConfigAndMigration", testFinderEnhancerConfigAndMigration),

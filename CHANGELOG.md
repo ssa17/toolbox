@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **Window Snapper** — the macOS tiling tip has a **Turn Off** button that switches off macOS's own drag tiling in one click (turn it back on in Desktop & Dock › Windows)
+
 ### Changed
 - **Update Dialog** — redesigned the What's New update dialog with a version transition badge, section-grouped release notes (Added, Changed, Fixed), styled keyboard-shortcut chips, and a taller scrollable notes card with a GitHub release-notes link in the footer
 - **Keep Awake** — changing the persistent duration while a session is running now applies immediately

@@ -93,4 +93,92 @@ extension SelfTestRunner {
             "With tiling off the tip must have nothing to show"
         )
     }
+
+    /// **Turn Off** in the tiling tip: when macOS takes the change, the tip goes away and a
+    /// toast says how to undo it; when macOS still reports tiling on, Desktop & Dock opens
+    /// instead. Fake actions only, so this never changes the Mac's real System Settings.
+    static func testMacOSTilingTipTurnOff() {
+        let tilingOn = SnapGeometry.evaluateSequoiaTilingConflict(
+            windowManagerDefaults: [:],
+            macOSMajorVersion: 15
+        )
+        let tilingOff = SnapGeometry.evaluateSequoiaTilingConflict(
+            windowManagerDefaults: Dictionary(
+                uniqueKeysWithValues: SnapGeometry.sequoiaTilingPreferenceKeys.map { ($0, false as Any) }
+            ),
+            macOSMajorVersion: 15
+        )
+        expectEqual(
+            tilingOff.hasConflictWithToolboxDrag,
+            false,
+            "Writing every key in sequoiaTilingPreferenceKeys off must clear the conflict"
+        )
+
+        final class Calls {
+            var writes = 0
+            var settingsOpened = 0
+            var confirmations = 0
+        }
+
+        // macOS takes the change: the tip's status clears, and the user gets a confirmation.
+        do {
+            let module = WindowSnapperModule()
+            module.setSequoiaConflictStatusForTesting(tilingOn)
+            let calls = Calls()
+            module.setMacOSTilingActionsForTesting(MacOSTilingActions(
+                writeOff: { [weak module] in
+                    calls.writes += 1
+                    module?.setSequoiaConflictStatusForTesting(tilingOff)
+                    return true
+                },
+                openSettings: { calls.settingsOpened += 1 },
+                confirmTurnedOff: { calls.confirmations += 1 }
+            ))
+
+            module.turnOffMacOSTiling()
+            expectEqual(calls.writes, 1, "Turn Off must write macOS's tiling settings once")
+            expectEqual(
+                module.sequoiaConflictStatus.hasConflictWithToolboxDrag,
+                false,
+                "After Turn Off works, the tip must go away"
+            )
+            expectEqual(calls.confirmations, 1, "Turn Off must confirm once it worked")
+            expectEqual(calls.settingsOpened, 0, "Turn Off must not open Settings when it worked")
+        }
+
+        // macOS still reports tiling on (the write didn't take): fall back to Desktop & Dock.
+        do {
+            let module = WindowSnapperModule()
+            module.setSequoiaConflictStatusForTesting(tilingOn)
+            let calls = Calls()
+            module.setMacOSTilingActionsForTesting(MacOSTilingActions(
+                writeOff: {
+                    calls.writes += 1
+                    return true
+                },
+                openSettings: { calls.settingsOpened += 1 },
+                confirmTurnedOff: { calls.confirmations += 1 }
+            ))
+
+            module.turnOffMacOSTiling()
+            expectEqual(calls.settingsOpened, 1, "Turn Off must open Desktop & Dock when tiling stays on")
+            expectEqual(calls.confirmations, 0, "Turn Off must not confirm when tiling stays on")
+        }
+
+        // The write itself fails: also fall back to Desktop & Dock.
+        do {
+            let module = WindowSnapperModule()
+            module.setSequoiaConflictStatusForTesting(tilingOn)
+            let calls = Calls()
+            module.setMacOSTilingActionsForTesting(MacOSTilingActions(
+                writeOff: { false },
+                openSettings: { calls.settingsOpened += 1 },
+                confirmTurnedOff: { calls.confirmations += 1 }
+            ))
+
+            module.turnOffMacOSTiling()
+            expectEqual(calls.settingsOpened, 1, "Turn Off must open Desktop & Dock when the write fails")
+            expectEqual(calls.confirmations, 0, "Turn Off must not confirm when the write fails")
+        }
+    }
 }
