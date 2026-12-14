@@ -14,6 +14,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Keep Awake** — changing the persistent duration while a session is running now applies immediately
 
 ### Fixed
+- **Window Snapper** — the "macOS Native Window Tiling Is Enabled" warning no longer appears on the Window Snapper page while Window Snapper is off (it now matches the Dashboard), and its **Desktop & Dock Settings…** button brings System Settings to the front even when it's already open
 - **Window Snapper** — snapping a large window into a smaller zone (for example a big Ghostty window to the bottom-right quarter) now resizes it into the zone instead of wrongly reporting that the app hit its minimum size
 - **Shortcuts** — recording a shortcut that's already in use now captures it and shows what's using it, instead of running that shortcut's action (macOS shortcuts like Spotlight, other apps' hotkeys, Call Controls, and the Window Switcher trigger all pause while you record)
 - **Clipboard**: ↑/↓ arrow keys now scroll the detail preview when viewing a long copied item, instead of doing nothing

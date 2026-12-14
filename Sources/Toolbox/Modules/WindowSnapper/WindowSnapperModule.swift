@@ -697,6 +697,23 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
         sequoiaConflictStatus = SnapGeometry.currentSequoiaTilingConflict()
     }
 
+    static let desktopAndDockSettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension"
+    )!
+    static let legacyDesktopAndDockSettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.dock"
+    )!
+
+    /// Opens System Settings › Desktop & Dock through the same activation-aware path as
+    /// the permission buttons. A plain `NSWorkspace.open` can switch an already-open
+    /// System Settings to the pane behind Toolbox's window, so the button seems dead.
+    static func openDesktopAndDockSettings() {
+        PermissionsManager.openSystemSettings(
+            primaryURL: desktopAndDockSettingsURL,
+            fallbackURL: legacyDesktopAndDockSettingsURL
+        )
+    }
+
     private func syncRuntimeComponents(appEnabled: Bool) {
         if config.drag.enabled && PermissionsManager.isProcessTrusted() {
             dragMonitor.start()

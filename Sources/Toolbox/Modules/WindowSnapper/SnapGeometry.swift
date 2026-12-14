@@ -91,6 +91,13 @@ struct SequoiaTilingConflictStatus: Equatable, Sendable {
         isEdgeDragTilingEnabled || isTopEdgeTilingEnabled || isOptionKeyTilingEnabled
     }
 
+    /// Whether to show the "turn off macOS tiling" warning. macOS tiling only competes
+    /// with Window Snapper while it is on and snapping drags (it is off on a fresh install),
+    /// and the dashboard and the Window Snapper page must agree, so both read this.
+    func shouldWarn(for config: WindowSnapperConfig) -> Bool {
+        config.enabled && config.drag.enabled && hasConflictWithToolboxDrag
+    }
+
     var activeSettingLabels: [String] {
         var labels: [String] = []
         if isEdgeDragTilingEnabled {

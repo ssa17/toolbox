@@ -71,9 +71,7 @@ struct DashboardView: View {
                         screenRecordingBanner
                     }
 
-                    if configManager.config.windowSnapper.enabled
-                        && configManager.config.windowSnapper.drag.enabled
-                        && windowSnapper.sequoiaConflictStatus.hasConflictWithToolboxDrag {
+                    if windowSnapper.sequoiaConflictStatus.shouldWarn(for: configManager.config.windowSnapper) {
                         windowTilingConflictBanner
                     }
 
@@ -460,9 +458,7 @@ struct DashboardView: View {
                     Spacer(minLength: 8)
 
                     Button("Desktop & Dock Settings…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
-                            NSWorkspace.shared.open(url)
-                        }
+                        WindowSnapperModule.openDesktopAndDockSettings()
                     }
                     .buttonStyle(.toolboxProminent(.orange))
                     .controlSize(.regular)
@@ -484,9 +480,7 @@ struct DashboardView: View {
                         }
                     }
                     Button("Desktop & Dock Settings…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
-                            NSWorkspace.shared.open(url)
-                        }
+                        WindowSnapperModule.openDesktopAndDockSettings()
                     }
                     .buttonStyle(.toolboxProminent(.orange))
                     .controlSize(.regular)

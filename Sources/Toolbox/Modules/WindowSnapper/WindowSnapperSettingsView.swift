@@ -176,7 +176,7 @@ struct WindowSnapperSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if module.sequoiaConflictStatus.hasConflictWithToolboxDrag && configManager.config.windowSnapper.drag.enabled {
+            if module.sequoiaConflictStatus.shouldWarn(for: configManager.config.windowSnapper) {
                 macOSTilingConflictBanner
             }
 
@@ -326,9 +326,7 @@ struct WindowSnapperSettingsView: View {
                         .pointerCursor()
 
                         Button("Desktop & Dock Settings…") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
-                                NSWorkspace.shared.open(url)
-                            }
+                            WindowSnapperModule.openDesktopAndDockSettings()
                         }
                         .buttonStyle(.toolboxProminent(.orange))
                         .controlSize(.regular)
@@ -337,9 +335,7 @@ struct WindowSnapperSettingsView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Desktop & Dock Settings…") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
-                                NSWorkspace.shared.open(url)
-                            }
+                            WindowSnapperModule.openDesktopAndDockSettings()
                         }
                         .buttonStyle(.toolboxProminent(.orange))
                         .controlSize(.regular)
