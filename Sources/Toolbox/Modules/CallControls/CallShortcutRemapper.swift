@@ -667,7 +667,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
     // MARK: - Event Tap Handling & Pure Decision Engine
 
-    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    /// Internal (not private) so self-tests can drive it with synthesized events.
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             let (shouldRearm, currentTap) = withLock { (isActive, tap) }
             if shouldRearm, PermissionsManager.shouldRearmEventTap(for: type), let currentTap {
@@ -693,6 +694,11 @@ final class CallShortcutRemapper: @unchecked Sendable {
         }
 
         guard type == .keyDown else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        // A shortcut recorder is listening: let it see the raw keypress instead of toggling mic/video.
+        if HotKeyManager.isSuspendedForRecordingSnapshot() {
             return Unmanaged.passUnretained(event)
         }
 

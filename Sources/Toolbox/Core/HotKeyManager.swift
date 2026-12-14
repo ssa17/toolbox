@@ -52,11 +52,13 @@ final class HotKeyManager: ObservableObject {
     private var registrationsByName: [String: UInt32] = [:]
     private var registrationsByID: [UInt32: Registration] = [:]
     private var eventHandlerRef: EventHandlerRef?
-    private var cachedUserSymbolicHotKeys: Set<SymbolicHotKeyPair> = []
+    /// Enabled entries from `com.apple.symbolichotkeys`, keyed by combo, valued by symbolic hotkey ID.
+    private var cachedUserSymbolicHotKeys: [SymbolicHotKeyPair: Int] = [:]
     private var cachedUserSymbolicHotKeysAt: Date = .distantPast
     private var cachedSystemSymbolicHotKeys: Set<SymbolicCarbonPair> = []
     private var cachedSystemSymbolicHotKeysAt: Date = .distantPast
     private var activeObserver: NSObjectProtocol?
+    private var systemHotKeyModeToken: UnsafeMutableRawPointer?
 
     private static let symbolicCacheTTL: TimeInterval = 2.0
 
@@ -141,12 +143,17 @@ final class HotKeyManager: ObservableObject {
 
     /// Temporarily disarms active Carbon hotkeys while a shortcut recorder is listening,
     /// then re-arms them when recording finishes so existing bindings can be re-recorded.
+    /// Also pauses macOS and other apps' global shortcuts for the same window, so pressing a
+    /// taken combo reaches the recorder (which then names its owner) instead of firing it.
     func setSuspendedForRecording(_ suspended: Bool) {
         guard suspended != isSuspendedForRecording else { return }
         isSuspendedForRecording = suspended
         Self.sharedRecordingSuspendedLock.withLock { $0 = suspended }
 
         if suspended {
+            // Requires Accessibility (otherwise a harmless no-op), keeps VoiceOver/Zoom toggles
+            // working, and macOS reverts it automatically if Toolbox stops being frontmost.
+            systemHotKeyModeToken = PushSymbolicHotKeyMode(OptionBits(kHIHotKeyModeAllDisabledExceptUniversalAccess))
             for id in Array(registrationsByID.keys) {
                 if let ref = registrationsByID[id]?.hotKeyRef {
                     UnregisterEventHotKey(ref)
@@ -154,6 +161,12 @@ final class HotKeyManager: ObservableObject {
                 }
             }
         } else {
+            if let token = systemHotKeyModeToken {
+                PopSymbolicHotKeyMode(token)
+                systemHotKeyModeToken = nil
+            }
+            // Conflict checks that ran mid-recording must not leave a paused-mode snapshot cached.
+            invalidateSymbolicHotKeyCache()
             installHandlerIfNeeded()
             for id in Array(registrationsByID.keys) {
                 guard var reg = registrationsByID[id], reg.hotKeyRef == nil else { continue }
@@ -165,6 +178,11 @@ final class HotKeyManager: ObservableObject {
             }
         }
         syncActiveBindingsSnapshot()
+    }
+
+    /// True while macOS and other apps' global shortcuts are paused for an active recorder.
+    var isSystemHotKeyModePausedForRecording: Bool {
+        systemHotKeyModeToken != nil
     }
 
     nonisolated static func isSuspendedForRecordingSnapshot() -> Bool {
@@ -360,7 +378,10 @@ final class HotKeyManager: ObservableObject {
         }
 
         if isEnabledSymbolicHotKey(shortcut) {
-            if let description = Self.wellKnownSystemShortcuts[shortcut] {
+            // Prefer the name of the System Settings entry that actually owns the combo (it may have
+            // been remapped), then the well-known default for that combo.
+            let ownerName = enabledUserSymbolicHotKeyID(for: shortcut).flatMap { Self.symbolicHotKeyNames[$0] }
+            if let description = ownerName ?? Self.wellKnownSystemShortcuts[shortcut] {
                 return "Active macOS system shortcut (\(description))."
             }
             return "Active macOS system shortcut (System Settings → Keyboard Shortcuts)."
@@ -404,6 +425,52 @@ final class HotKeyManager: ObservableObject {
         ShortcutSpec(key: "c", modifiers: [.command, .option]): "DevTools Console / Copy Path"
     ]
 
+    /// Names for `com.apple.symbolichotkeys` IDs, matching System Settings → Keyboard Shortcuts.
+    static let symbolicHotKeyNames: [Int: String] = {
+        var names: [Int: String] = [
+            7: "Move Focus to the Menu Bar",
+            8: "Move Focus to the Dock",
+            9: "Move Focus to Active or Next Window",
+            10: "Move Focus to Window Toolbar",
+            11: "Move Focus to Floating Window",
+            12: "Turn Keyboard Access On or Off",
+            13: "Change the Way Tab Moves Focus",
+            15: "Turn Zoom On or Off",
+            17: "Zoom In",
+            19: "Zoom Out",
+            21: "Invert Colors",
+            23: "Turn Image Smoothing On or Off",
+            25: "Increase Contrast",
+            26: "Decrease Contrast",
+            27: "Move Focus to Next Window",
+            28: "Save Screen Screenshot",
+            29: "Copy Screen Screenshot",
+            30: "Save Area Screenshot",
+            31: "Copy Area Screenshot",
+            32: "Mission Control",
+            33: "Application Windows",
+            36: "Show Desktop",
+            52: "Toggle Dock Hiding",
+            57: "Move Focus to Status Menus",
+            59: "Turn VoiceOver On or Off",
+            60: "Select Previous Input Source",
+            61: "Select Next Input Source",
+            64: "Spotlight Search",
+            65: "Finder Search Window",
+            79: "Move Left a Space",
+            81: "Move Right a Space",
+            98: "Show Help Menu",
+            160: "Show Launchpad",
+            162: "Show Accessibility Controls",
+            163: "Show Notification Center",
+            184: "Screenshot & Recording Options"
+        ]
+        for desktop in 1...9 {
+            names[117 + desktop] = "Switch to Desktop \(desktop)"
+        }
+        return names
+    }()
+
     private static let alwaysReservedSystemShortcuts: Set<ShortcutSpec> = [
         ShortcutSpec(key: "tab", modifiers: [.command]),
         ShortcutSpec(key: "tab", modifiers: [.command, .shift]),
@@ -418,7 +485,7 @@ final class HotKeyManager: ObservableObject {
         guard let targetCode = shortcut.carbonKeyCode else { return false }
 
         // Check user-configured symbolic hotkeys in com.apple.symbolichotkeys first.
-        if isExplicitlyEnabledInUserSymbolicHotKeys(targetCode: targetCode, shortcut: shortcut) {
+        if enabledUserSymbolicHotKeyID(for: shortcut) != nil {
             return true
         }
 
@@ -454,13 +521,16 @@ final class HotKeyManager: ObservableObject {
         return cachedSystemSymbolicHotKeys.contains(SymbolicCarbonPair(keyCode: targetCode, modifiers: targetMods))
     }
 
-    private func isExplicitlyEnabledInUserSymbolicHotKeys(targetCode: UInt32, shortcut: ShortcutSpec) -> Bool {
+    /// The `com.apple.symbolichotkeys` ID of the enabled macOS shortcut bound to `shortcut`
+    /// (-1 when the entry's ID isn't numeric), or nil when none is.
+    private func enabledUserSymbolicHotKeyID(for shortcut: ShortcutSpec) -> Int? {
+        guard let targetCode = shortcut.carbonKeyCode else { return nil }
         let now = Date()
         if now.timeIntervalSince(cachedUserSymbolicHotKeysAt) >= Self.symbolicCacheTTL {
             if let domain = UserDefaults(suiteName: "com.apple.symbolichotkeys"),
                let table = domain.dictionary(forKey: "AppleSymbolicHotKeys") {
-                var parsed = Set<SymbolicHotKeyPair>()
-                for rawEntry in table.values {
+                var parsed: [SymbolicHotKeyPair: Int] = [:]
+                for (rawID, rawEntry) in table {
                     guard let entry = rawEntry as? [String: Any],
                           let enabled = (entry["enabled"] as? NSNumber)?.boolValue, enabled,
                           let value = entry["value"] as? [String: Any],
@@ -470,11 +540,17 @@ final class HotKeyManager: ObservableObject {
                     }
                     let keyCode = params[1].uint32Value
                     let mods = params[2].uintValue & Self.cocoaSymbolicModifierMask
-                    parsed.insert(SymbolicHotKeyPair(keyCode: keyCode, modifiers: mods))
+                    let pair = SymbolicHotKeyPair(keyCode: keyCode, modifiers: mods)
+                    let id = Int(rawID) ?? -1
+                    // Deterministic owner when two entries share a combo: the lowest known ID.
+                    if let existing = parsed[pair], existing >= 0, existing <= id || id < 0 {
+                        continue
+                    }
+                    parsed[pair] = id
                 }
                 cachedUserSymbolicHotKeys = parsed
             } else {
-                cachedUserSymbolicHotKeys = []
+                cachedUserSymbolicHotKeys = [:]
             }
             cachedUserSymbolicHotKeysAt = now
         }
@@ -488,7 +564,7 @@ final class HotKeyManager: ObservableObject {
             case .shift: expectedCocoaMods |= NSEvent.ModifierFlags.shift.rawValue
             }
         }
-        return cachedUserSymbolicHotKeys.contains(SymbolicHotKeyPair(keyCode: targetCode, modifiers: expectedCocoaMods))
+        return cachedUserSymbolicHotKeys[SymbolicHotKeyPair(keyCode: targetCode, modifiers: expectedCocoaMods)]
     }
 
     private func matchingMainMenuItemTitle(for shortcut: ShortcutSpec) -> String? {

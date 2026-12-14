@@ -384,6 +384,25 @@ enum ShortcutCatalog {
         return "Conflicts with \(matches.joined(separator: ", ")) (\(shortcut.displayString))."
     }
 
+    /// Names a Toolbox feature that intercepts `shortcut` in its own event tap instead of through a
+    /// recordable shortcut (today: the Window Switcher trigger and its Shift-reverse), so recorders can
+    /// say who owns it. "Assign Here" can't clear these; the user changes them in that feature.
+    static func reservedFeatureConflictDescription(
+        for shortcut: ShortcutSpec,
+        in config: ToolboxConfig
+    ) -> String? {
+        guard !shortcut.isEmpty, config.windowSwitcher.enabled else { return nil }
+        let trigger = config.windowSwitcher.triggerShortcutSpec
+        let reverse = ShortcutSpec(key: trigger.key, modifiers: trigger.modifiers + [.shift])
+        if shortcut == trigger {
+            return "Used by Window Switcher to open the switcher. Change its trigger in Window Switcher settings."
+        }
+        if shortcut == reverse {
+            return "Used by Window Switcher to cycle backwards. Change its trigger in Window Switcher settings."
+        }
+        return nil
+    }
+
     static func clearConflictingShortcuts(
         matching shortcut: ShortcutSpec,
         excludingSourceID: String?,
@@ -412,6 +431,10 @@ enum ShortcutCatalog {
             let shortcut = descriptor.read(config)
             guard !shortcut.isEmpty, descriptor.participatesInConflicts(config, nil) else { continue }
             if hotKeyManager.inAppConflictDescription(for: shortcut, excludingSourceID: descriptor.id, in: config) != nil {
+                conflicts.insert(descriptor.id)
+                continue
+            }
+            if reservedFeatureConflictDescription(for: shortcut, in: config) != nil {
                 conflicts.insert(descriptor.id)
                 continue
             }

@@ -26,6 +26,7 @@ enum SelfTestRunner {
         ("testClipboardPinnedReordering", testClipboardPinnedReordering),
         ("testKeepAwakePmsetParsing", testKeepAwakePmsetParsing),
         ("testHotKeyManagerRegistrationAndUnregistration", testHotKeyManagerRegistrationAndUnregistration),
+        ("testShortcutRecordingCapturesTakenCombosAndNamesOwner", testShortcutRecordingCapturesTakenCombosAndNamesOwner),
         ("testCustomCommandsShellExecution", testCustomCommandsShellExecution),
         ("testModuleRegistryAndSettingsViews", testModuleRegistryAndSettingsViews),
         ("testKeepAwakeLifecycle", testKeepAwakeLifecycle),

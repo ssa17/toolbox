@@ -831,6 +831,8 @@ final class DeveloperHealthCheckRunner: ObservableObject {
         for entry in candidates {
             if let inApp = hk.inAppConflictDescription(for: entry.spec, excludingSourceID: entry.sourceID, in: cfg) {
                 issues.append("\(entry.label): \(inApp)")
+            } else if let reserved = ShortcutCatalog.reservedFeatureConflictDescription(for: entry.spec, in: cfg) {
+                issues.append("\(entry.label): \(reserved)")
             } else if let sys = hk.systemOrMenuConflictDescription(for: entry.spec) {
                 issues.append("\(entry.label): \(sys)")
             }

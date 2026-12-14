@@ -447,7 +447,8 @@ struct ShortcutsHubView: View {
     ) -> some View {
         let cfg = configManager.config
         let owners = descriptors.filter { $0.read(cfg) == shortcut }
-        let sysConflict = hotKeys.systemOrMenuConflictDescription(for: shortcut)
+        let sysConflict = ShortcutCatalog.reservedFeatureConflictDescription(for: shortcut, in: cfg)
+            ?? hotKeys.systemOrMenuConflictDescription(for: shortcut)
 
         return HStack(spacing: 10) {
             ShortcutPill(shortcut: shortcut)

@@ -269,6 +269,7 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
         characters: String?,
         isAutoRepeat: Bool,
         userData: Int64,
+        isRecordingShortcut: Bool = false,
         state: inout WindowSwitcherTapState
     ) -> WindowSwitcherTapDecision {
         if userData == syntheticEventTag {
@@ -279,7 +280,8 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
         let triggerFlag = state.triggerModifier.cgEventFlag
 
         if !state.isHUDOpen {
-            guard keyCode == state.triggerKeyCode else {
+            // A shortcut recorder is listening: hand it the trigger combo instead of opening the HUD.
+            guard !isRecordingShortcut, keyCode == state.triggerKeyCode else {
                 return .passThrough
             }
             if mods == triggerFlag {
@@ -427,6 +429,7 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
             let flags = event.flags
             let isAutoRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             let chars = extractUnicodeString(from: event)
+            let isRecordingShortcut = HotKeyManager.isSuspendedForRecordingSnapshot()
             decision = stateLock.withLock { state in
                 Self.decideKeyDown(
                     keyCode: keyCode,
@@ -434,6 +437,7 @@ final class WindowSwitcherEventTap: @unchecked Sendable {
                     characters: chars,
                     isAutoRepeat: isAutoRepeat,
                     userData: userData,
+                    isRecordingShortcut: isRecordingShortcut,
                     state: &state
                 )
             }

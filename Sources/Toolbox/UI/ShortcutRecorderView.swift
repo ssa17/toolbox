@@ -199,12 +199,13 @@ private final class RecorderInstanceBox: ObservableObject {
 internal enum ShortcutConflictResolver {
     enum Issue {
         case inApp(String)
+        case reservedByFeature(String)
         case registrationError(String)
         case systemOrMenu(String)
 
         var message: String {
             switch self {
-            case .inApp(let msg), .registrationError(let msg), .systemOrMenu(let msg):
+            case .inApp(let msg), .reservedByFeature(let msg), .registrationError(let msg), .systemOrMenu(let msg):
                 return msg
             }
         }
@@ -229,6 +230,9 @@ internal enum ShortcutConflictResolver {
             in: config
         ) {
             return .inApp(conflict)
+        }
+        if let reserved = ShortcutCatalog.reservedFeatureConflictDescription(for: shortcut, in: config) {
+            return .reservedByFeature(reserved)
         }
         if let registrationKey, let err = hotKeyManager.registrationErrors[registrationKey] {
             return .registrationError(err)
