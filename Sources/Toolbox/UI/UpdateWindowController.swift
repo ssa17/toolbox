@@ -668,6 +668,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
     private var readyReply: ((SPUUserUpdateChoice) -> Void)?
     private var errorAck: (() -> Void)?
     private var permReply: ((SUUpdatePermissionResponse) -> Void)?
+    private var verifyingCancel: (() -> Void)?
 
     private var expectedBytes: UInt64 = 0
     private var receivedBytes: UInt64 = 0
@@ -676,6 +677,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
 
     internal var currentTitleForTesting: String { model.title }
     internal var currentSubtitleForTesting: String { model.subtitle }
+    internal var currentPrimaryTitleForTesting: String? { model.primaryTitle }
+    internal var currentSecondaryTitleForTesting: String? { model.secondaryTitle }
 
     override init() {
         window = NSWindow(
@@ -789,6 +792,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         readyReply = nil
         errorAck = nil
         permReply = nil
+        verifyingCancel = nil
     }
 
     // MARK: - States
@@ -853,6 +857,16 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.primaryTitle = state.stage == .downloaded ? "Install & Relaunch" : "Update & Relaunch"
         resize(width: 580, height: 480, resizable: true)
         present()
+    }
+
+    /// Shown while Toolbox confirms a long-waiting prompt still names the newest release before
+    /// installing it. Cancel or closing the window calls `onCancel`, which must withdraw the install.
+    func showVerifyingLatestRelease(onCancel: @escaping () -> Void) {
+        guard model.mode == .updateAvailable else { return }
+        clearCallbacks()
+        verifyingCancel = onCancel
+        model.primaryTitle = "Checking for Newer Version…"
+        model.secondaryTitle = "Cancel"
     }
 
     func populatePreviewAvailable(version: String, currentVersion: String, sizeBytes: Int64, notes: String) {
@@ -1063,7 +1077,11 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
     }
 
     private func onSecondary() {
-        if let cb = downloadCancel {
+        if let cb = verifyingCancel {
+            clearCallbacks()
+            cb()
+            dismiss()
+        } else if let cb = downloadCancel {
             clearCallbacks()
             cb()
             dismiss()
@@ -1089,6 +1107,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         else if let cb = readyReply { clearCallbacks(); cb(.dismiss) }
         else if let cb = permReply { clearCallbacks(); cb(SUUpdatePermissionResponse(automaticUpdateChecks: false, sendSystemProfile: false)) }
         else if let cb = errorAck { clearCallbacks(); cb() }
+        else if let cb = verifyingCancel { clearCallbacks(); cb() }
         onWindowClosed?()
     }
 }

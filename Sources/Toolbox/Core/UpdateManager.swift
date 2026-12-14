@@ -71,6 +71,10 @@ final class UpdateManager: NSObject, ObservableObject {
     private var pendingCompletionWork: DispatchWorkItem?
     private var simulatedFlowWorkItems: [DispatchWorkItem] = []
     private var activeCheckCancellation: (() -> Void)?
+    /// True once the user accepted the update shown in the current Sparkle session, so the
+    /// "ready to install" step relaunches without asking a second time.
+    private(set) var hasConfirmedInstallThisSession = false
+    private var preapprovedInstall: UpdatePromptRevalidator.PreapprovedInstall?
 
     internal lazy var updateWindowController: ToolboxUpdateWindowController = {
         let controller = ToolboxUpdateWindowController()
@@ -80,18 +84,25 @@ final class UpdateManager: NSObject, ObservableObject {
         return controller
     }()
 
-    private static let shortTimeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .none
-        f.timeStyle = .short
-        return f
-    }()
-
-    private static let fullDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f
+    /// Re-reads the feed while an "update found" prompt waits, so a prompt that outlives a newer
+    /// release is replaced instead of installing the superseded version.
+    internal lazy var promptRevalidator: UpdatePromptRevalidator = {
+        let revalidator = UpdatePromptRevalidator { [weak self] completion in
+            guard let feedURL = self?.updater?.feedURL else {
+                completion(nil)
+                return
+            }
+            UpdateFeedProbe.fetchLatestVersion(feedURL: feedURL, completion: completion)
+        }
+        revalidator.onSuperseded = { [weak self] presented, latest, installRequested in
+            self?.handlePromptSuperseded(presented: presented, latest: latest, installRequested: installRequested)
+        }
+        revalidator.onVerifyingInstall = { [weak self] in
+            self?.updateWindowController.showVerifyingLatestRelease { [weak self] in
+                self?.promptRevalidator.cancelVerification()
+            }
+        }
+        return revalidator
     }()
 
     private override init() {
@@ -105,33 +116,6 @@ final class UpdateManager: NSObject, ObservableObject {
         }
 
         configureSparkleIfBundled()
-    }
-
-    var formattedLastChecked: String {
-        formattedLastChecked(relativeTo: Date())
-    }
-
-    func formattedLastChecked(relativeTo now: Date) -> String {
-        guard let lastCheckedAt else { return "Never" }
-        let timeStr = Self.shortTimeFormatter.string(from: lastCheckedAt)
-        let elapsed = now.timeIntervalSince(lastCheckedAt)
-        if elapsed >= -5 && elapsed < 60 {
-            return "Just now (\(timeStr))"
-        }
-        let cal = Calendar.current
-        if cal.isDate(lastCheckedAt, inSameDayAs: now) {
-            return "Today at \(timeStr)"
-        }
-        if let yesterday = cal.date(byAdding: .day, value: -1, to: now),
-           cal.isDate(lastCheckedAt, inSameDayAs: yesterday) {
-            return "Yesterday at \(timeStr)"
-        }
-        return Self.fullDateFormatter.string(from: lastCheckedAt)
-    }
-
-    var formattedPendingSize: String? {
-        guard pendingUpdateSizeBytes > 0 else { return nil }
-        return ByteCountFormatter.string(fromByteCount: pendingUpdateSizeBytes, countStyle: .file)
     }
 
     private func configureSparkleIfBundled() {
@@ -184,6 +168,14 @@ final class UpdateManager: NSObject, ObservableObject {
             lastCheckFailed = true
             lastCheckError = "Available when running from Toolbox.app"
             statusText = "Available in Toolbox.app"
+            return
+        }
+
+        if promptRevalidator.hasPendingPrompt {
+            // Sparkle keeps the waiting prompt's session open and only refocuses it, so confirm
+            // the prompt still names the newest release instead of showing a fake check.
+            updater.checkForUpdates()
+            promptRevalidator.revalidate()
             return
         }
 
@@ -298,7 +290,7 @@ final class UpdateManager: NSObject, ObservableObject {
 
     // MARK: - Inline Check Progress State Machine
 
-    fileprivate func beginCheckingStateIfNeeded() {
+    func beginCheckingStateIfNeeded() {
         if !isChecking {
             beginCheckingState()
         }
@@ -336,11 +328,12 @@ final class UpdateManager: NSObject, ObservableObject {
         safetyTimer = safety
     }
 
-    fileprivate func setActiveCheckCancellation(_ cancellation: @escaping () -> Void) {
+    func setActiveCheckCancellation(_ cancellation: @escaping () -> Void) {
         activeCheckCancellation = cancellation
     }
 
-    fileprivate func handleCheckFoundNothing() {
+    func handleCheckFoundNothing() {
+        preapprovedInstall = nil
         let wasBackground = !isChecking
         let now = Date()
         pendingUpdateVersion = nil
@@ -359,7 +352,8 @@ final class UpdateManager: NSObject, ObservableObject {
         }
     }
 
-    fileprivate func handleCheckFailed(_ message: String) {
+    func handleCheckFailed(_ message: String) {
+        preapprovedInstall = nil
         let wasBackground = !isChecking
         completeCheckWithMinimumDuration(checkedAt: nil) { [weak self] in
             guard let self else { return }
@@ -372,12 +366,15 @@ final class UpdateManager: NSObject, ObservableObject {
         }
     }
 
-    fileprivate func handleUpdateFound(
+    func handleUpdateFound(
         item: SUAppcastItem,
         state: SPUUserUpdateState,
         reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
         let available = item.displayVersionString
+        hasConfirmedInstallThisSession = false
+        let approval = preapprovedInstall
+        preapprovedInstall = nil
         guard Self.isNewerVersion(available, than: currentVersion) else {
             reply(.dismiss)
             handleCheckFoundNothing()
@@ -394,11 +391,37 @@ final class UpdateManager: NSObject, ObservableObject {
         statusText = "Update available: v\(available)"
 
         finishCheckingImmediately(status: "Update available: v\(available)")
+        let trackedReply: (SPUUserUpdateChoice) -> Void = { [weak self] choice in
+            self?.noteUpdatePromptChoice(choice)
+            reply(choice)
+        }
+
+        if UpdatePromptRevalidator.isPreapproved(available, by: approval, now: now) {
+            // The user already chose to update on the prompt this one replaced.
+            DeveloperEventLog.shared.record(.updates, "Installing replacement update without asking again", detail: "v\(available)")
+            promptRevalidator.reset()
+            trackedReply(.install)
+            return
+        }
+        DeveloperEventLog.shared.record(.updates, "Presented update prompt", detail: "v\(currentVersion) to v\(available)")
+
+        // Only a prompt with nothing downloaded yet can be swapped for a newer release.
+        let dialogReply: (SPUUserUpdateChoice) -> Void
+        if state.stage == .notDownloaded {
+            dialogReply = promptRevalidator.begin(
+                version: available,
+                revalidateEvery: scheduledCheckIntervalSeconds,
+                sparkleReply: trackedReply
+            )
+        } else {
+            promptRevalidator.reset()
+            dialogReply = trackedReply
+        }
         updateWindowController.showUpdateFound(
             item: item,
             currentVersion: currentVersion,
             state: state,
-            reply: reply
+            reply: dialogReply
         )
     }
 
@@ -406,6 +429,51 @@ final class UpdateManager: NSObject, ObservableObject {
         if choice == .install {
             pendingUpdateVersion = nil
         }
+    }
+
+    /// Records the user's answer to the update prompt that Sparkle receives.
+    func noteUpdatePromptChoice(_ choice: SPUUserUpdateChoice) {
+        hasConfirmedInstallThisSession = choice == .install
+    }
+
+    /// Sparkle finished downloading and asks whether to install and relaunch. The user already said
+    /// yes on the update prompt ("Update & Relaunch"), so only ask again when they have not.
+    func handleReadyToInstall(reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        guard hasConfirmedInstallThisSession else {
+            updateWindowController.showReady(reply: reply)
+            return
+        }
+        DeveloperEventLog.shared.record(.updates, "Download verified, installing without a second prompt")
+        reply(.install)
+    }
+
+    /// Sparkle ended the update session.
+    func resetInstallConfirmation() {
+        hasConfirmedInstallThisSession = false
+    }
+
+    private func handlePromptSuperseded(presented: String, latest: String, installRequested: Bool) {
+        DeveloperEventLog.shared.record(.updates, "Replaced stale update prompt", detail: "v\(presented) superseded by v\(latest)")
+        if installRequested {
+            preapprovedInstall = .init(version: latest, expiresAt: Date().addingTimeInterval(UpdatePromptRevalidator.PreapprovedInstall.lifetime))
+        }
+        pendingUpdateVersion = latest
+        statusText = "Update available: v\(latest)"
+        startFreshCheckWhenSessionEnds(attempt: 0)
+    }
+
+    /// Sparkle ignores new checks until the dismissed prompt's session closes, so wait for it
+    /// (up to 10 s) and then run a check that presents the newest release.
+    private func startFreshCheckWhenSessionEnds(attempt: Int) {
+        guard let updater, !promptRevalidator.hasPendingPrompt else { return }
+        guard !updater.sessionInProgress else {
+            guard attempt < 40 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.startFreshCheckWhenSessionEnds(attempt: attempt + 1)
+            }
+            return
+        }
+        checkForUpdates()
     }
 
     private func completeCheckWithMinimumDuration(checkedAt: Date?, apply: @escaping @MainActor () -> Void) {
@@ -471,7 +539,7 @@ final class UpdateManager: NSObject, ObservableObject {
     /// True when `candidate` represents a strictly newer version than `current`.
     /// Numeric components are compared numerically ("1.10" > "1.9"). When base versions match,
     /// a plain release supersedes a suffixed prerelease ("1.2" > "1.2-beta").
-    static func isNewerVersion(_ candidate: String, than current: String) -> Bool {
+    nonisolated static func isNewerVersion(_ candidate: String, than current: String) -> Bool {
         let cleanCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanCurrent = current.trimmingCharacters(in: .whitespacesAndNewlines)
         let baseCandidate = cleanCandidate.split(separator: "-", maxSplits: 1).first.map(String.init) ?? cleanCandidate
@@ -680,7 +748,7 @@ final class UpdateManager: NSObject, ObservableObject {
             startSimulatedExtraction(autoAdvanceToReady: false, version: cleanVersion)
 
         case .readyToInstall:
-            startSimulatedReadyAndInstall(version: cleanVersion)
+            startSimulatedReadyAndInstall(version: cleanVersion, askFirst: true)
 
         case .installing:
             updateWindowController.showInstalling()
@@ -731,7 +799,8 @@ final class UpdateManager: NSObject, ObservableObject {
                 guard let self else { return }
                 self.updateWindowController.setExtractionProgress(progress)
                 if step == steps && autoAdvanceToReady {
-                    self.startSimulatedReadyAndInstall(version: version)
+                    // Mirrors the real flow: "Update & Relaunch" already confirmed the install.
+                    self.startSimulatedReadyAndInstall(version: version, askFirst: false)
                 }
             }
             simulatedFlowWorkItems.append(work)
@@ -739,22 +808,29 @@ final class UpdateManager: NSObject, ObservableObject {
         }
     }
 
-    private func startSimulatedReadyAndInstall(version: String) {
-        updateWindowController.showReady { [weak self] choice in
-            guard let self else { return }
-            guard choice == .install else { return }
-            self.updateWindowController.showInstalling()
-            let finish = DispatchWorkItem { [weak self] in
-                self?.updateWindowController.dismiss()
-                HUDToast.shared.show(
-                    title: "Simulated update to v\(version) complete (no changes made)",
-                    symbol: "checkmark.circle.fill",
-                    tint: .blue
-                )
-            }
-            self.simulatedFlowWorkItems.append(finish)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: finish)
+    private func startSimulatedReadyAndInstall(version: String, askFirst: Bool) {
+        guard askFirst else {
+            finishSimulatedInstall(version: version)
+            return
         }
+        updateWindowController.showReady { [weak self] choice in
+            guard let self, choice == .install else { return }
+            self.finishSimulatedInstall(version: version)
+        }
+    }
+
+    private func finishSimulatedInstall(version: String) {
+        updateWindowController.showInstalling()
+        let finish = DispatchWorkItem { [weak self] in
+            self?.updateWindowController.dismiss()
+            HUDToast.shared.show(
+                title: "Simulated update to v\(version) complete (no changes made)",
+                symbol: "checkmark.circle.fill",
+                tint: .blue
+            )
+        }
+        simulatedFlowWorkItems.append(finish)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: finish)
     }
 
     private func cancelSimulatedDialogFlow() {
@@ -880,109 +956,5 @@ extension UpdateManager: SPUUpdaterDelegate {
         Task { @MainActor in
             self.handleInstallerChoice(choice)
         }
-    }
-}
-
-// MARK: - Quiet Custom SPUUserDriver
-
-/// Custom `SPUUserDriver` that keeps update checks silent/inline inside Settings & the menu bar,
-/// only presenting `ToolboxUpdateWindowController` when a genuinely newer version is found
-/// or while downloading/installing an update.
-@MainActor
-final class ToolboxUserDriver: NSObject, SPUUserDriver {
-    private unowned let manager: UpdateManager
-
-    init(manager: UpdateManager) {
-        self.manager = manager
-    }
-
-    func show(_ request: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void) {
-        manager.updateWindowController.showPermission(reply: reply)
-    }
-
-    func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {
-        manager.setActiveCheckCancellation(cancellation)
-        manager.beginCheckingStateIfNeeded()
-    }
-
-    func showUpdateFound(
-        with appcastItem: SUAppcastItem,
-        state: SPUUserUpdateState,
-        reply: @escaping (SPUUserUpdateChoice) -> Void
-    ) {
-        manager.handleUpdateFound(item: appcastItem, state: state, reply: reply)
-    }
-
-    func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {
-        manager.updateWindowController.showReleaseNotes(downloadData)
-    }
-
-    func showUpdateReleaseNotesFailedToDownloadWithError(_ error: Error) {
-        // Keep the inline appcast description or fallback text already rendered.
-    }
-
-    func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) {
-        let ns = error as NSError
-        let rawReason = ns.userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber
-        let reason = rawReason.map { SPUNoUpdateFoundReason(rawValue: OSStatus($0.intValue)) }
-        if reason == nil || reason == .onLatestVersion || reason == .onNewerThanLatestVersion || reason == .unknown {
-            manager.handleCheckFoundNothing()
-        } else {
-            manager.handleCheckFailed(error.localizedDescription)
-        }
-        acknowledgement()
-    }
-
-    func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) {
-        if manager.updateWindowController.window.isVisible {
-            manager.handleCheckFailed(error.localizedDescription)
-            manager.updateWindowController.showError(error.localizedDescription, acknowledgement: acknowledgement)
-        } else {
-            manager.handleCheckFailed(error.localizedDescription)
-            acknowledgement()
-        }
-    }
-
-    func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        manager.updateWindowController.showDownloadStarted(cancellation: cancellation)
-    }
-
-    func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {
-        manager.updateWindowController.setExpectedLength(expectedContentLength)
-    }
-
-    func showDownloadDidReceiveData(ofLength length: UInt64) {
-        manager.updateWindowController.addReceivedBytes(length)
-    }
-
-    func showDownloadDidStartExtractingUpdate() {
-        manager.updateWindowController.showExtracting()
-    }
-
-    func showExtractionReceivedProgress(_ progress: Double) {
-        manager.updateWindowController.setExtractionProgress(progress)
-    }
-
-    func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        manager.updateWindowController.showReady(reply: reply)
-    }
-
-    func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
-        manager.updateWindowController.showInstalling()
-    }
-
-    func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
-        manager.updateWindowController.dismiss()
-        acknowledgement()
-    }
-
-    func dismissUpdateInstallation() {
-        manager.updateWindowController.dismiss()
-    }
-
-    func showUpdateInFocus() {
-        guard manager.updateWindowController.window.isVisible else { return }
-        manager.updateWindowController.window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
     }
 }

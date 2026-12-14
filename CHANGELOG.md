@@ -14,6 +14,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Keep Awake** — changing the persistent duration while a session is running now applies immediately
 
 ### Fixed
+- **Updates**: an update prompt left open while a newer release ships now switches to the newest version, so you update once instead of twice
+- **Updates**: choosing **Update & Relaunch** is the only confirmation needed; Toolbox no longer asks you to restart again once the download finishes
 - **Keep Awake** — Persistent mode reliably restarts after wake, display wake, unlock, or returning to your Mac, and waking after sleeping longer than the set duration refreshes the timer instead of expiring immediately
 
 ## [1.6.10] - 2026-12-09
