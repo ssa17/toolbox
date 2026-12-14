@@ -1529,7 +1529,9 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 DeveloperEventLog.shared.record(
                     .windowSnapper,
                     "Clamped \(window.appName) after min-size constraint",
-                    detail: "zone: \(targetZone.name) · min: \(minDesc)"
+                    detail: "zone: \(targetZone.name) · min: \(minDesc) · target: "
+                        + "\(Int(targetZone.frameInAX.width))x\(Int(targetZone.frameInAX.height)) · got: "
+                        + "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
                 )
                 if self.config.showSnapHUDToasts {
                     let actualW = Int(round(execResult.appliedFrameAX.width))

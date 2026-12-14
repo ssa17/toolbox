@@ -2134,6 +2134,7 @@ final class AXWindowController: @unchecked Sendable {
 
         // Conservative Electron / Chromium note: do not toggle AXEnhancedUserInterface
         // from main thread or per-drag-frame; perform clean one-shot Size/Position batching.
+        // The only exception is the settle rewrite below, once, on this background queue.
         if isShrinking || isCrossDisplay {
             _ = setSizeAX(targetSize, on: element)
             _ = setPositionAX(targetOrigin, on: element)
@@ -2144,7 +2145,24 @@ final class AXWindowController: @unchecked Sendable {
             _ = setPositionAX(targetOrigin, on: element)
         }
 
-        let actualAfter = copyFrameAX(of: element) ?? targetFrameAX
+        var actualAfter = copyFrameAX(of: element) ?? targetFrameAX
+        if FrameWriteSettler.exceedsTarget(actualAfter, targetFrameAX) {
+            // Still larger right after the writes: the app may just not have applied the
+            // size yet. Settle and rewrite before calling it a minimum size.
+            actualAfter = FrameWriteSettler.settle(
+                targetFrameAX: targetFrameAX,
+                initialReadback: actualAfter,
+                reportedMinSize: minSize,
+                readFrame: { copyFrameAX(of: element) },
+                rewrite: {
+                    withEnhancedUserInterfaceSuspended(for: element) {
+                        _ = setSizeAX(targetSize, on: element)
+                        _ = setPositionAX(targetOrigin, on: element)
+                        _ = setSizeAX(targetSize, on: element)
+                    }
+                }
+            ).frame
+        }
         var finalFrame = actualAfter
         var didClampForMinSize = false
 
@@ -2168,6 +2186,30 @@ final class AXWindowController: @unchecked Sendable {
             clampedForMinSize: didClampForMinSize,
             minSizeReported: minSize
         )
+    }
+
+    /// Runs `body` with the owning app's `AXEnhancedUserInterface` off, then restores it.
+    /// While it is on (set by assistive apps), AppKit animates AX frame writes, so a
+    /// rewrite would land late again.
+    private static func withEnhancedUserInterfaceSuspended(for element: AXUIElement, _ body: () -> Void) {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success,
+              pid != ProcessInfo.processInfo.processIdentifier else {
+            body()
+            return
+        }
+        let app = applicationElement(for: pid)
+        let attribute = "AXEnhancedUserInterface" as CFString
+        var value: AnyObject?
+        let wasEnhanced = AXUIElementCopyAttributeValue(app, attribute, &value) == .success
+            && (value as? Bool) == true
+        if wasEnhanced {
+            _ = AXUIElementSetAttributeValue(app, attribute, kCFBooleanFalse)
+        }
+        body()
+        if wasEnhanced {
+            _ = AXUIElementSetAttributeValue(app, attribute, kCFBooleanTrue)
+        }
     }
 
     // MARK: - Low-Level AX Helpers

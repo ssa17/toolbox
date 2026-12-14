@@ -62,6 +62,7 @@ enum SelfTestRunner {
         ("testHUDToastSizingAndPositioning", testHUDToastSizingAndPositioning),
         ("testWindowSnapperGeometryAndCoordinateConversion", testWindowSnapperGeometryAndCoordinateConversion),
         ("testWindowSnapperMinSizeClampingAndDragLogic", testWindowSnapperMinSizeClampingAndDragLogic),
+        ("testWindowSnapperFrameWriteSettling", testWindowSnapperFrameWriteSettling),
         ("testWindowSnapperDisplayRegistryAndUndoStack", testWindowSnapperDisplayRegistryAndUndoStack),
         ("testWindowSnapperConfigAndProfiles", testWindowSnapperConfigAndProfiles),
         ("testWindowSnapperHotKeysAndLifecycle", testWindowSnapperHotKeysAndLifecycle),
