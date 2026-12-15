@@ -1562,60 +1562,96 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             usableAXRect: targetDisplay.usableAX,
             sourceDisplayFrameAX: sourceDisplay?.frameAX,
             targetDisplayFrameAX: targetDisplay.frameAX,
-            animationSpeed: config.windowAnimationSpeed
-        ) { [weak self] execResult in
-            guard let self, let execResult else { return }
-
-            self.preSnapStore.recordSnap(
-                window: window,
-                preSnapFrameAX: effectiveInitialFrame,
-                appliedFrameAX: execResult.appliedFrameAX
-            )
-            self.persistPreSnapStore()
-
-            if execResult.clampedForMinSize {
-                let minDesc = execResult.minSizeReported.map { "\(Int($0.width))x\(Int($0.height))" } ?? "app limit"
-                DeveloperEventLog.shared.record(
-                    .windowSnapper,
-                    "Clamped \(window.appName) after min-size constraint",
-                    detail: "zone: \(targetZone.name) · min: \(minDesc) · target: "
-                        + "\(Int(targetZone.frameInAX.width))x\(Int(targetZone.frameInAX.height)) · got: "
-                        + "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
+            animationSpeed: config.windowAnimationSpeed,
+            completion: { [weak self] execResult in
+                guard let self, let execResult else { return }
+                self.preSnapStore.recordSnap(
+                    window: window,
+                    preSnapFrameAX: effectiveInitialFrame,
+                    appliedFrameAX: execResult.appliedFrameAX
                 )
-                if self.config.showSnapHUDToasts {
-                    let actualW = Int(round(execResult.appliedFrameAX.width))
-                    let actualH = Int(round(execResult.appliedFrameAX.height))
-                    HUDToast.shared.show(
-                        title: "\(window.appName) hit min size (\(actualW)×\(actualH))",
-                        symbol: "exclamationmark.triangle.fill",
-                        tint: .orange,
-                        duration: 2.4
+                self.persistPreSnapStore()
+                self.reportSnapResult(execResult, window: window, targetZone: targetZone)
+            },
+            onLateCorrection: { [weak self] correction in
+                // The app changed the window after it had landed and the snap put it back
+                // (or, if it kept growing, settled for the app's size).
+                guard let self else { return }
+                if correction.clampedForMinSize {
+                    self.preSnapStore.recordSnap(
+                        window: window,
+                        preSnapFrameAX: effectiveInitialFrame,
+                        appliedFrameAX: correction.appliedFrameAX
                     )
-                }
-            } else {
-                DeveloperEventLog.shared.record(
-                    .windowSnapper,
-                    "Snapped \(window.appName) -> \(targetZone.name)",
-                    detail: "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
-                )
-                if self.config.showSnapHUDToasts {
-                    HUDToast.shared.show(
-                        title: window.appName,
-                        subtitle: "Snapped to \(targetZone.name)",
-                        symbol: "rectangle.3.group",
-                        tint: .indigo,
-                        duration: 1.4
+                    self.persistPreSnapStore()
+                    self.reportMinSizeClamp(correction, window: window, targetZone: targetZone)
+                } else {
+                    DeveloperEventLog.shared.record(
+                        .windowSnapper,
+                        "Re-snapped \(window.appName) after it resized itself",
+                        detail: "zone: \(targetZone.name) · got: "
+                            + "\(Int(correction.appliedFrameAX.width))x\(Int(correction.appliedFrameAX.height))"
                     )
                 }
             }
+        )
+    }
 
-            let announcement = "\(window.appName) snapped to \(targetZone.name)"
-            NSAccessibility.post(
-                element: NSApp as Any,
-                notification: .announcementRequested,
-                userInfo: [.announcement: announcement]
+    private func reportMinSizeClamp(
+        _ execResult: WindowSnapExecutionResult,
+        window: DiscoveredAXWindow,
+        targetZone: ResolvedZone
+    ) {
+        let minDesc = execResult.minSizeReported.map { "\(Int($0.width))x\(Int($0.height))" } ?? "app limit"
+        DeveloperEventLog.shared.record(
+            .windowSnapper,
+            "Clamped \(window.appName) after min-size constraint",
+            detail: "zone: \(targetZone.name) · min: \(minDesc) · target: "
+                + "\(Int(targetZone.frameInAX.width))x\(Int(targetZone.frameInAX.height)) · got: "
+                + "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
+        )
+        if config.showSnapHUDToasts {
+            let actualW = Int(round(execResult.appliedFrameAX.width))
+            let actualH = Int(round(execResult.appliedFrameAX.height))
+            HUDToast.shared.show(
+                title: "\(window.appName) hit min size (\(actualW)×\(actualH))",
+                symbol: "exclamationmark.triangle.fill",
+                tint: .orange,
+                duration: 2.4
             )
         }
+    }
+
+    private func reportSnapResult(
+        _ execResult: WindowSnapExecutionResult,
+        window: DiscoveredAXWindow,
+        targetZone: ResolvedZone
+    ) {
+        if execResult.clampedForMinSize {
+            reportMinSizeClamp(execResult, window: window, targetZone: targetZone)
+        } else {
+            DeveloperEventLog.shared.record(
+                .windowSnapper,
+                "Snapped \(window.appName) -> \(targetZone.name)",
+                detail: "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
+            )
+            if config.showSnapHUDToasts {
+                HUDToast.shared.show(
+                    title: window.appName,
+                    subtitle: "Snapped to \(targetZone.name)",
+                    symbol: "rectangle.3.group",
+                    tint: .indigo,
+                    duration: 1.4
+                )
+            }
+        }
+
+        let announcement = "\(window.appName) snapped to \(targetZone.name)"
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [.announcement: announcement]
+        )
     }
 
     private func ensureAccessibilityForAction() -> Bool {

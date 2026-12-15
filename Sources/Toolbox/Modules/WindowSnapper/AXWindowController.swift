@@ -393,6 +393,8 @@ final class AXWindowController: @unchecked Sendable {
     static let unsnapResizeAnimationDuration: TimeInterval = WindowAnimationSpeed.smooth.unsnapResizeDuration
 
     private let axQueue = DispatchQueue(label: "app.toolbox.window-snapping.ax", qos: .userInteractive)
+    /// Post-landing checks run here so their delays never hold up the next snap on `axQueue`.
+    private let watchQueue = DispatchQueue(label: "app.toolbox.window-snapping.watch", qos: .userInitiated)
     private let animationQueue = DispatchQueue(
         label: "app.toolbox.window-snapping.anim",
         qos: .userInteractive,
@@ -1259,7 +1261,8 @@ final class AXWindowController: @unchecked Sendable {
         targetDisplayFrameAX: CGRect?,
         animationSpeed: WindowAnimationSpeed = .off,
         entryStartFrameAX: CGRect? = nil,
-        completion: @escaping @MainActor (WindowSnapExecutionResult?) -> Void
+        completion: @escaping @MainActor (WindowSnapExecutionResult?) -> Void,
+        onLateCorrection: (@MainActor (WindowSnapExecutionResult) -> Void)? = nil
     ) {
         let selfPID = ProcessInfo.processInfo.processIdentifier
         if window.pid == selfPID || window.elementBox.isSelfProcess {
@@ -1298,13 +1301,24 @@ final class AXWindowController: @unchecked Sendable {
                     Task { @MainActor in completion(nil) }
                     return
                 }
+                let startFrame = Self.copyFrameAX(of: window.elementBox.element) ?? window.frameAX
                 let result = Self.applyFrameSequenceSync(
                     to: window.elementBox.element,
-                    currentFrameAX: Self.copyFrameAX(of: window.elementBox.element) ?? window.frameAX,
+                    currentFrameAX: startFrame,
                     targetFrameAX: targetFrame,
                     usableAXRect: usableAXRect,
                     sourceDisplayFrameAX: sourceDisplayFrameAX,
-                    targetDisplayFrameAX: targetDisplayFrameAX
+                    targetDisplayFrameAX: targetDisplayFrameAX,
+                    preSnapFrameAX: startFrame
+                )
+                self.watchLandingIfNeeded(
+                    result,
+                    box: window.elementBox,
+                    pid: pid,
+                    token: token,
+                    targetFrameAX: targetFrame,
+                    usableAXRect: usableAXRect,
+                    onLateCorrection: onLateCorrection
                 )
                 Task { @MainActor in
                     completion(result)
@@ -1395,12 +1409,158 @@ final class AXWindowController: @unchecked Sendable {
                 targetFrameAX: targetFrame,
                 usableAXRect: usableAXRect,
                 sourceDisplayFrameAX: sourceDisplayFrameAX,
-                targetDisplayFrameAX: targetDisplayFrameAX
+                targetDisplayFrameAX: targetDisplayFrameAX,
+                preSnapFrameAX: startFrame
+            )
+            self.watchLandingIfNeeded(
+                result,
+                box: window.elementBox,
+                pid: pid,
+                token: token,
+                targetFrameAX: targetFrame,
+                usableAXRect: usableAXRect,
+                onLateCorrection: onLateCorrection
             )
             Task { @MainActor in
                 completion(result)
             }
         }
+    }
+
+    // MARK: - Post-Landing Watch
+
+    private struct LandingWatch: @unchecked Sendable {
+        let box: AXElementBox
+        let pid: pid_t
+        let token: UInt64
+        let targetFrameAX: CGRect
+        let usableAXRect: CGRect
+        let plan: FrameWriteSettler.WatchPlan
+        let start: DispatchTime
+        let startUptime: TimeInterval
+        var reapplies: Int
+        let onLateCorrection: (@MainActor (WindowSnapExecutionResult) -> Void)?
+    }
+
+    /// Re-reads a window that landed on its target a few times over the next ~1.4 s and puts
+    /// it back if the app grows it again or nudges it (`FrameWriteSettler.watchStep`). Any
+    /// newer frame write for the app (snap, move, resize, undo) bumps its token and ends the
+    /// watch, and so does any mouse click since the snap (a drag, a title-bar double-click to
+    /// zoom), so it never fights the user.
+    private func watchLandingIfNeeded(
+        _ result: WindowSnapExecutionResult?,
+        box: AXElementBox,
+        pid: pid_t,
+        token: UInt64,
+        targetFrameAX: CGRect,
+        usableAXRect: CGRect,
+        onLateCorrection: (@MainActor (WindowSnapExecutionResult) -> Void)?
+    ) {
+        guard let result, pid != 0, !result.clampedForMinSize,
+              FrameWriteSettler.matchesTarget(result.appliedFrameAX, targetFrameAX) else {
+            return
+        }
+        let plan = FrameWriteSettler.WatchPlan.standard
+        let watch = LandingWatch(
+            box: box,
+            pid: pid,
+            token: token,
+            targetFrameAX: targetFrameAX,
+            usableAXRect: usableAXRect,
+            plan: plan,
+            start: .now(),
+            startUptime: ProcessInfo.processInfo.systemUptime,
+            reapplies: 0,
+            onLateCorrection: onLateCorrection
+        )
+        scheduleLandingCheck(watch, index: 0)
+    }
+
+    private func scheduleLandingCheck(_ watch: LandingWatch, index: Int, afterReapply: Bool = false) {
+        let deadline: DispatchTime
+        if index < watch.plan.checkDelays.count {
+            deadline = watch.start + watch.plan.checkDelays[index]
+        } else if afterReapply {
+            // The target was rewritten at the last planned check: confirm it once more.
+            deadline = .now() + watch.plan.trailingCheckDelay
+        } else {
+            return
+        }
+        watchQueue.asyncAfter(deadline: deadline) { [weak self] in
+            self?.runLandingCheck(watch, index: index)
+        }
+    }
+
+    private func runLandingCheck(_ watch: LandingWatch, index: Int) {
+        guard isAnimationTokenActive(watch.token, for: watch.pid) else { return }
+        let element = watch.box.element
+        Self.applyTimeout(to: element)
+        let current = Self.copyFrameAX(of: element)
+        let step = FrameWriteSettler.watchStep(
+            current: current,
+            target: watch.targetFrameAX,
+            reapplies: watch.reapplies,
+            plan: watch.plan,
+            userIsInteracting: Self.userUsedMouse(since: watch.startUptime)
+        )
+        switch step {
+        case .keepWatching:
+            scheduleLandingCheck(watch, index: index + 1)
+        case .stop:
+            return
+        case .reapply:
+            guard let current else { return }
+            var next = watch
+            next.reapplies += 1
+            guard let result = Self.applyFrameSequenceSync(
+                to: element,
+                currentFrameAX: current,
+                targetFrameAX: watch.targetFrameAX,
+                usableAXRect: watch.usableAXRect,
+                shouldContinue: { self.isAnimationTokenActive(watch.token, for: watch.pid) }
+            ) else {
+                return
+            }
+            Self.reportLateCorrection(result, to: watch.onLateCorrection)
+            if !result.clampedForMinSize {
+                scheduleLandingCheck(next, index: index + 1, afterReapply: true)
+            }
+        case .acceptAppSize:
+            guard let current else { return }
+            let fitted = SnapGeometry.clampFrameForMinimumSize(
+                targetFrame: watch.targetFrameAX,
+                actualSize: current.size,
+                usableRect: watch.usableAXRect
+            )
+            if abs(fitted.minX - current.minX) > 1.0 || abs(fitted.minY - current.minY) > 1.0 {
+                _ = Self.setPositionAX(fitted.origin, on: element)
+            }
+            let result = WindowSnapExecutionResult(
+                appliedFrameAX: Self.copyFrameAX(of: element) ?? fitted,
+                clampedForMinSize: true,
+                minSizeReported: Self.copyMinSizeAX(of: element)
+            )
+            Self.reportLateCorrection(result, to: watch.onLateCorrection)
+        }
+    }
+
+    private static func reportLateCorrection(
+        _ result: WindowSnapExecutionResult,
+        to handler: (@MainActor (WindowSnapExecutionResult) -> Void)?
+    ) {
+        guard let handler else { return }
+        Task { @MainActor in handler(result) }
+    }
+
+    /// True while a mouse button is held or after any click since `uptime`.
+    private static func userUsedMouse(since uptime: TimeInterval) -> Bool {
+        if CGEventSource.buttonState(.combinedSessionState, button: .left)
+            || CGEventSource.buttonState(.combinedSessionState, button: .right) {
+            return true
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - uptime
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) < elapsed
+            || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDown) < elapsed
     }
 
     func animateWindowsExit(
@@ -1504,6 +1664,10 @@ final class AXWindowController: @unchecked Sendable {
         let selfPID = ProcessInfo.processInfo.processIdentifier
         let selfItems = batch.items.filter { $0.pid == selfPID }
         let remoteItems = batch.items.filter { $0.pid != selfPID }
+        // An undo is a newer frame write: end any post-landing watch that would snap these back.
+        for pid in Set(remoteItems.map(\.pid)) where pid != 0 {
+            bumpAnimationToken(for: pid)
+        }
 
         axQueue.async { [weak self] in
             var remoteRestored = 0
@@ -2112,7 +2276,9 @@ final class AXWindowController: @unchecked Sendable {
         targetFrameAX: CGRect,
         usableAXRect: CGRect,
         sourceDisplayFrameAX: CGRect? = nil,
-        targetDisplayFrameAX: CGRect? = nil
+        targetDisplayFrameAX: CGRect? = nil,
+        preSnapFrameAX: CGRect? = nil,
+        shouldContinue: () -> Bool = { true }
     ) -> WindowSnapExecutionResult? {
         if isUnsafeOffMainSelfElement(element) {
             return nil
@@ -2146,13 +2312,15 @@ final class AXWindowController: @unchecked Sendable {
         }
 
         var actualAfter = copyFrameAX(of: element) ?? targetFrameAX
-        if FrameWriteSettler.exceedsTarget(actualAfter, targetFrameAX) {
-            // Still larger right after the writes: the app may just not have applied the
-            // size yet. Settle and rewrite before calling it a minimum size.
+        if !FrameWriteSettler.matchesTarget(actualAfter, targetFrameAX) {
+            // Missed right after the writes (still larger, or not at the target origin): the
+            // app may just not have applied them yet. Settle and rewrite before calling the
+            // size a minimum.
             actualAfter = FrameWriteSettler.settle(
                 targetFrameAX: targetFrameAX,
                 initialReadback: actualAfter,
                 reportedMinSize: minSize,
+                preSnapSize: (preSnapFrameAX ?? currentFrameAX).size,
                 readFrame: { copyFrameAX(of: element) },
                 rewrite: {
                     withEnhancedUserInterfaceSuspended(for: element) {
@@ -2160,9 +2328,11 @@ final class AXWindowController: @unchecked Sendable {
                         _ = setPositionAX(targetOrigin, on: element)
                         _ = setSizeAX(targetSize, on: element)
                     }
-                }
+                },
+                shouldContinue: shouldContinue
             ).frame
         }
+        guard shouldContinue() else { return nil }
         var finalFrame = actualAfter
         var didClampForMinSize = false
 

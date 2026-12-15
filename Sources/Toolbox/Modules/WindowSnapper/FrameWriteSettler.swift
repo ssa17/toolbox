@@ -14,7 +14,14 @@ import Foundation
 ///
 /// `settle` waits for the window to land or stop moving, rewrites the target for as long
 /// as the rewrites bring the window closer, and only then reports the size as the app's
-/// limit. All AX access is injected so the policy is testable without a live window.
+/// limit. It runs for any readback that misses the target, so a window that took the size
+/// but not the origin is rewritten too. All AX access is injected so the policy is testable
+/// without a live window.
+///
+/// A readback that says "landed" is not final either: some apps take the target and then,
+/// a moment later, put an older and larger size back (a late layout pass, or a stale resize
+/// from the animation steps). `watchStep` decides, for the short watch that follows a
+/// landed snap, whether to keep watching, write the target again, or accept the app's size.
 enum FrameWriteSettler {
     struct Timing: Equatable {
         /// Delay between readbacks while waiting for the window to land.
@@ -62,10 +69,22 @@ enum FrameWriteSettler {
 
     /// True when the app's reported `AXMinSize` accounts for the whole overshoot, so the
     /// readback is the real floor and waiting for it to shrink would only add latency.
-    static func reportedMinSizeExplains(_ actual: CGRect, target: CGRect, minSize: CGSize?) -> Bool {
+    ///
+    /// With `preSnapSize`, a minimum that is no smaller than the window was before the snap
+    /// explains nothing in that dimension: it can't be told apart from one that just tracks
+    /// the current content size (SwiftUI-hosted windows can report that), and trusting it
+    /// would skip the wait for a window that is merely slow to shrink.
+    static func reportedMinSizeExplains(
+        _ actual: CGRect,
+        target: CGRect,
+        minSize: CGSize?,
+        preSnapSize: CGSize? = nil
+    ) -> Bool {
         guard let minSize, minSize.width > 1 || minSize.height > 1 else { return false }
-        let floorWidth = max(target.width, minSize.width)
-        let floorHeight = max(target.height, minSize.height)
+        let credibleWidth = preSnapSize.map { minSize.width < $0.width - tolerance } ?? true
+        let credibleHeight = preSnapSize.map { minSize.height < $0.height - tolerance } ?? true
+        let floorWidth = max(target.width, credibleWidth ? minSize.width : 0)
+        let floorHeight = max(target.height, credibleHeight ? minSize.height : 0)
         return actual.width <= floorWidth + tolerance && actual.height <= floorHeight + tolerance
     }
 
@@ -107,16 +126,18 @@ enum FrameWriteSettler {
         targetFrameAX target: CGRect,
         initialReadback: CGRect,
         reportedMinSize: CGSize?,
+        preSnapSize: CGSize? = nil,
         timing: Timing = .standard,
         readFrame: () -> CGRect?,
         rewrite: () -> Void,
+        shouldContinue: () -> Bool = { true },
         sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
         clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) -> Result {
         if matchesTarget(initialReadback, target) {
             return Result(frame: initialReadback, outcome: .landed, rewrites: 0)
         }
-        if reportedMinSizeExplains(initialReadback, target: target, minSize: reportedMinSize) {
+        if reportedMinSizeExplains(initialReadback, target: target, minSize: reportedMinSize, preSnapSize: preSnapSize) {
             return Result(frame: initialReadback, outcome: .appLimit, rewrites: 0)
         }
 
@@ -126,7 +147,10 @@ enum FrameWriteSettler {
             readFrame: readFrame, sleep: sleep, clock: clock
         )
         var rewrites = 0
-        while !matchesTarget(latest, target) && rewrites < timing.maxRewrites && clock() < overallDeadline {
+        while !matchesTarget(latest, target)
+            && rewrites < timing.maxRewrites
+            && clock() < overallDeadline
+            && shouldContinue() {
             let before = latest
             rewrite()
             rewrites += 1
@@ -151,6 +175,51 @@ enum FrameWriteSettler {
             outcome = .sizeFits
         }
         return Result(frame: latest, outcome: outcome, rewrites: rewrites)
+    }
+
+    // MARK: - Post-Landing Watch
+
+    struct WatchPlan: Equatable {
+        /// Delays after the snap completes at which the window is read again.
+        let checkDelays: [TimeInterval]
+        /// Most times the target is written again before the app's size is accepted.
+        let maxReapplies: Int
+        /// When the target is rewritten at the last planned check, one more check this long after.
+        let trailingCheckDelay: TimeInterval
+
+        static let standard = WatchPlan(checkDelays: [0.15, 0.4, 0.8, 1.4], maxReapplies: 2, trailingCheckDelay: 0.5)
+    }
+
+    enum WatchStep: Equatable {
+        /// Still on target (or unreadable for now): check again at the next delay.
+        case keepWatching
+        /// Drifted off the target: write the target again.
+        case reapply
+        /// Grew back after every reapply: keep the app's size and fit it on screen.
+        case acceptAppSize
+        /// Stop watching: the user is moving it, it left the zone, or only the origin is off.
+        case stop
+    }
+
+    /// One check of the post-landing watch. Only drift that still overlaps most of the zone
+    /// counts as the app undoing the snap; a window that left the zone was moved on purpose.
+    static func watchStep(
+        current: CGRect?,
+        target: CGRect,
+        reapplies: Int,
+        plan: WatchPlan = .standard,
+        userIsInteracting: Bool
+    ) -> WatchStep {
+        if userIsInteracting { return .stop }
+        guard let current else { return .keepWatching }
+        if matchesTarget(current, target) { return .keepWatching }
+        let overlap = current.intersection(target)
+        let targetArea = target.width * target.height
+        guard !overlap.isNull, targetArea > 0, overlap.width * overlap.height >= targetArea * 0.5 else {
+            return .stop
+        }
+        if reapplies < plan.maxReapplies { return .reapply }
+        return exceedsTarget(current, target) ? .acceptAppSize : .stop
     }
 
     private static func framesEqual(_ lhs: CGRect, _ rhs: CGRect) -> Bool {

@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -14,11 +15,12 @@ extension SelfTestRunner {
             self.script = script
         }
 
-        func settle(target: CGRect, initial: CGRect, minSize: CGSize?) -> FrameWriteSettler.Result {
+        func settle(target: CGRect, initial: CGRect, minSize: CGSize?, preSnapSize: CGSize? = nil) -> FrameWriteSettler.Result {
             FrameWriteSettler.settle(
                 targetFrameAX: target,
                 initialReadback: initial,
                 reportedMinSize: minSize,
+                preSnapSize: preSnapSize,
                 readFrame: {
                     defer { self.readCount += 1 }
                     return self.script(self.readCount, self.rewrites)
@@ -142,6 +144,120 @@ extension SelfTestRunner {
             let result = window.settle(target: target, initial: fullWindow, minSize: nil)
             expectEqual(result.outcome, .sizeFits, "Right size at the wrong origin is not an app limit")
             expect(!FrameWriteSettler.exceedsTarget(result.frame, target), "sizeFits frame must not be oversized")
+        }
+
+        // 10. Size lands but the origin lags: a rewrite puts it on target
+        do {
+            let offOrigin = CGRect(x: 864, y: 470, width: 864, height: 509)
+            let window = ScriptedSettleWindow { _, rewrites in rewrites == 0 ? offOrigin : target }
+            let result = window.settle(target: target, initial: offOrigin, minSize: nil)
+            expectEqual(result.outcome, .landed, "Origin-only miss must be rewritten onto the target")
+            expectEqual(window.rewrites, 1, "One rewrite fixes a lagging origin")
+        }
+
+        // 11. An AXMinSize no smaller than the window was before the snap can't short-circuit the wait
+        do {
+            let trackingMin = CGSize(width: 1728, height: 1017)
+            expect(
+                FrameWriteSettler.reportedMinSizeExplains(fullWindow, target: target, minSize: trackingMin),
+                "Without the pre-snap size, a min equal to the readback explains it (old behaviour)"
+            )
+            expect(
+                !FrameWriteSettler.reportedMinSizeExplains(fullWindow, target: target, minSize: trackingMin, preSnapSize: fullWindow.size),
+                "A min that matches the window's own pre-snap size must not explain the overshoot"
+            )
+            expect(
+                FrameWriteSettler.reportedMinSizeExplains(
+                    CGRect(x: 768, y: 390, width: 960, height: 660),
+                    target: target,
+                    minSize: CGSize(width: 960, height: 660),
+                    preSnapSize: fullWindow.size
+                ),
+                "A real min smaller than the pre-snap window still explains the overshoot"
+            )
+            let window = ScriptedSettleWindow { _, rewrites in rewrites == 0 ? fullWindow : target }
+            let result = window.settle(target: target, initial: fullWindow, minSize: trackingMin, preSnapSize: fullWindow.size)
+            expectEqual(result.outcome, .landed, "Slow shrink with a size-tracking AXMinSize must still land")
+            expectEqual(window.rewrites, 1, "It gets the normal rewrite instead of an instant min-size report")
+        }
+
+        // 12. Cancellation (a newer snap) stops rewriting
+        do {
+            let stuck = CGRect(x: 864, y: 541, width: 1000, height: 700)
+            var rewrites = 0
+            let result = FrameWriteSettler.settle(
+                targetFrameAX: target,
+                initialReadback: fullWindow,
+                reportedMinSize: nil,
+                readFrame: { stuck },
+                rewrite: { rewrites += 1 },
+                shouldContinue: { false },
+                sleep: { _ in },
+                clock: { 0 }
+            )
+            expectEqual(rewrites, 0, "A cancelled settle must not write the old target again")
+            expectEqual(result.outcome, .appLimit, "Cancelled settle reports what it last read")
+        }
+
+        // 13. Post-landing watch: Claude case, the window grew 77pt taller after it had landed
+        do {
+            let grewBack = CGRect(x: 864, y: 465, width: 864, height: 586)
+            let step = { (current: CGRect?, reapplies: Int, interacting: Bool) in
+                FrameWriteSettler.watchStep(current: current, target: target, reapplies: reapplies, userIsInteracting: interacting)
+            }
+            expectEqual(step(target, 0, false), .keepWatching, "On target keeps watching")
+            expectEqual(step(nil, 0, false), .keepWatching, "An unreadable frame (AX timeout) keeps watching")
+            expectEqual(step(grewBack, 0, false), .reapply, "Growing back after landing must be re-snapped")
+            expectEqual(step(grewBack, 1, false), .reapply, "A second regrowth gets one more reapply")
+            expectEqual(step(grewBack, 2, false), .acceptAppSize, "Still growing after every reapply: accept the app's size")
+            expectEqual(step(grewBack, 0, true), .stop, "A held mouse button means the user is moving it: never fight that")
+            expectEqual(
+                step(CGRect(x: 864, y: 470, width: 864, height: 509), 0, false), .reapply,
+                "An origin nudge after landing is re-snapped"
+            )
+            expectEqual(
+                step(CGRect(x: 864, y: 470, width: 864, height: 509), 2, false), .stop,
+                "An origin that won't hold after every reapply is left alone, not reported as a min size"
+            )
+            expectEqual(step(fullWindow, 0, false), .reapply, "Snapping back to the old full size overlaps the zone: re-snap")
+            expectEqual(
+                step(CGRect(x: -2560, y: -364, width: 1280, height: 705), 0, false), .stop,
+                "A window moved away from the zone (another display) was moved on purpose"
+            )
+            let plan = FrameWriteSettler.WatchPlan.standard
+            expect(plan.checkDelays == plan.checkDelays.sorted(), "Watch checks must run in order")
+            expect((plan.checkDelays.last ?? 0) <= 1.5, "The watch must stay short (last check at \(plan.checkDelays.last ?? 0)s)")
+        }
+
+        // 14. When the watch settles for the app's size, restore still recognises the window as snapped
+        do {
+            var store = PreSnapFrameStore()
+            let pid: pid_t = ProcessInfo.processInfo.processIdentifier + 50007
+            let box = AXElementBox(AXUIElementCreateApplication(pid))
+            let makeWindow: (CGRect) -> DiscoveredAXWindow = { frame in
+                DiscoveredAXWindow(
+                    pid: pid,
+                    windowNumber: nil,
+                    bundleIdentifier: "com.example.regrow",
+                    appName: "Regrow",
+                    title: "Main",
+                    frameAX: frame,
+                    isFullscreen: false,
+                    isMinimized: false,
+                    elementBox: box
+                )
+            }
+            let grewBack = CGRect(x: 864, y: 465, width: 864, height: 586)
+            store.recordSnap(window: makeWindow(fullWindow), preSnapFrameAX: fullWindow, appliedFrameAX: target)
+            expect(
+                store.lookupOriginalFrameIfSnapped(for: makeWindow(grewBack)) == nil,
+                "Precondition: a 77pt regrowth is outside the record's size tolerance"
+            )
+            store.recordSnap(window: makeWindow(fullWindow), preSnapFrameAX: fullWindow, appliedFrameAX: grewBack)
+            expectEqual(
+                store.lookupOriginalFrameIfSnapped(for: makeWindow(grewBack)), fullWindow,
+                "After the late clamp is recorded, restore finds the pre-snap frame"
+            )
         }
     }
 }
