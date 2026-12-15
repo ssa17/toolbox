@@ -3,35 +3,176 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension WindowSnapperSettingsView {
-    // MARK: - Tab 2: Top Edge Panel
+    // MARK: - Top Panel
 
     @ViewBuilder
     var topEdgePanelTab: some View {
         let cfg = configManager.config.windowSnapper
         let panelCfg = cfg.topEdgePanel
         let normalizedSlots = TopEdgePanelConfig.normalizedSlots(panelCfg.slots)
-        let activeTemplateCount = normalizedSlots.compactMap { $0 }.count
+        let selectedSlotIndex = min(max(0, uiState.selectedTopEdgeSlotIndex), TopEdgePanelConfig.slotCount - 1)
+        let selectedSlotPreset = normalizedSlots[selectedSlotIndex]
+        let selectedSlotName = topEdgeSlotDisplayName(selectedSlotIndex)
+
+        if !panelCfg.enabled {
+            WindowSnapperOffNotice(
+                title: "Top Edge Panel is off",
+                detail: "Turn it on to pick a layout by dragging a window to the top center.",
+                accentColor: module.accentColor
+            ) {
+                configManager.config.windowSnapper.topEdgePanel.enabled = true
+            }
+        }
 
         FeatureSection(
-            "Top Edge Panel",
-            subtitle: "Drag a window near the top center and hover any mini-cell right inside a template on the panel to preview and snap on release. Dragging against the top edge outside the strip always maximizes."
+            "Layouts",
+            subtitle: "Click a slot, then choose its layout. Maximize stays in the middle."
         ) {
-            SettingRow(
-                "Enable Top Edge Panel",
-                subtitle: "Slide down the centered template picker strip when dragging a window toward the top center of the screen."
-            ) {
-                Toggle("", isOn: $configManager.config.windowSnapper.topEdgePanel.enabled)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
+            topEdgeInteractiveStrip(
+                normalizedSlots: normalizedSlots,
+                selectedSlotIndex: selectedSlotIndex,
+                style: cfg.overlayStyle
+            )
+
+            let slotStatus = HStack(spacing: 6) {
+                Text(selectedSlotName)
+                    .toolboxFont(.callout.weight(.semibold))
+                Text(selectedSlotPreset?.label ?? "Hidden")
+                    .toolboxFont(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            let canMoveLeft = selectedSlotIndex > 0
+            let canMoveRight = selectedSlotIndex < TopEdgePanelConfig.slotCount - 1
+            let isDefault = normalizedSlots == TopEdgePanelConfig.defaultSlots
+            let slotActions = HStack(spacing: 6) {
+                Button {
+                    let target = selectedSlotIndex - 1
+                    if configManager.config.windowSnapper.topEdgePanel.swapSlots(selectedSlotIndex, target) {
+                        uiState.selectedTopEdgeSlotIndex = target
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .toolboxFont(.system(size: 10.5, weight: .semibold))
+                }
+                .buttonStyle(.toolboxSecondaryIcon)
+                .controlSize(.small)
+                .disabled(!canMoveLeft)
+                .help("Move \(selectedSlotName) left")
+                .pointerCursor(canMoveLeft)
+
+                Button {
+                    let target = selectedSlotIndex + 1
+                    if configManager.config.windowSnapper.topEdgePanel.swapSlots(selectedSlotIndex, target) {
+                        uiState.selectedTopEdgeSlotIndex = target
+                    }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .toolboxFont(.system(size: 10.5, weight: .semibold))
+                }
+                .buttonStyle(.toolboxSecondaryIcon)
+                .controlSize(.small)
+                .disabled(!canMoveRight)
+                .help("Move \(selectedSlotName) right")
+                .pointerCursor(canMoveRight)
+
+                Button("Hide") {
+                    _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(nil, at: selectedSlotIndex)
+                }
+                .buttonStyle(.toolboxSecondary)
+                .controlSize(.small)
+                .disabled(selectedSlotPreset == nil)
+                .help(selectedSlotPreset == nil ? "\(selectedSlotName) is already hidden" : "Hide \(selectedSlotName) from the panel")
+                .pointerCursor(selectedSlotPreset != nil)
+
+                Button("Reset") {
+                    configManager.config.windowSnapper.topEdgePanel.resetSlotsToDefault()
+                }
+                .buttonStyle(.toolboxSecondary)
+                .controlSize(.small)
+                .disabled(isDefault)
+                .help(isDefault ? "Already using the default layouts" : "Restore the default layouts")
+                .pointerCursor(!isDefault)
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    slotStatus
+                    Spacer(minLength: 4)
+                    slotActions
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    slotStatus
+                    slotActions
+                }
             }
 
             Divider()
 
+            ToolboxAdaptiveCardGrid(wideColumns: 6, narrowColumns: 3, wideMinWidth: 520, spacing: 8) {
+                ForEach(DisplayPresetKind.topEdgeSlotTemplates) { preset in
+                    let assignedIdx = panelCfg.slotIndex(for: preset)
+                    let otherSlotLabel: String? = assignedIdx.flatMap { idx in
+                        idx == selectedSlotIndex ? nil : topEdgeSlotDisplayName(idx)
+                    }
+
+                    LayoutPresetTile(
+                        preset: preset,
+                        isSelected: assignedIdx == selectedSlotIndex,
+                        accentColor: module.accentColor,
+                        caption: otherSlotLabel.map { "In \($0)" },
+                        reservesCaptionLine: true,
+                        helpText: otherSlotLabel.map { "\(preset.label): swap with \($0)" }
+                            ?? "\(preset.label): put in \(selectedSlotName)"
+                    ) {
+                        _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(
+                            preset,
+                            at: selectedSlotIndex
+                        )
+                    }
+                }
+            }
+        }
+
+        FeatureSection(
+            "App Cards",
+            subtitle: "After a snap, fill the empty cells with your open windows."
+        ) {
+            SettingRow("Show app cards", subtitle: "Pick a window for each empty cell.") {
+                settingsSwitch($configManager.config.windowSnapper.topEdgePanel.showAppCards)
+            }
+
+            Divider()
+
+            let wantsThumbnails = panelCfg.showAppCards && panelCfg.showWindowThumbnails
             SettingRow(
-                "Top-edge trigger distance",
-                subtitle: "How close the pointer must get below the menu bar to reveal the Top Edge Panel."
+                "Window previews",
+                subtitle: screenOCR.screenRecordingGranted
+                    ? "Show a live thumbnail on each card."
+                    : "Needs Screen Recording. Without it, cards show app icons."
             ) {
+                if wantsThumbnails && !screenOCR.screenRecordingGranted {
+                    Button("Allow…") {
+                        ScreenCapturePermission.openSystemSettings()
+                    }
+                    .buttonStyle(.toolboxSecondary(tint: module.accentColor))
+                    .controlSize(.small)
+                    .help("Open Screen Recording settings")
+                    .pointerCursor()
+                }
+                Toggle("", isOn: $configManager.config.windowSnapper.topEdgePanel.showWindowThumbnails)
+                    .labelsHidden()
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                    .disabled(!panelCfg.showAppCards)
+                    .pointerCursor(panelCfg.showAppCards)
+            }
+        }
+
+        FeatureSection(
+            "Trigger Area",
+            subtitle: "Where the panel opens. Outside it, dragging to the top maximizes."
+        ) {
+            SettingRow("Distance", subtitle: "How far below the menu bar it opens.") {
                 HStack(spacing: 6) {
                     ForEach([0, 12, 24, 44], id: \.self) { pts in
                         ToolboxPresetChip(
@@ -42,17 +183,14 @@ extension WindowSnapperSettingsView {
                             configManager.config.windowSnapper.topEdgePanel.triggerDistancePoints = Double(pts)
                             module.flashTopEdgeTriggerZone(distancePoints: Double(pts))
                         }
-                        .help(pts == 0 ? "0 pt (Requires touching menu bar)" : "\(pts) pt drop-down distance")
+                        .help(pts == 0 ? "Pointer must touch the menu bar" : "\(pts) pt below the menu bar")
                     }
                 }
             }
 
             Divider()
 
-            SettingRow(
-                "Top-edge trigger width",
-                subtitle: "Horizontal span along the top edge that reveals the panel; outside this span drags straight to Maximize."
-            ) {
+            SettingRow("Width", subtitle: "How much of the top edge opens it.") {
                 HStack(spacing: 6) {
                     ForEach(TopEdgeTriggerWidth.allCases) { widthChoice in
                         ToolboxPresetChip(
@@ -71,184 +209,6 @@ extension WindowSnapperSettingsView {
                 }
             }
         }
-
-        let selectedSlotIndex = min(max(0, uiState.selectedTopEdgeSlotIndex), TopEdgePanelConfig.slotCount - 1)
-        let selectedSlotPreset = normalizedSlots[selectedSlotIndex]
-        let selectedSlotName = topEdgeSlotDisplayName(selectedSlotIndex)
-        let readableAccent = ToolboxTheme.readableAccentText(for: module.accentColor)
-
-        FeatureSection(
-            "Template Slots",
-            subtitle: "Select a slot in the strip below, then click any layout card to assign or swap it. Maximize stays centered."
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                topEdgeInteractiveStrip(
-                    normalizedSlots: normalizedSlots,
-                    selectedSlotIndex: selectedSlotIndex,
-                    style: cfg.overlayStyle
-                )
-
-                let slotStatusGroup = HStack(spacing: 8) {
-                    StatusBadge(
-                        text: selectedSlotPreset.map { "\(selectedSlotName) · \($0.label)" } ?? "\(selectedSlotName) · Hidden",
-                        color: module.accentColor
-                    )
-                    StatusBadge(
-                        text: "\(activeTemplateCount) / 6 + Maximize",
-                        color: .secondary
-                    )
-                }
-
-                let canMoveLeft = selectedSlotIndex > 0
-                let canMoveRight = selectedSlotIndex < TopEdgePanelConfig.slotCount - 1
-                let slotActionButtons = HStack(spacing: 6) {
-                    Button {
-                        let target = selectedSlotIndex - 1
-                        if configManager.config.windowSnapper.topEdgePanel.swapSlots(selectedSlotIndex, target) {
-                            uiState.selectedTopEdgeSlotIndex = target
-                        }
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .toolboxFont(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(!canMoveLeft)
-                    .help("Swap \(selectedSlotName) left")
-                    .pointerCursor(canMoveLeft)
-
-                    Button {
-                        let target = selectedSlotIndex + 1
-                        if configManager.config.windowSnapper.topEdgePanel.swapSlots(selectedSlotIndex, target) {
-                            uiState.selectedTopEdgeSlotIndex = target
-                        }
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .toolboxFont(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(!canMoveRight)
-                    .help("Swap \(selectedSlotName) right")
-                    .pointerCursor(canMoveRight)
-
-                    if selectedSlotPreset != nil {
-                        Button("Hide Slot") {
-                            _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(nil, at: selectedSlotIndex)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
-                    }
-
-                    Button("Reset Defaults") {
-                        configManager.config.windowSnapper.topEdgePanel.resetSlotsToDefault()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(normalizedSlots == TopEdgePanelConfig.defaultSlots)
-                    .pointerCursor(normalizedSlots != TopEdgePanelConfig.defaultSlots)
-                }
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        slotStatusGroup
-                        Spacer(minLength: 4)
-                        slotActionButtons
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        slotStatusGroup
-                        slotActionButtons
-                    }
-                }
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Choose a layout for \(selectedSlotName) — clicking a template already in another slot swaps them")
-                    .toolboxFont(.caption)
-                    .foregroundStyle(.secondary)
-
-                ToolboxAdaptiveCardGrid(wideColumns: 4, narrowColumns: 2, wideMinWidth: 500, spacing: 8) {
-                    ForEach(DisplayPresetKind.topEdgeSlotTemplates) { preset in
-                        let assignedIdx = panelCfg.slotIndex(for: preset)
-                        let isAssignedToSelected = assignedIdx == selectedSlotIndex
-                        let otherSlotLabel: String? = assignedIdx.flatMap { idx in
-                            idx == selectedSlotIndex ? nil : topEdgeSlotDisplayName(idx)
-                        }
-
-                        TopEdgeSlotTemplateCard(
-                            preset: preset,
-                            accentColor: module.accentColor,
-                            readableAccent: readableAccent,
-                            isAssignedToSelectedSlot: isAssignedToSelected,
-                            otherSlotLabel: otherSlotLabel
-                        ) {
-                            _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(
-                                preset,
-                                at: selectedSlotIndex
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        FeatureSection(
-            "App Cards & Glass Panes",
-            subtitle: "After snapping into a template cell, empty remaining cells open as frosted glass panes on that display (cells already filled stay undisturbed). Cards always appear inside one active pane at a time."
-        ) {
-            SettingRow(
-                "Enable app cards",
-                subtitle: "Open frosted glass panes with open window cards (including extra windows of the same app) to fill remaining empty cells."
-            ) {
-                Toggle("", isOn: $configManager.config.windowSnapper.topEdgePanel.showAppCards)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-            }
-
-            Divider()
-
-            SettingRow(
-                "Window thumbnail previews",
-                subtitle: "Show live previews of each app's current open window on cards. Best-effort with Screen Recording access; falls back to app icon and name."
-            ) {
-                Toggle("", isOn: $configManager.config.windowSnapper.topEdgePanel.showWindowThumbnails)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .disabled(!panelCfg.showAppCards)
-                    .pointerCursor(panelCfg.showAppCards)
-            }
-
-            if panelCfg.showAppCards && panelCfg.showWindowThumbnails {
-                Divider()
-
-                SettingRow(
-                    "Screen Recording access",
-                    subtitle: screenOCR.screenRecordingGranted
-                        ? "Live window thumbnail previews are enabled for app cards."
-                        : "Optional — without Screen Recording permission, cards seamlessly show app icon and name."
-                ) {
-                    HStack(spacing: 8) {
-                        StatusBadge(
-                            text: screenOCR.screenRecordingGranted ? "Granted" : "Icon & Name Fallback",
-                            color: screenOCR.screenRecordingGranted ? .green : .secondary
-                        )
-                        if !screenOCR.screenRecordingGranted {
-                            Button("Screen Recording Settings…") {
-                                ScreenCapturePermission.openSystemSettings()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .pointerCursor()
-                        }
-                    }
-                }
-            }
-        }
     }
 
     func topEdgeInteractiveStrip(
@@ -258,24 +218,10 @@ extension WindowSnapperSettingsView {
     ) -> some View {
         let tint = style.tintColor.swatchColor
         let stroke = style.tintColor.readableStrokeColor
-        let readableAccent = ToolboxTheme.readableAccentText(for: module.accentColor)
 
         let pill = HStack(alignment: .top, spacing: 7) {
             ForEach(0..<3, id: \.self) { idx in
-                TopEdgeStripEditableTile(
-                    slotTitle: topEdgeSlotDisplayName(idx),
-                    preset: normalizedSlots[idx],
-                    isSelected: selectedSlotIndex == idx,
-                    accentColor: module.accentColor,
-                    readableAccent: readableAccent,
-                    onSelect: {
-                        uiState.selectedTopEdgeSlotIndex = idx
-                    },
-                    onClear: {
-                        uiState.selectedTopEdgeSlotIndex = idx
-                        _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(nil, at: idx)
-                    }
-                )
+                topEdgeStripTile(idx: idx, normalizedSlots: normalizedSlots, selectedSlotIndex: selectedSlotIndex)
             }
 
             Capsule()
@@ -292,7 +238,7 @@ extension WindowSnapperSettingsView {
                     strokeColor: stroke
                 )
                 .frame(width: 50, height: 42)
-                .help("Maximize (Fixed Center)")
+                .help("Maximize (always in the middle)")
 
                 Text("Max")
                     .toolboxFont(.system(size: 10, weight: .semibold))
@@ -306,20 +252,7 @@ extension WindowSnapperSettingsView {
                 .padding(.horizontal, 2)
 
             ForEach(3..<6, id: \.self) { idx in
-                TopEdgeStripEditableTile(
-                    slotTitle: topEdgeSlotDisplayName(idx),
-                    preset: normalizedSlots[idx],
-                    isSelected: selectedSlotIndex == idx,
-                    accentColor: module.accentColor,
-                    readableAccent: readableAccent,
-                    onSelect: {
-                        uiState.selectedTopEdgeSlotIndex = idx
-                    },
-                    onClear: {
-                        uiState.selectedTopEdgeSlotIndex = idx
-                        _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(nil, at: idx)
-                    }
-                )
+                topEdgeStripTile(idx: idx, normalizedSlots: normalizedSlots, selectedSlotIndex: selectedSlotIndex)
             }
         }
         .padding(.horizontal, 12)
@@ -350,11 +283,32 @@ extension WindowSnapperSettingsView {
         .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    func topEdgeStripTile(
+        idx: Int,
+        normalizedSlots: [DisplayPresetKind?],
+        selectedSlotIndex: Int
+    ) -> some View {
+        TopEdgeStripEditableTile(
+            slotTitle: topEdgeSlotDisplayName(idx),
+            preset: normalizedSlots[idx],
+            isSelected: selectedSlotIndex == idx,
+            accentColor: module.accentColor,
+            readableAccent: readableAccent,
+            onSelect: {
+                uiState.selectedTopEdgeSlotIndex = idx
+            },
+            onClear: {
+                uiState.selectedTopEdgeSlotIndex = idx
+                _ = configManager.config.windowSnapper.topEdgePanel.assignOrSwapSlot(nil, at: idx)
+            }
+        )
+    }
+
     func topEdgeTriggerWidthHelp(_ widthChoice: TopEdgeTriggerWidth) -> String {
         switch widthChoice {
-        case .compact: return "Focused center strip around Maximize"
-        case .matchPanel: return "Matches the visible template strip width"
-        case .wide: return "Covers most of the top edge between corners"
+        case .compact: return "A small area around the middle"
+        case .matchPanel: return "As wide as the panel"
+        case .wide: return "Most of the top edge"
         }
     }
 
@@ -365,7 +319,7 @@ extension WindowSnapperSettingsView {
         return "Right \(index - 2)"
     }
 
-    // MARK: - Tab 3: Display Zones (Drag-to-Snap Grid per Display)
+    // MARK: - Zones
 
     var selectedDisplay: ConnectedDisplay? {
         displayRegistry.connectedDisplays.first { $0.displayID == uiState.selectedDisplayID }
@@ -374,24 +328,17 @@ extension WindowSnapperSettingsView {
     }
 
     @ViewBuilder
-    var zonesAndDisplaysTab: some View {
+    var zonesTab: some View {
         let cfg = configManager.config.windowSnapper
+        let gridModifier = cfg.drag.gridModifier
 
-        if displayRegistry.connectedDisplays.count > 1 {
-            FeatureSection(
-                "Connected Displays",
-                subtitle: "Choose a physical monitor to configure its drag-to-snap zone grid."
+        if gridModifier == .none {
+            WindowSnapperOffNotice(
+                title: "Zone grid is off",
+                detail: "Turn it on to drop windows into these zones while holding \(uiState.lastGridModifier.label).",
+                accentColor: module.accentColor
             ) {
-                ToolboxAdaptiveCardGrid(
-                    wideColumns: 2,
-                    narrowColumns: 1,
-                    wideMinWidth: 500,
-                    spacing: 10
-                ) {
-                    ForEach(displayRegistry.connectedDisplays) { display in
-                        connectedDisplayCard(display)
-                    }
-                }
+                configManager.config.windowSnapper.drag.gridModifier = uiState.lastGridModifier
             }
         }
 
@@ -406,171 +353,50 @@ extension WindowSnapperSettingsView {
                 primaryScreenHeight: display.primaryScreenHeight,
                 gaps: cfg.gaps
             )
-            let gridSectionSubtitle: String = {
-                if cfg.drag.gridModifier == .none {
-                    return "Full-grid overlay is currently Off. Choose a reveal key below to show these zones while dragging a window."
-                }
-                return "Hold \(cfg.drag.gridModifier.label) while dragging any window to show this grid on \(display.signature.localizedName). Hover near a divider seam to span adjacent zones."
-            }()
-            let activeLayoutBadgeText = currentLayout.hasCustomDividerProportions
-                ? "\(currentLayout.presetKind.label) · Adjusted"
-                : currentLayout.presetKind.label
 
-            FeatureSection(
-                "Drag-to-Snap Grid",
-                subtitle: gridSectionSubtitle
-            ) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(display.signature.localizedName)
-                                    .toolboxFont(.callout.weight(.semibold))
-                                StatusBadge(text: activeLayoutBadgeText, color: module.accentColor)
-                                StatusBadge(text: "\(resolvedZones.count) zones", color: .secondary)
-                            }
-                            Text("Usable \(Int(display.usableAX.width)) × \(Int(display.usableAX.height)) pt")
-                                .toolboxFont(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        if currentLayout.hasCustomDividerProportions {
-                            Button("Reset") {
-                                var updated = currentLayout
-                                updated.division = currentLayout.presetKind.defaultDivision
-                                module.saveDisplayLayout(updated)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.regular)
-                            .help("Reset dividers to \(currentLayout.presetKind.label) defaults")
-                            .pointerCursor()
-                        }
-
-                        Button("Preview (3s)") {
-                            module.previewDisplayZones(duration: 3.0)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .pointerCursor()
-
-                        Button("Adjust Dividers on Screen") {
-                            module.beginOnScreenLayoutEditor(for: display)
-                        }
-                        .buttonStyle(.toolboxProminent)
-                        .controlSize(.regular)
-                        .pointerCursor()
-                    }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(display.signature.localizedName)
-                                .toolboxFont(.callout.weight(.semibold))
-                            HStack(spacing: 6) {
-                                StatusBadge(text: activeLayoutBadgeText, color: module.accentColor)
-                                StatusBadge(text: "\(resolvedZones.count) zones", color: .secondary)
-                            }
-                            Text("Usable \(Int(display.usableAX.width)) × \(Int(display.usableAX.height)) pt")
-                                .toolboxFont(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-
-                        HStack(spacing: 8) {
-                            if currentLayout.hasCustomDividerProportions {
-                                Button("Reset") {
-                                    var updated = currentLayout
-                                    updated.division = currentLayout.presetKind.defaultDivision
-                                    module.saveDisplayLayout(updated)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.regular)
-                                .help("Reset dividers to \(currentLayout.presetKind.label) defaults")
-                                .pointerCursor()
-                            }
-
-                            Button("Preview (3s)") {
-                                module.previewDisplayZones(duration: 3.0)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.regular)
-                            .pointerCursor()
-
-                            Button("Adjust Dividers on Screen") {
-                                module.beginOnScreenLayoutEditor(for: display)
-                            }
-                            .buttonStyle(.toolboxProminent)
-                            .controlSize(.regular)
-                            .pointerCursor()
-                        }
-                    }
+            FeatureSection("Layout", subtitle: "Choose how each display is divided into zones.") {
+                SettingRow(
+                    "Hold while dragging",
+                    subtitle: gridModifier == .none
+                        ? "The zone grid is off."
+                        : "Hold \(gridModifier.label) as you drag a window to show your zones."
+                ) {
+                    gridModifierPicker
                 }
 
                 Divider()
+
+                if displayRegistry.connectedDisplays.count > 1 {
+                    displayPicker(selected: display)
+                }
+
+                zonesHeaderRow(display: display, currentLayout: currentLayout)
 
                 displayLayoutPreviewCanvas(display: display, resolvedZones: resolvedZones)
-            }
-
-            FeatureSection(
-                "Drag Controls",
-                subtitle: "Choose which modifier key reveals your Display Zones grid while dragging."
-            ) {
-                displayZonesTriggerRow(cfg: cfg)
-            }
-
-            FeatureSection(
-                "Tile Spacing",
-                subtitle: "Set outer desktop margins and gaps between snapped windows across all snapping modes and profiles."
-            ) {
-                spacingAndOutlinePreviewBanner(cfg: cfg)
-            }
-
-            FeatureSection(
-                "Grid Templates",
-                subtitle: "Choose the snap grid for \(display.signature.localizedName). Single-row column layouts also shape Left and Right edge pulls."
-            ) {
-                templateGroupBlock(
-                    title: "1 & 2 Zones",
-                    presets: [.maximized, .halves, .asymmetric, .asymmetricRight, .verticalStack2],
-                    selectedPresetID: currentLayout.presetID
-                ) { preset in
-                    var updated = currentLayout
-                    updated.presetID = preset.rawValue
-                    updated.division = preset.defaultDivision
-                    module.saveDisplayLayout(updated)
-                }
 
                 Divider()
 
-                templateGroupBlock(
-                    title: "3 Zones",
-                    presets: [.leftMainRightStack, .leftStackRightMain, .thirds, .ultrawideFocus, .verticalStack3],
-                    selectedPresetID: currentLayout.presetID
-                ) { preset in
-                    var updated = currentLayout
-                    updated.presetID = preset.rawValue
-                    updated.division = preset.defaultDivision
-                    module.saveDisplayLayout(updated)
-                }
-
-                Divider()
-
-                templateGroupBlock(
-                    title: "4 & 6 Zones",
-                    presets: [.quarters, .fourColumns, .sixths],
-                    selectedPresetID: currentLayout.presetID
-                ) { preset in
-                    var updated = currentLayout
-                    updated.presetID = preset.rawValue
-                    updated.division = preset.defaultDivision
-                    module.saveDisplayLayout(updated)
+                ToolboxAdaptiveCardGrid(wideColumns: 7, narrowColumns: 4, wideMinWidth: 540, spacing: 8) {
+                    ForEach(DisplayPresetKind.builtInTemplates) { preset in
+                        LayoutPresetTile(
+                            preset: preset,
+                            isSelected: currentLayout.presetID == preset.rawValue,
+                            accentColor: module.accentColor,
+                            helpText: "\(preset.label) · \(preset.zoneCount) zone\(preset.zoneCount == 1 ? "" : "s")"
+                        ) {
+                            var updated = currentLayout
+                            updated.presetID = preset.rawValue
+                            updated.division = preset.defaultDivision
+                            module.saveDisplayLayout(updated)
+                        }
+                    }
                 }
             }
 
             if !currentLayout.customZones.isEmpty {
                 FeatureSection(
-                    "Drawn Custom Zones",
-                    subtitle: "Extra zones drawn in the 1:1 on-screen editor for \(display.signature.localizedName). Available in the drag grid and via optional direct shortcuts."
+                    "Custom Zones",
+                    subtitle: "Zones you drew on screen. Give each one a shortcut if you like."
                 ) {
                     ForEach(currentLayout.customZones.indices, id: \.self) { idx in
                         if idx > 0 {
@@ -583,106 +409,109 @@ extension WindowSnapperSettingsView {
         }
     }
 
-    func templateGroupBlock(
-        title: String,
-        presets: [DisplayPresetKind],
-        selectedPresetID: String,
-        onSelect: @escaping (DisplayPresetKind) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .toolboxFont(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+    func displayPicker(selected display: ConnectedDisplay) -> some View {
+        let displays = displayRegistry.connectedDisplays
+        let selection = Binding<CGDirectDisplayID>(
+            get: { display.displayID },
+            set: { uiState.selectedDisplayID = $0 }
+        )
+        let nameFor: (CGDirectDisplayID) -> String = { id in
+            displays.first { $0.displayID == id }?.signature.localizedName ?? "Display"
+        }
+        let symbolFor: (CGDirectDisplayID) -> String? = { id in
+            (displays.first { $0.displayID == id }?.isMain ?? false) ? "laptopcomputer" : "display"
+        }
 
-            ToolboxAdaptiveCardGrid(wideColumns: 4, narrowColumns: 2, wideMinWidth: 520, spacing: 10) {
-                ForEach(presets) { preset in
-                    TemplateDiagramCard(
-                        preset: preset,
-                        accentColor: module.accentColor,
-                        isSelected: selectedPresetID == preset.rawValue
+        return ViewThatFits(in: .horizontal) {
+            ToolboxSegmentedControl(
+                options: displays.map(\.displayID),
+                selection: selection,
+                accentColor: module.accentColor,
+                isFullWidth: true,
+                label: nameFor,
+                symbol: symbolFor
+            )
+
+            ToolboxDropdownMenu(
+                title: display.signature.localizedName,
+                symbolName: display.isMain ? "laptopcomputer" : "display",
+                accentColor: module.accentColor,
+                width: 240
+            ) {
+                displays.map { candidate in
+                    ToolboxMenuItem.action(
+                        title: candidate.signature.localizedName,
+                        symbolName: candidate.isMain ? "laptopcomputer" : "display",
+                        isSelected: candidate.displayID == display.displayID
                     ) {
-                        onSelect(preset)
+                        uiState.selectedDisplayID = candidate.displayID
                     }
                 }
             }
         }
     }
 
-    func connectedDisplayCard(_ display: ConnectedDisplay) -> some View {
-        let isSelected = display.displayID == selectedDisplay?.displayID
-        let layout = DisplayRegistry.layout(
-            for: display.signature,
-            in: configManager.config.windowSnapper.displayLayouts
-        )
-        let presetName = layout?.presetKind.label ?? DisplayPresetKind.halves.label
-        let readableAccent = ToolboxTheme.readableAccentText(for: module.accentColor)
-
-        return VStack(alignment: .leading, spacing: 8) {
-            Button {
-                uiState.selectedDisplayID = display.displayID
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill((isSelected ? module.accentColor : Color.primary).opacity(isSelected ? 0.22 : 0.08))
-                            .frame(width: 34, height: 34)
-                        Image(systemName: display.isMain ? "laptopcomputer" : "display")
-                            .toolboxFont(.callout.weight(.semibold))
-                            .foregroundStyle(isSelected ? readableAccent : .secondary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(display.signature.localizedName)
-                                .toolboxFont(.callout.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            if display.isMain {
-                                StatusBadge(text: "Main", color: .indigo)
-                            }
-                        }
-                        Text("\(presetName) · \(Int(display.frameAX.width)) × \(Int(display.frameAX.height))")
-                            .toolboxFont(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 6)
-
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .toolboxFont(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(readableAccent)
-                    } else {
-                        Circle()
-                            .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.25)
-                            .frame(width: 15, height: 15)
-                    }
-                }
-                .contentShape(Rectangle())
+    func zonesHeaderRow(display: ConnectedDisplay, currentLayout: DisplayLayoutConfig) -> some View {
+        let title = HStack(spacing: 6) {
+            Text(currentLayout.presetKind.label)
+                .toolboxFont(.callout.weight(.semibold))
+            if currentLayout.hasCustomDividerProportions {
+                StatusBadge(text: "Adjusted", color: module.accentColor)
             }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
+        }
+
+        let actions = HStack(spacing: 8) {
+            if currentLayout.hasCustomDividerProportions {
+                Button {
+                    var updated = currentLayout
+                    updated.division = currentLayout.presetKind.defaultDivision
+                    module.saveDisplayLayout(updated)
+                } label: {
+                    Label("Reset", systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(.toolboxSecondary)
+                .controlSize(.regular)
+                .help("Put the dividers back to \(currentLayout.presetKind.label) defaults")
+                .pointerCursor()
+            }
+
+            Button {
+                module.previewDisplayZones(duration: 3.0)
+            } label: {
+                Label("Preview", systemImage: "eye")
+            }
+            .buttonStyle(.toolboxSecondary)
+            .controlSize(.regular)
+            .help("Show these zones on screen for 3 seconds")
+            .pointerCursor()
+
+            Button {
+                module.beginOnScreenLayoutEditor(for: display)
+            } label: {
+                Label("Adjust on Screen", systemImage: "slider.horizontal.3")
+            }
+            .buttonStyle(.toolboxProminent)
+            .controlSize(.regular)
+            .help("Drag the dividers or draw your own zones on \(display.signature.localizedName)")
             .pointerCursor()
         }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            isSelected ? module.accentColor.opacity(0.09) : Color.primary.opacity(0.03),
-            in: RoundedRectangle(cornerRadius: 10)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(
-                    isSelected ? readableAccent.opacity(0.58) : Color.primary.opacity(0.09),
-                    lineWidth: isSelected ? 1.25 : 1
-                )
-        )
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                title
+                Spacer(minLength: 8)
+                actions
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                title
+                actions
+            }
+        }
     }
 
     func displayLayoutPreviewCanvas(display: ConnectedDisplay, resolvedZones: [ResolvedZone]) -> some View {
         let aspect = max(0.8, display.usableAX.width / max(1, display.usableAX.height))
-        let canvasHeight = min(210.0, max(135.0, 340.0 / aspect))
+        let canvasHeight = min(190.0, max(130.0, 320.0 / aspect))
 
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -757,31 +586,6 @@ extension WindowSnapperSettingsView {
         )
     }
 
-    func displayZonesTriggerRow(cfg: WindowSnapperConfig) -> some View {
-        let gridMod = cfg.drag.gridModifier
-        let subtitle: String = {
-            if gridMod == .none {
-                return "Currently turned off. Pick a key to reveal this grid while dragging a window."
-            }
-            return "Hold \(gridMod.label) while dragging a window to reveal these zones. Left & Right edge pulls also snap to outer columns on single-row grids."
-        }()
-        return SettingRow("Reveal grid while dragging", subtitle: subtitle) {
-            HStack(spacing: 8) {
-                if gridMod == .none {
-                    StatusBadge(text: "Off", color: .orange)
-                }
-                Picker("", selection: $configManager.config.windowSnapper.drag.gridModifier) {
-                    ForEach(DragModifierChoice.allCases) { choice in
-                        Text(choice.label).tag(choice)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 152)
-                .pointerCursor()
-            }
-        }
-    }
-
     func customZoneCardRow(currentLayout: DisplayLayoutConfig, index idx: Int) -> some View {
         let zone = currentLayout.customZones[idx]
         return HStack(spacing: 10) {
@@ -791,22 +595,20 @@ extension WindowSnapperSettingsView {
                 .frame(width: 24, height: 24)
                 .background(Color.teal.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
 
-            VStack(alignment: .leading, spacing: 2) {
-                TextField("Zone Name", text: Binding(
+            ToolboxTextField(
+                placeholder: "Zone Name",
+                text: Binding(
                     get: { currentLayout.customZones[idx].name },
                     set: { newName in
                         var updated = currentLayout
                         updated.customZones[idx].name = newName
                         module.saveDisplayLayout(updated)
                     }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 150)
-
-                Text("\(Int(round(zone.normalizedRect.x * 100)))%, \(Int(round(zone.normalizedRect.y * 100)))% · \(Int(round(zone.normalizedRect.width * 100)))% × \(Int(round(zone.normalizedRect.height * 100)))%")
-                    .toolboxFont(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+                ),
+                accentColor: module.accentColor
+            )
+            .frame(width: 165)
+            .help("\(Int(round(zone.normalizedRect.width * 100)))% × \(Int(round(zone.normalizedRect.height * 100)))% of the screen")
 
             Spacer(minLength: 8)
 
@@ -814,7 +616,8 @@ extension WindowSnapperSettingsView {
                 shortcut: zone.shortcut,
                 sourceID: "window_snapper.zone.\(currentLayout.id).\(zone.id)",
                 registrationKey: "window_snapper.zone.\(currentLayout.id).\(zone.id)",
-                accentColor: module.accentColor
+                accentColor: module.accentColor,
+                prefersCompactLayout: true
             ) { newShortcut in
                 var updated = currentLayout
                 updated.customZones[idx].shortcut = newShortcut
@@ -827,18 +630,12 @@ extension WindowSnapperSettingsView {
                 module.saveDisplayLayout(updated)
             } label: {
                 Image(systemName: "trash")
-                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .red))
+                    .toolboxFont(.system(size: 12, weight: .semibold))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.toolboxDestructiveIcon)
             .controlSize(.regular)
+            .help("Delete this zone")
             .pointerCursor()
         }
-        .padding(10)
-        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 9))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
     }
-
 }

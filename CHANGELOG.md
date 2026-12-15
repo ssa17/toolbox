@@ -9,6 +9,11 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Window Snapper**: calmer, easier settings with snapping-method cards on **General**, a top-level toggle and profile picker for auto-applying on display connect, a cleaner **Profiles** page and editor, compact layout pickers, and all keyboard shortcuts on one page
+- **Interface**: crisper hover and press feedback on buttons and switches across Toolbox
+- **Window Snapper**: the dashboard card no longer spells out the active profile name, and the status menu ellipsizes long profile names so narrow rows stay compact
+
 ## [1.6.12] - 2026-12-15
 
 ### Fixed

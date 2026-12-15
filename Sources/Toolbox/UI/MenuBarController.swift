@@ -1512,7 +1512,7 @@ struct MenuBarPopoverView: View {
                                         Image(systemName: profile.symbolName)
                                             .toolboxFont(.caption)
                                             .foregroundStyle(ToolboxTheme.readableAccentText(for: .indigo))
-                                        Text(profile.name)
+                                        Text(menuEllipsizedProfileName(profile.name))
                                             .toolboxFont(.caption.weight(isActiveProfile ? .semibold : .regular))
                                             .lineLimit(1)
                                         if isActiveProfile {
@@ -1529,7 +1529,8 @@ struct MenuBarPopoverView: View {
                                     .padding(.vertical, 5)
                                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
                                 }
-                                .help("Apply profile")
+                                .help("Apply \(profile.name)")
+                                .accessibilityLabel("Apply \(profile.name)")
                                 .buttonStyle(.plain)
                                 .focusEffectDisabled()
                                 .pointerCursor(isAppEnabled && p.windowProfiles > 0.99)
@@ -1677,6 +1678,13 @@ struct MenuBarPopoverView: View {
             headerHover.isQuitHovered = false
         }
         .toolboxDarkAppearance()
+    }
+
+    /// The status menu rows are narrow, so long profile names are ellipsized here rather
+    /// than stretching the row or pushing out the shortcut pill.
+    private func menuEllipsizedProfileName(_ name: String, limit: Int = 24) -> String {
+        guard name.count > limit else { return name }
+        return name.prefix(limit).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     private func moduleRow(_ module: any ToolboxModule, pillProgress: CGFloat) -> some View {

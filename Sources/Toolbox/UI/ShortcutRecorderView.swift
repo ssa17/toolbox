@@ -392,6 +392,9 @@ struct ShortcutRecorderView: View {
     var accentColor: Color = ToolboxTheme.accentBlue
     var allowsChordKeyPicker: Bool = true
     var showConflictWarnings: Bool = true
+    /// Keeps a set shortcut on one line (pill · Pick · reset · clear) instead of the stacked
+    /// Basic/Advanced header. The Pick popover still offers both chords. Use in long lists.
+    var prefersCompactLayout: Bool = false
     let onChange: (ShortcutSpec) -> Void
 
     @ObservedObject private var configManager = ConfigManager.shared
@@ -453,7 +456,7 @@ struct ShortcutRecorderView: View {
     }
 
     private var showsStackedHeader: Bool {
-        allowsChordKeyPicker && !shortcut.isEmpty
+        allowsChordKeyPicker && !shortcut.isEmpty && !prefersCompactLayout
     }
 
     var body: some View {

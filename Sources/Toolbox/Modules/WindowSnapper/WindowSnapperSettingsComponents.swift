@@ -2,131 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Visual Template Diagram Card
-
-@MainActor
-final class TemplateCardHoverState: ObservableObject {
-    @Published var isHovered = false
-}
-
-struct TemplateDiagramCard: View {
-    let preset: DisplayPresetKind
-    let accentColor: Color
-    let isSelected: Bool
-    let action: () -> Void
-
-    @StateObject private var hoverState = TemplateCardHoverState()
-
-    var body: some View {
-        let readableAccent = ToolboxTheme.readableAccentText(for: accentColor)
-        let radius: CGFloat = 10
-        let isHighlighted = hoverState.isHovered
-
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                GeometryReader { geo in
-                    let pad: CGFloat = 5
-                    let gap: CGFloat = 3
-                    let availW = max(10, geo.size.width - pad * 2)
-                    let availH = max(10, geo.size.height - pad * 2)
-                    let rects = preset.templatePreviewRects
-
-                    ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color(nsColor: NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.14, alpha: 1.0)))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-                            )
-
-                        ForEach(Array(rects.enumerated()), id: \.offset) { _, norm in
-                            let leftGap: CGFloat = norm.x > 0.001 ? gap / 2.0 : 0
-                            let rightGap: CGFloat = norm.maxX < 0.999 ? gap / 2.0 : 0
-                            let topGap: CGFloat = norm.y > 0.001 ? gap / 2.0 : 0
-                            let bottomGap: CGFloat = norm.maxY < 0.999 ? gap / 2.0 : 0
-
-                            let x = pad + CGFloat(norm.x) * availW + leftGap
-                            let y = pad + CGFloat(norm.y) * availH + topGap
-                            let w = max(4, CGFloat(norm.width) * availW - leftGap - rightGap)
-                            let h = max(4, CGFloat(norm.height) * availH - topGap - bottomGap)
-
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(accentColor.opacity(isSelected ? 0.34 : (isHighlighted ? 0.24 : 0.16)))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                        .strokeBorder(
-                                            readableAccent.opacity(isSelected ? 0.92 : (isHighlighted ? 0.74 : 0.50)),
-                                            lineWidth: 1
-                                        )
-                                )
-                                .frame(width: w, height: h)
-                                .offset(x: x, y: y)
-                        }
-                    }
-                }
-                .aspectRatio(16.0 / 9.5, contentMode: .fit)
-
-                HStack(alignment: .center, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(preset.label)
-                            .toolboxFont(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text(preset.shortBadge)
-                            .toolboxFont(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 2)
-
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .toolboxFont(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(readableAccent)
-                    } else {
-                        Text("\(preset.zoneCount)")
-                            .toolboxFont(.system(size: 10, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.07), in: Capsule())
-                    }
-                }
-            }
-            .padding(9)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background {
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.58))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: radius)
-                            .fill(
-                                isSelected
-                                    ? accentColor.opacity(isHighlighted ? 0.13 : 0.10)
-                                    : Color.primary.opacity(isHighlighted ? 0.055 : 0.025)
-                            )
-                    )
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(
-                        isSelected
-                            ? readableAccent.opacity(0.62)
-                            : Color.primary.opacity(isHighlighted ? 0.22 : 0.10),
-                        lineWidth: isSelected ? 1.25 : 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: radius))
-        }
-        .buttonStyle(ToolboxPressFeedbackButtonStyle(pressScale: 0.985, pressOpacity: 0.92))
-        .focusEffectDisabled()
-        .onHover { hoverState.isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isSelected)
-        .animation(.easeOut(duration: 0.14), value: isHighlighted)
-        .pointerCursor()
-    }
-}
+// MARK: - Top Edge Strip Editable Tile
 
 struct TopEdgeStripEditableTile: View {
     let slotTitle: String
@@ -190,10 +66,13 @@ struct TopEdgeStripEditableTile: View {
 
                 if preset != nil && (isSelected || isHovered) {
                     Button(action: onClear) {
-                        Image(systemName: "xmark.circle.fill")
-                            .toolboxFont(.system(size: 13, weight: .semibold))
+                        Image(systemName: "xmark")
+                            .toolboxFont(.system(size: 7.5, weight: .bold))
                             .foregroundStyle(Color.white.opacity(0.92))
-                            .background(Color.black.opacity(0.70), in: Circle())
+                            .frame(width: 16, height: 16)
+                            .background(Color(nsColor: NSColor(calibratedRed: 0.14, green: 0.15, blue: 0.20, alpha: 0.96)), in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.75))
+                            .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
                     }
                     .buttonStyle(.plain)
                     .help("Hide \(slotTitle)")
@@ -210,117 +89,6 @@ struct TopEdgeStripEditableTile: View {
                 .foregroundStyle(isSelected ? readableAccent : Color.white.opacity(0.62))
                 .lineLimit(1)
         }
-    }
-}
-
-struct TopEdgeSlotTemplateCard: View {
-    let preset: DisplayPresetKind
-    let accentColor: Color
-    let readableAccent: Color
-    let isAssignedToSelectedSlot: Bool
-    let otherSlotLabel: String?
-    let action: () -> Void
-
-    @StateObject private var hoverState = TemplateCardHoverState()
-
-    var body: some View {
-        let isHovered = hoverState.isHovered
-        let radius: CGFloat = 9
-
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 7) {
-                TemplateMiniThumbnailView(
-                    preset: preset,
-                    cellFill: isAssignedToSelectedSlot
-                        ? accentColor.opacity(0.48)
-                        : Color.white.opacity(isHovered ? 0.36 : 0.24),
-                    cellStroke: isAssignedToSelectedSlot
-                        ? readableAccent.opacity(0.95)
-                        : Color.white.opacity(isHovered ? 0.56 : 0.36),
-                    padding: 6,
-                    cellGap: 1.5
-                )
-                .aspectRatio(16.0 / 9.5, contentMode: .fit)
-                .background(
-                    Color(nsColor: NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.14, alpha: 1.0)),
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-                )
-
-                HStack(alignment: .center, spacing: 4) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(preset.label)
-                            .toolboxFont(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text(preset.shortBadge)
-                            .toolboxFont(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 2)
-
-                    if isAssignedToSelectedSlot {
-                        Image(systemName: "checkmark.circle.fill")
-                            .toolboxFont(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(readableAccent)
-                    } else if let otherSlotLabel {
-                        Text(otherSlotLabel)
-                            .toolboxFont(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
-                            .lineLimit(1)
-                    } else {
-                        Text("\(preset.zoneCount)")
-                            .toolboxFont(.system(size: 10, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                    }
-                }
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.58))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(
-                                isAssignedToSelectedSlot
-                                    ? accentColor.opacity(isHovered ? 0.16 : 0.12)
-                                    : Color.primary.opacity(isHovered ? 0.06 : 0.025)
-                            )
-                    )
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(
-                        isAssignedToSelectedSlot
-                            ? readableAccent.opacity(0.75)
-                            : Color.primary.opacity(isHovered ? 0.24 : 0.10),
-                        lineWidth: isAssignedToSelectedSlot ? 1.5 : 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-        .buttonStyle(ToolboxPressFeedbackButtonStyle(pressScale: 0.985, pressOpacity: 0.92))
-        .focusEffectDisabled()
-        .onHover { hoverState.isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isAssignedToSelectedSlot)
-        .animation(.easeOut(duration: 0.14), value: isHovered)
-        .help(
-            otherSlotLabel.map { "\(preset.label) · Currently in \($0) (click to swap)" }
-                ?? "\(preset.label) · Click to assign"
-        )
-        .pointerCursor()
     }
 }
 
@@ -482,10 +250,12 @@ struct InteractiveTemplateSquareButton: View {
                 Button {
                     onClear()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .toolboxFont(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.78))
-                        .background(Color.black.opacity(0.45), in: Circle())
+                    Image(systemName: "xmark")
+                        .toolboxFont(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.84))
+                        .frame(width: 20, height: 20)
+                        .background(Color.black.opacity(0.42), in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
                 .help("Clear app from \(zone.name)")
@@ -650,29 +420,22 @@ struct WindowAnimationPreviewStrip: View {
 
     var body: some View {
         let strokeColor = tintColor.readableStrokeColor
-        let readableAccent = ToolboxTheme.readableAccentText(for: accentColor)
 
         let canvas = miniDesktopCanvas(strokeColor: strokeColor)
         let details = VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(speed.isAnimated ? "\(speed.label) · \(String(format: "%.2f", speed.snapDuration))s glide" : "Off · Instant snap")
+                Text(speed.isAnimated ? "\(speed.label) · \(String(format: "%.2f", speed.snapDuration))s glide" : "Off · Snaps instantly")
                     .toolboxFont(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
 
                 StatusBadge(text: previewState.currentPoseLabel, color: accentColor)
             }
 
-            Text("Click any speed preset above or press Play to compare how windows expand and glide between zones.")
-                .toolboxFont(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             Button(action: onPlay) {
                 Label("Play", systemImage: "play.fill")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.toolboxSecondary(tint: accentColor))
             .controlSize(.small)
-            .tint(readableAccent)
             .pointerCursor()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -782,102 +545,163 @@ struct ProfileVariantSelectionCard: View {
     let onRemove: () -> Void
 
     @StateObject private var hoverState = TemplateCardHoverState()
+    @StateObject private var removeHover = TemplateCardHoverState()
 
     var body: some View {
         let readableAccent = ToolboxTheme.readableAccentText(for: accentColor)
         let title = displayCount == 1 ? "1 Display" : "\(displayCount) Displays"
         let isHovered = hoverState.isHovered
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
-        ZStack(alignment: .topTrailing) {
+        if isEnabled {
+            // The card is a real button (keyboard and VoiceOver can select it). The remove
+            // button can't nest inside it, so the header keeps an empty slot and the real
+            // remove button is drawn over that slot.
             Button(action: onSelect) {
-                if isEnabled {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Image(systemName: displayCount == 1 ? "display" : "display.2")
-                                .toolboxFont(.caption.weight(.semibold))
-                                .foregroundStyle(isSelected ? readableAccent : .secondary)
-                            Text(title)
-                                .toolboxFont(.callout.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 0)
-                            if isCurrentSetup {
-                                StatusBadge(text: "Current", color: .green)
-                            }
-                        }
-
-                        Text(appCount == 0 ? "\(mainPresetLabel) · No apps" : "\(mainPresetLabel) · \(appCount) app\(appCount == 1 ? "" : "s")")
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: displayCount == 1 ? "display" : "display.2")
+                            .toolboxFont(.caption.weight(.semibold))
+                            .foregroundStyle(isSelected ? readableAccent : .secondary)
+                        Text(title)
+                            .toolboxFont(.callout.weight(.semibold))
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        isSelected
-                            ? accentColor.opacity(0.14)
-                            : Color.primary.opacity(isHovered ? 0.055 : 0.03),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(
-                                isSelected
-                                    ? readableAccent.opacity(0.85)
-                                    : Color.primary.opacity(isHovered ? 0.22 : 0.10),
-                                lineWidth: isSelected ? 1.5 : 1
-                            )
-                    )
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus.circle.fill")
-                                .toolboxFont(.caption.weight(.semibold))
-                                .foregroundStyle(readableAccent)
-                            Text("Add \(title)")
-                                .toolboxFont(.callout.weight(.medium))
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 0)
+                        Spacer(minLength: 4)
+                        if isCurrentSetup {
+                            StatusBadge(text: "Current", color: .green)
                         }
-
-                        Text("Configure layout for \(displayCount) screens")
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        if canRemove {
+                            Color.clear
+                                .frame(width: 18, height: 18)
+                                .background(
+                                    GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: ProfileVariantRemoveSlotKey.self,
+                                            value: proxy.frame(in: .named(Self.cardSpace))
+                                        )
+                                    }
+                                )
+                                .accessibilityHidden(true)
+                        }
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        Color.primary.opacity(isHovered ? 0.045 : 0.02),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(
-                                Color.primary.opacity(isHovered ? 0.34 : 0.18),
-                                style: StrokeStyle(lineWidth: 1, dash: [5, 4])
-                            )
-                    )
+
+                    Text(appCount == 0 ? "\(mainPresetLabel) · No apps" : "\(mainPresetLabel) · \(appCount) app\(appCount == 1 ? "" : "s")")
+                        .toolboxFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+                .padding(11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    isSelected
+                        ? accentColor.opacity(isHovered ? 0.17 : 0.14)
+                        : Color.primary.opacity(isHovered ? 0.06 : 0.03),
+                    in: shape
+                )
+                .overlay(
+                    shape.strokeBorder(
+                        isSelected
+                            ? readableAccent.opacity(0.85)
+                            : Color.primary.opacity(isHovered ? 0.24 : 0.10),
+                        lineWidth: isSelected ? 1.5 : 1
+                    )
+                )
+                .contentShape(shape)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .coordinateSpace(.named(Self.cardSpace))
+            .overlayPreferenceValue(ProfileVariantRemoveSlotKey.self) { slot in
+                if canRemove, slot != .zero {
+                    removeButton(title: title)
+                        .position(x: slot.midX, y: slot.midY)
+                }
+            }
             .onHover { hoverState.isHovered = $0 }
             .animation(.easeOut(duration: 0.14), value: isSelected)
             .animation(.easeOut(duration: 0.14), value: isHovered)
             .pointerCursor()
+        } else {
+            Button(action: onSelect) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle.fill")
+                            .toolboxFont(.caption.weight(.semibold))
+                            .foregroundStyle(readableAccent)
+                        Text("Add \(title)")
+                            .toolboxFont(.callout.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                    }
 
-            if canRemove {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark.circle.fill")
-                        .toolboxFont(.system(size: 13, weight: .semibold))
+                    Text("Configure layout for \(displayCount) screens")
+                        .toolboxFont(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .help("Remove \(title) view")
-                .padding(6)
-                .pointerCursor()
+                .padding(11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    Color.primary.opacity(isHovered ? 0.05 : 0.02),
+                    in: shape
+                )
+                .overlay(
+                    shape.strokeBorder(
+                        isHovered ? readableAccent.opacity(0.45) : Color.primary.opacity(0.18),
+                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
+                    )
+                )
+                .contentShape(shape)
             }
+            .buttonStyle(ToolboxPressFeedbackButtonStyle(pressScale: 0.985, pressOpacity: 0.92))
+            .focusEffectDisabled()
+            .onHover { hoverState.isHovered = $0 }
+            .animation(.easeOut(duration: 0.14), value: isHovered)
+            .pointerCursor()
         }
+    }
+
+    private static let cardSpace = "ProfileVariantSelectionCard"
+
+    private func removeButton(title: String) -> some View {
+        Button(action: onRemove) {
+            Image(systemName: "xmark")
+                .toolboxFont(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(
+                    removeHover.isHovered
+                        ? ToolboxTheme.readableAccentText(for: .red)
+                        : Color.secondary
+                )
+                .frame(width: 18, height: 18)
+                .background(
+                    removeHover.isHovered ? Color.red.opacity(0.16) : Color.primary.opacity(0.08),
+                    in: Circle()
+                )
+                .overlay(
+                    Circle().strokeBorder(
+                        removeHover.isHovered ? Color.red.opacity(0.36) : Color.primary.opacity(0.10),
+                        lineWidth: 0.75
+                    )
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .onHover { removeHover.isHovered = $0 }
+        .help("Remove \(title) view")
+        .accessibilityLabel("Remove \(title) view")
+        .pointerCursor()
+    }
+}
+
+/// Where the display card's header leaves room for its remove button, in the card's space.
+private struct ProfileVariantRemoveSlotKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
     }
 }
 
@@ -921,11 +745,16 @@ struct ProfileMonitorSelectorCard: View {
                             .toolboxFont(.caption.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        Spacer(minLength: 0)
+                        Spacer(minLength: 4)
                         StatusBadge(
                             text: appCount == 0 ? "Empty" : "\(appCount) app\(appCount == 1 ? "" : "s")",
                             color: appCount > 0 ? accentColor : .secondary
                         )
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .toolboxFont(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(readableAccent)
+                        }
                     }
 
                     Text(connectedDisplayName ?? "Not connected · Preview")

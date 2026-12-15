@@ -16,14 +16,23 @@ enum DisplayConnectMode: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Compact segmented-control label for the Profiles tab.
+    var shortLabel: String {
+        switch self {
+        case .systemDefault: return "macOS Default"
+        case .alwaysExtend: return "Extend"
+        case .alwaysMirror: return "Mirror"
+        }
+    }
+
     var explanation: String {
         switch self {
         case .systemDefault:
-            return "Keep macOS's current extend or mirror setting when monitors connect."
+            return "Keep macOS's own extend or mirror setting."
         case .alwaysExtend:
-            return "Automatically un-mirror newly connected displays so each screen has its own workspace."
+            return "Give each new display its own space."
         case .alwaysMirror:
-            return "Automatically mirror newly connected displays to your built-in or main display."
+            return "Mirror new displays to your main screen."
         }
     }
 }

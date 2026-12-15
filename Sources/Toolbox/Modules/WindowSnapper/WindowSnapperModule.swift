@@ -317,12 +317,12 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     let id = "window_snapper"
     let name = "Window Snapper"
     let tagline = "Snap windows to custom display zones and switch workspace profiles in one click."
-    let aboutSummary = "Organize windows across one or multiple displays with magnetic edge & corner snapping, a Top Edge Panel with frosted glass panes for filling remaining slots, customizable per-display grids with adjustable dividers, hold-to-preview keyboard shortcuts, automatic pre-snap size restoration, and one-click Workspace Profiles."
+    let aboutSummary = "Drag windows to the screen edges, the Top Edge Panel, or your own zones, or snap them with keyboard shortcuts. Profiles open and arrange a set of apps in one click."
     let featureTips = [
-        "Drag near the top center of any display to reveal the Top Edge Panel and snap straight into any template mini-cell, then fill empty remaining cells via frosted glass panes.",
-        "Hold Shift while dragging a window to reveal every zone in your display grid, and hover near a divider seam to span adjacent cells.",
-        "Hold shortcut modifiers (such as Ctrl+Opt+Cmd) and tap an arrow or zone key to preview and cycle sizes before releasing to snap, or press Backspace to cancel.",
-        "Use Workspace Profiles to pick a screen layout template, bind a global shortcut to the profile, and launch your apps into position in one click."
+        "Drag a window to the top center to open the Top Edge Panel, then drop it onto a layout.",
+        "Hold Shift while dragging to show your zone grid. Hover a divider to span two zones.",
+        "Hold the shortcut keys to preview a snap, release to apply, or press Backspace to cancel.",
+        "Drag a snapped window away and it goes back to its old size."
     ]
     let symbolName = "rectangle.3.group"
     let accentColor = Color.indigo
@@ -586,10 +586,6 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
         if !isEnabled(in: config) { return "Disabled" }
         if !config.general.appEnabled { return "Paused" }
         if !accessibilityGranted { return "Needs Accessibility" }
-        if let activeID = config.windowSnapper.activeProfileID,
-           let active = config.windowSnapper.profiles.first(where: { $0.id == activeID }) {
-            return "Active · \(active.name)"
-        }
         return isRunning ? "Active" : "Standby"
     }
 

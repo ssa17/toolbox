@@ -117,6 +117,32 @@ private struct FloatingTopButtonSlot: View {
     }
 }
 
+/// Action exposed via `EnvironmentValues.toolboxScrollToAnchor` so nested views inside
+/// `ScrollViewWithTopButton` can smoothly scroll the enclosing `ScrollView` to any anchor ID.
+struct ToolboxScrollToAnchorAction: @unchecked Sendable {
+    private let handler: @MainActor (String, UnitPoint) -> Void
+
+    init(handler: @escaping @MainActor (String, UnitPoint) -> Void) {
+        self.handler = handler
+    }
+
+    @MainActor
+    func callAsFunction(_ id: String, anchor: UnitPoint = .top) {
+        handler(id, anchor)
+    }
+}
+
+private struct ToolboxScrollToAnchorKey: EnvironmentKey {
+    static let defaultValue = ToolboxScrollToAnchorAction { _, _ in }
+}
+
+extension EnvironmentValues {
+    var toolboxScrollToAnchor: ToolboxScrollToAnchorAction {
+        get { self[ToolboxScrollToAnchorKey.self] }
+        set { self[ToolboxScrollToAnchorKey.self] = newValue }
+    }
+}
+
 /// A vertical ScrollView that shows a floating "Top" button once you've scrolled down past `threshold`
 /// (and hides it again only below 70% of that distance). The content gets the ScrollViewProxy so it
 /// can still jump to its own anchors.
@@ -153,6 +179,11 @@ struct ScrollViewWithTopButton<Content: View>: View {
                             )
                     }
                     content(proxy)
+                        .environment(\.toolboxScrollToAnchor, ToolboxScrollToAnchorAction { id, anchor in
+                            withAnimation(.easeInOut(duration: 0.28)) {
+                                proxy.scrollTo(id, anchor: anchor)
+                            }
+                        })
                     // Room for the last row to scroll clear of the floating button
                     // (capsule ~30pt tall plus its 20pt bottom inset).
                     Color.clear.frame(height: 60)

@@ -52,505 +52,479 @@ extension WindowSnapperSettingsView {
         )
         let editorTitle = uiState.isCreatingNewProfile
             ? "New Profile"
-            : "Edit Profile: \(draft.name.isEmpty ? "Untitled" : draft.name)"
+            : "Edit Profile"
 
-        FeatureSection(
-            editorTitle,
-            subtitle: "Choose a display setup, pick a layout, and click or drag apps into screen zones."
-        ) {
+        let backButton = Button {
+            cancelEditingProfileDraft()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left")
+                    .toolboxFont(.caption.weight(.semibold))
+                Text("Profiles")
+                    .toolboxFont(.callout.weight(.medium))
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 28)
+            .background(Color.primary.opacity(0.06), in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+            )
+            .menuRowHover(cornerRadius: 999)
+        }
+        .buttonStyle(ToolboxPressFeedbackButtonStyle())
+        .focusEffectDisabled()
+        .pointerCursor()
+
+        let headerActions = HStack(spacing: 8) {
+            Button {
+                module.previewProfile(draft, duration: 3.0)
+            } label: {
+                Label("Preview", systemImage: "eye")
+            }
+            .buttonStyle(.toolboxSecondary)
+            .controlSize(.regular)
+            .help("Preview layout on screen (3s)")
+            .pointerCursor()
+
+            Button("Cancel") {
+                cancelEditingProfileDraft()
+            }
+            .buttonStyle(.toolboxSecondary)
+            .controlSize(.regular)
+            .pointerCursor()
+
+            Button {
+                saveEditingProfileDraft()
+            } label: {
+                Label("Save", systemImage: "checkmark")
+            }
+            .buttonStyle(.toolboxProminent)
+            .controlSize(.regular)
+            .pointerCursor()
+        }
+
+        VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
-                    TextField(
-                        "Workspace Name",
-                        text: Binding(
-                            get: { uiState.editingProfileDraft?.name ?? draft.name },
-                            set: { uiState.editingProfileDraft?.name = $0 }
-                        )
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 210)
-
-                    Spacer()
-
-                    Button {
-                        module.previewProfile(draft, duration: 3.0)
-                    } label: {
-                        Image(systemName: "eye")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .help("Preview layout on screen (3s)")
-                    .pointerCursor()
-
-                    Button("Cancel") {
-                        cancelEditingProfileDraft()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .pointerCursor()
-
-                    Button {
-                        saveEditingProfileDraft()
-                    } label: {
-                        Label("Save", systemImage: "checkmark")
-                    }
-                    .buttonStyle(.toolboxProminent)
-                    .controlSize(.regular)
-                    .pointerCursor()
+                    backButton
+                    Text(editorTitle)
+                        .toolboxFont(.headline)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    headerActions
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    TextField(
-                        "Workspace Name",
+                    HStack(spacing: 10) {
+                        backButton
+                        Text(editorTitle)
+                            .toolboxFont(.headline)
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack {
+                        Spacer(minLength: 0)
+                        headerActions
+                    }
+                }
+            }
+
+            SectionCard {
+                SettingRow("Profile name", subtitle: "Shown in your profiles list and menu bar.") {
+                    ToolboxTextField(
+                        placeholder: "Workspace Name",
                         text: Binding(
                             get: { uiState.editingProfileDraft?.name ?? draft.name },
                             set: { uiState.editingProfileDraft?.name = $0 }
-                        )
+                        ),
+                        symbolName: "sparkles.rectangle.stack",
+                        accentColor: module.accentColor
                     )
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 240)
-
-                    HStack(spacing: 8) {
-                        Spacer()
-                        Button {
-                            module.previewProfile(draft, duration: 3.0)
-                        } label: {
-                            Image(systemName: "eye")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .help("Preview layout on screen (3s)")
-                        .pointerCursor()
-
-                        Button("Cancel") {
-                            cancelEditingProfileDraft()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .pointerCursor()
-
-                        Button {
-                            saveEditingProfileDraft()
-                        } label: {
-                            Label("Save", systemImage: "checkmark")
-                        }
-                        .buttonStyle(.toolboxProminent)
-                        .controlSize(.regular)
-                        .pointerCursor()
-                    }
-                }
-            }
-
-            Divider()
-
-            // Step 1: Unified Display Setup Views Cards (1, 2, 3 Displays)
-            let connectedCount = max(displayRegistry.connectedDisplays.count, 1)
-            let currentMatchedCount = min(connectedCount, draft.maxDisplayCount)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text("1. Display Setup Views")
-                        .toolboxFont(.callout.weight(.semibold))
-                    Text("Pick which view to edit, or add 2- and 3-display layouts.")
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+                    .frame(width: 240)
                 }
 
-                ToolboxAdaptiveCardGrid(wideColumns: 3, narrowColumns: 1, wideMinWidth: 520, spacing: 10) {
-                    ForEach(1...3, id: \.self) { count in
-                        let isEnabled = count <= draft.maxDisplayCount
-                        let isSelected = isEnabled && variantCount == count
-                        let isCurrentSetup = isEnabled && count == currentMatchedCount
-                        let variant = draft.displayVariants.first(where: { $0.displayCount == count })
-                        let appCount = variant.map { ProfileDisplayVariant.deduplicatedRules($0.appRules).count } ?? 0
-                        let mainPresetLabel = variant?.layout(for: .main).presetKind.label ?? "Halves"
-
-                        ProfileVariantSelectionCard(
-                            displayCount: count,
-                            isEnabled: isEnabled,
-                            isSelected: isSelected,
-                            isCurrentSetup: isCurrentSetup,
-                            canRemove: isEnabled && count == draft.maxDisplayCount && count > 1,
-                            appCount: appCount,
-                            mainPresetLabel: mainPresetLabel,
-                            accentColor: module.accentColor,
-                            onSelect: {
-                                if !isEnabled {
-                                    guard var current = uiState.editingProfileDraft else { return }
-                                    current.maxDisplayCount = count
-                                    current.ensureVariantsUpToMaxDisplayCount()
-                                    uiState.editingProfileDraft = current
-                                }
-                                uiState.editingVariantDisplayCount = count
-                                let nextRoles = ProfileDisplayRole.roles(forDisplayCount: count)
-                                if !nextRoles.contains(uiState.editingDisplayRole) {
-                                    uiState.editingDisplayRole = .main
-                                }
-                            },
-                            onRemove: {
-                                guard var current = uiState.editingProfileDraft else { return }
-                                let nextMax = max(1, count - 1)
-                                current.maxDisplayCount = nextMax
-                                current.ensureVariantsUpToMaxDisplayCount()
-                                uiState.editingProfileDraft = current
-                                if uiState.editingVariantDisplayCount > nextMax {
-                                    uiState.editingVariantDisplayCount = nextMax
-                                }
-                                let nextRoles = ProfileDisplayRole.roles(forDisplayCount: uiState.editingVariantDisplayCount)
-                                if !nextRoles.contains(uiState.editingDisplayRole) {
-                                    uiState.editingDisplayRole = .main
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
-            if variantCount > 1 {
                 Divider()
 
-                let rolesMap = DisplayRegistry.assignLogicalRoles(
-                    for: displayRegistry.connectedDisplays,
-                    swapExternalDisplays: configManager.config.windowSnapper.swapExternalDisplays
-                )
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text("2. Select Screen to Configure")
-                            .toolboxFont(.callout.weight(.semibold))
-                        Spacer()
-                        if displayRegistry.connectedDisplays.count >= 2 {
-                            Button {
-                                module.identifyDisplays()
-                            } label: {
-                                Label("Identify", systemImage: "viewfinder")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .pointerCursor()
-                        }
-                        if variantCount == 3 {
-                            Button {
-                                module.swapExternalDisplays()
-                            } label: {
-                                Label("Swap External 1 & 2", systemImage: "arrow.left.arrow.right")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .pointerCursor()
-                        }
-                    }
-
-                    ToolboxAdaptiveCardGrid(
-                        wideColumns: variantCount == 2 ? 2 : 3,
-                        narrowColumns: 1,
-                        wideMinWidth: 460,
-                        spacing: 10
-                    ) {
-                        ForEach(allowedRoles) { role in
-                            let roleLayout = activeVariant.layout(for: role)
-                            let roleAppCount = activeVariant.appRules.filter {
-                                $0.enabled && ruleMatchesRole($0.targetDisplay, role: role)
-                            }.count
-                            let connectedName = rolesMap[role]?.signature.localizedName
-
-                            ProfileMonitorSelectorCard(
-                                role: role,
-                                preset: roleLayout.presetKind,
-                                connectedDisplayName: connectedName,
-                                appCount: roleAppCount,
-                                isSelected: activeRole == role,
-                                accentColor: module.accentColor
-                            ) {
-                                uiState.editingDisplayRole = role
-                            }
-                        }
-                    }
-                }
-            }
-
-            Divider()
-
-            // Step 3: Interactive Template Squares Canvas + Auto-Collapsing Layout Switcher + Drag Tray
-            VStack(alignment: .leading, spacing: 10) {
-                let assignedCount = resolvedZones.filter { zone in
-                    matchingRuleIndex(in: draft, variantCount: variantCount, role: activeRole, for: zone.id) != nil
-                }.count
-
-                let layoutToggleBtn = Button {
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        uiState.showProfileTemplatePicker.toggle()
-                    }
-                } label: {
-                    Label(
-                        uiState.showProfileTemplatePicker ? "Done" : "Layout: \(activeLayout.presetKind.label)",
-                        systemImage: uiState.showProfileTemplatePicker ? "chevron.up" : "rectangle.3.group"
+                // Step 1: Unified Display Setup Views Cards (1, 2, 3 Displays)
+                let connectedCount = max(displayRegistry.connectedDisplays.count, 1)
+                let currentMatchedCount = min(connectedCount, draft.maxDisplayCount)
+                VStack(alignment: .leading, spacing: 10) {
+                    profileStepHeader(
+                        number: 1,
+                        title: "Displays",
+                        subtitle: "Set up a layout for each number of screens."
                     )
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .pointerCursor()
 
-                let toolsMenu = Menu {
-                    Button {
-                        module.captureOpenWindowsForVariant(displayCount: variantCount) { captured in
-                            guard var current = uiState.editingProfileDraft else { return }
-                            current.ensureVariantsUpToMaxDisplayCount()
-                            if let vIdx = current.displayVariants.firstIndex(where: { $0.displayCount == variantCount }) {
-                                current.displayVariants[vIdx] = captured
-                            }
-                            if variantCount == 1 {
-                                current.appRules = captured.appRules
-                            }
-                            uiState.editingProfileDraft = current
-                            HUDToast.shared.show(
-                                title: "Captured Open Windows",
-                                subtitle: "\(captured.appRules.count) app\(captured.appRules.count == 1 ? "" : "s") assigned",
-                                symbol: "camera.viewfinder",
-                                tint: .green
+                    ToolboxAdaptiveCardGrid(wideColumns: 3, narrowColumns: 1, wideMinWidth: 520, spacing: 10) {
+                        ForEach(1...3, id: \.self) { count in
+                            let isEnabled = count <= draft.maxDisplayCount
+                            let isSelected = isEnabled && variantCount == count
+                            let isCurrentSetup = isEnabled && count == currentMatchedCount
+                            let variant = draft.displayVariants.first(where: { $0.displayCount == count })
+                            let appCount = variant.map { ProfileDisplayVariant.deduplicatedRules($0.appRules).count } ?? 0
+                            let mainPresetLabel = variant?.layout(for: .main).presetKind.label ?? "Halves"
+
+                            ProfileVariantSelectionCard(
+                                displayCount: count,
+                                isEnabled: isEnabled,
+                                isSelected: isSelected,
+                                isCurrentSetup: isCurrentSetup,
+                                canRemove: isEnabled && count == draft.maxDisplayCount && count > 1,
+                                appCount: appCount,
+                                mainPresetLabel: mainPresetLabel,
+                                accentColor: module.accentColor,
+                                onSelect: {
+                                    if !isEnabled {
+                                        guard var current = uiState.editingProfileDraft else { return }
+                                        current.maxDisplayCount = count
+                                        current.ensureVariantsUpToMaxDisplayCount()
+                                        uiState.editingProfileDraft = current
+                                    }
+                                    uiState.editingVariantDisplayCount = count
+                                    let nextRoles = ProfileDisplayRole.roles(forDisplayCount: count)
+                                    if !nextRoles.contains(uiState.editingDisplayRole) {
+                                        uiState.editingDisplayRole = .main
+                                    }
+                                },
+                                onRemove: {
+                                    guard var current = uiState.editingProfileDraft else { return }
+                                    let nextMax = max(1, count - 1)
+                                    current.maxDisplayCount = nextMax
+                                    current.ensureVariantsUpToMaxDisplayCount()
+                                    uiState.editingProfileDraft = current
+                                    if uiState.editingVariantDisplayCount > nextMax {
+                                        uiState.editingVariantDisplayCount = nextMax
+                                    }
+                                    let nextRoles = ProfileDisplayRole.roles(forDisplayCount: uiState.editingVariantDisplayCount)
+                                    if !nextRoles.contains(uiState.editingDisplayRole) {
+                                        uiState.editingDisplayRole = .main
+                                    }
+                                }
                             )
                         }
-                    } label: {
-                        Label("Capture Open Windows", systemImage: "camera.viewfinder")
                     }
-
-                    Button {
-                        let copied = DisplayRegistry.layout(
-                            for: builderDisplay.signature,
-                            in: configManager.config.windowSnapper.displayLayouts
-                        ) ?? DisplayLayoutConfig(display: builderDisplay.signature)
-                        applyLayoutToDraft(copied, variantCount: variantCount, role: activeRole, on: builderDisplay)
-                        HUDToast.shared.show(
-                            title: "Copied Layout",
-                            subtitle: copied.presetKind.label,
-                            symbol: "rectangle.3.group",
-                            tint: .indigo
-                        )
-                    } label: {
-                        Label("Copy from Display Zones", systemImage: "rectangle.3.group")
-                    }
-
-                    Button {
-                        module.beginOnScreenLayoutEditor(
-                            for: builderDisplay,
-                            initialLayout: activeLayout
-                        ) { updated in
-                            applyLayoutToDraft(updated, variantCount: variantCount, role: activeRole, on: builderDisplay)
-                        }
-                    } label: {
-                        Label("Adjust Dividers on Screen", systemImage: "slider.horizontal.3")
-                    }
-                    .disabled(!builderTarget.isPhysicallyConnected)
-
-                    if assignedCount > 0 {
-                        Divider()
-                        Button(role: .destructive) {
-                            clearAllDraftRules(variantCount: variantCount, role: activeRole)
-                        } label: {
-                            Label("Clear All Apps", systemImage: "trash")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .foregroundStyle(.secondary)
                 }
-                .menuStyle(.borderedButton)
-                .controlSize(.regular)
-                .fixedSize()
-                .pointerCursor()
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text(variantCount > 1 ? "3. Assign Apps (\(activeRole.label))" : "2. Assign Apps & Layout")
-                            .toolboxFont(.callout.weight(.semibold))
-                        StatusBadge(
-                            text: "\(assignedCount) of \(resolvedZones.count) filled",
-                            color: assignedCount > 0 ? module.accentColor : .secondary
-                        )
-                        Spacer()
-                        layoutToggleBtn
-                        toolsMenu
-                    }
+                if variantCount > 1 {
+                    Divider()
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    let rolesMap = DisplayRegistry.assignLogicalRoles(
+                        for: displayRegistry.connectedDisplays,
+                        swapExternalDisplays: configManager.config.windowSnapper.swapExternalDisplays
+                    )
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
-                            Text(variantCount > 1 ? "3. Assign Apps (\(activeRole.label))" : "2. Assign Apps & Layout")
-                                .toolboxFont(.callout.weight(.semibold))
+                            profileStepHeader(number: 2, title: "Screen")
+                            Spacer()
+                            if displayRegistry.connectedDisplays.count >= 2 {
+                                Button {
+                                    module.identifyDisplays()
+                                } label: {
+                                    Label("Identify", systemImage: "viewfinder")
+                                }
+                                .buttonStyle(.toolboxSecondary)
+                                .controlSize(.small)
+                                .pointerCursor()
+                            }
+                            if variantCount == 3 {
+                                Button {
+                                    module.swapExternalDisplays()
+                                } label: {
+                                    Label("Swap External 1 & 2", systemImage: "arrow.left.arrow.right")
+                                }
+                                .buttonStyle(.toolboxSecondary)
+                                .controlSize(.small)
+                                .pointerCursor()
+                            }
+                        }
+
+                        ToolboxAdaptiveCardGrid(
+                            wideColumns: variantCount == 2 ? 2 : 3,
+                            narrowColumns: 1,
+                            wideMinWidth: 460,
+                            spacing: 10
+                        ) {
+                            ForEach(allowedRoles) { role in
+                                let roleLayout = activeVariant.layout(for: role)
+                                let roleAppCount = activeVariant.appRules.filter {
+                                    $0.enabled && ruleMatchesRole($0.targetDisplay, role: role)
+                                }.count
+                                let connectedName = rolesMap[role]?.signature.localizedName
+
+                                ProfileMonitorSelectorCard(
+                                    role: role,
+                                    preset: roleLayout.presetKind,
+                                    connectedDisplayName: connectedName,
+                                    appCount: roleAppCount,
+                                    isSelected: activeRole == role,
+                                    accentColor: module.accentColor
+                                ) {
+                                    uiState.editingDisplayRole = role
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+
+                // Step 3: Interactive Template Squares Canvas + Auto-Collapsing Layout Switcher + Drag Tray
+                VStack(alignment: .leading, spacing: 10) {
+                    let assignedCount = resolvedZones.filter { zone in
+                        matchingRuleIndex(in: draft, variantCount: variantCount, role: activeRole, for: zone.id) != nil
+                    }.count
+                    let appsStepNumber = variantCount > 1 ? 3 : 2
+                    let appsStepTitle = variantCount > 1 ? "Apps on \(activeRole.label)" : "Layout & Apps"
+
+                    let layoutToggleBtn = Button {
+                        withAnimation(.easeOut(duration: 0.12)) {
+                            uiState.showProfileTemplatePicker.toggle()
+                        }
+                    } label: {
+                        Label(
+                            uiState.showProfileTemplatePicker ? "Done" : "Layout: \(activeLayout.presetKind.label)",
+                            systemImage: uiState.showProfileTemplatePicker ? "chevron.up" : "rectangle.3.group"
+                        )
+                    }
+                    .buttonStyle(
+                        uiState.showProfileTemplatePicker
+                            ? .toolboxSecondary(tint: module.accentColor)
+                            : .toolboxSecondary
+                    )
+                    .controlSize(.regular)
+                    .pointerCursor()
+
+                    let toolsMenu = ToolboxIconMenuButton(symbolName: "ellipsis", accessibilityTitle: "Layout tools") {
+                        var items: [ToolboxMenuItem] = [
+                            .action(
+                                title: "Capture Open Windows",
+                                symbolName: "camera.viewfinder"
+                            ) {
+                                module.captureOpenWindowsForVariant(displayCount: variantCount) { captured in
+                                    guard var current = uiState.editingProfileDraft else { return }
+                                    current.ensureVariantsUpToMaxDisplayCount()
+                                    if let vIdx = current.displayVariants.firstIndex(where: { $0.displayCount == variantCount }) {
+                                        current.displayVariants[vIdx] = captured
+                                    }
+                                    if variantCount == 1 {
+                                        current.appRules = captured.appRules
+                                    }
+                                    uiState.editingProfileDraft = current
+                                    HUDToast.shared.show(
+                                        title: "Captured Open Windows",
+                                        subtitle: "\(captured.appRules.count) app\(captured.appRules.count == 1 ? "" : "s") assigned",
+                                        symbol: "camera.viewfinder",
+                                        tint: .green
+                                    )
+                                }
+                            },
+                            .action(
+                                title: "Copy from Zones Tab",
+                                symbolName: "rectangle.3.group"
+                            ) {
+                                let copied = DisplayRegistry.layout(
+                                    for: builderDisplay.signature,
+                                    in: configManager.config.windowSnapper.displayLayouts
+                                ) ?? DisplayLayoutConfig(display: builderDisplay.signature)
+                                applyLayoutToDraft(copied, variantCount: variantCount, role: activeRole, on: builderDisplay)
+                                HUDToast.shared.show(
+                                    title: "Copied Layout",
+                                    subtitle: copied.presetKind.label,
+                                    symbol: "rectangle.3.group",
+                                    tint: .indigo
+                                )
+                            },
+                            .action(
+                                title: "Adjust Dividers on Screen",
+                                symbolName: "slider.horizontal.3",
+                                isDisabled: !builderTarget.isPhysicallyConnected
+                            ) {
+                                module.beginOnScreenLayoutEditor(
+                                    for: builderDisplay,
+                                    initialLayout: activeLayout
+                                ) { updated in
+                                    applyLayoutToDraft(updated, variantCount: variantCount, role: activeRole, on: builderDisplay)
+                                }
+                            }
+                        ]
+
+                        if assignedCount > 0 {
+                            items.append(.divider)
+                            items.append(
+                                .action(
+                                    title: "Clear All Apps",
+                                    symbolName: "trash",
+                                    isDestructive: true
+                                ) {
+                                    clearAllDraftRules(variantCount: variantCount, role: activeRole)
+                                }
+                            )
+                        }
+                        return items
+                    }
+                    .controlSize(.regular)
+
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            profileStepHeader(number: appsStepNumber, title: appsStepTitle)
                             StatusBadge(
                                 text: "\(assignedCount) of \(resolvedZones.count) filled",
                                 color: assignedCount > 0 ? module.accentColor : .secondary
                             )
-                        }
-                        HStack(spacing: 8) {
+                            Spacer()
                             layoutToggleBtn
                             toolsMenu
                         }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                profileStepHeader(number: appsStepNumber, title: appsStepTitle)
+                                StatusBadge(
+                                    text: "\(assignedCount) of \(resolvedZones.count) filled",
+                                    color: assignedCount > 0 ? module.accentColor : .secondary
+                                )
+                            }
+                            HStack(spacing: 8) {
+                                layoutToggleBtn
+                                toolsMenu
+                            }
+                        }
                     }
-                }
 
-                if uiState.showProfileTemplatePicker {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 10) {
-                                Text("Pick a Layout Template")
-                                    .toolboxFont(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                ToolboxSegmentedControl(
-                                    options: Array(ProfileTemplateFilterCount.allCases),
-                                    selection: $uiState.profileTemplateFilter,
-                                    accentColor: module.accentColor,
-                                    label: { $0.label }
-                                )
+                    if uiState.showProfileTemplatePicker {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    Text("Choose a layout")
+                                        .toolboxFont(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    ToolboxSegmentedControl(
+                                        options: Array(ProfileTemplateFilterCount.allCases),
+                                        selection: $uiState.profileTemplateFilter,
+                                        accentColor: module.accentColor,
+                                        label: { $0.label }
+                                    )
+                                }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ToolboxSegmentedControl(
+                                        options: Array(ProfileTemplateFilterCount.allCases),
+                                        selection: $uiState.profileTemplateFilter,
+                                        accentColor: module.accentColor,
+                                        label: { $0.label }
+                                    )
+                                }
                             }
-                            VStack(alignment: .leading, spacing: 8) {
-                                ToolboxSegmentedControl(
-                                    options: Array(ProfileTemplateFilterCount.allCases),
-                                    selection: $uiState.profileTemplateFilter,
-                                    accentColor: module.accentColor,
-                                    label: { $0.label }
-                                )
-                            }
-                        }
 
-                        let filteredTemplates = DisplayPresetKind.builtInTemplates.filter {
-                            uiState.profileTemplateFilter.matches($0)
-                        }
-                        ToolboxAdaptiveCardGrid(wideColumns: 4, narrowColumns: 2, wideMinWidth: 520, spacing: 8) {
-                            ForEach(filteredTemplates) { preset in
-                                TemplateDiagramCard(
-                                    preset: preset,
-                                    accentColor: module.accentColor,
-                                    isSelected: activeLayout.presetID == preset.rawValue
-                                ) {
-                                    withAnimation(.easeOut(duration: 0.12)) {
-                                        applyTemplateToDraft(preset, variantCount: variantCount, role: activeRole, on: builderDisplay)
-                                        uiState.showProfileTemplatePicker = false
+                            let filteredTemplates = DisplayPresetKind.builtInTemplates.filter {
+                                uiState.profileTemplateFilter.matches($0)
+                            }
+                            ToolboxAdaptiveCardGrid(wideColumns: 6, narrowColumns: 3, wideMinWidth: 520, spacing: 8) {
+                                ForEach(filteredTemplates) { preset in
+                                    LayoutPresetTile(
+                                        preset: preset,
+                                        isSelected: activeLayout.presetID == preset.rawValue,
+                                        accentColor: module.accentColor,
+                                        helpText: "\(preset.label) · \(preset.zoneCount) zone\(preset.zoneCount == 1 ? "" : "s")"
+                                    ) {
+                                        withAnimation(.easeOut(duration: 0.12)) {
+                                            applyTemplateToDraft(preset, variantCount: variantCount, role: activeRole, on: builderDisplay)
+                                            uiState.showProfileTemplatePicker = false
+                                        }
                                     }
                                 }
                             }
                         }
+                        .padding(10)
+                        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                        )
                     }
-                    .padding(10)
-                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+
+                    profileDraftSquaresCanvas(
+                        draft: draft,
+                        variantCount: variantCount,
+                        role: activeRole,
+                        display: builderDisplay,
+                        zones: resolvedZones
                     )
-                }
 
-                profileDraftSquaresCanvas(
-                    draft: draft,
-                    variantCount: variantCount,
-                    role: activeRole,
-                    display: builderDisplay,
-                    zones: resolvedZones
-                )
-
-                if !runningRegularApps.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Drag an app onto a zone above, or click any zone to choose.")
-                            .toolboxFont(.caption2)
-                            .foregroundStyle(.secondary)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(runningRegularApps, id: \.processIdentifier) { app in
-                                    if let bid = app.bundleIdentifier {
-                                        let appName = app.localizedName ?? bid
-                                        HStack(spacing: 5) {
-                                            appIconView(bundleIdentifier: bid, size: 14)
-                                            Text(appName)
-                                                .toolboxFont(.caption.weight(.medium))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
+                    if !runningRegularApps.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Drag an app onto a zone, or click a zone to choose one.")
+                                .toolboxFont(.caption2)
+                                .foregroundStyle(.secondary)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(runningRegularApps, id: \.processIdentifier) { app in
+                                        if let bid = app.bundleIdentifier {
+                                            let appName = app.localizedName ?? bid
+                                            HStack(spacing: 5) {
+                                                appIconView(bundleIdentifier: bid, size: 14)
+                                                Text(appName)
+                                                    .toolboxFont(.caption.weight(.medium))
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                            }
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 5)
+                                            .background(Color.primary.opacity(0.055), in: Capsule())
+                                            .overlay(
+                                                Capsule()
+                                                    .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.75)
+                                            )
+                                            .menuRowHover(cornerRadius: 999, fillOpacity: 0.06, borderOpacity: 0.18)
+                                            .onDrag {
+                                                NSItemProvider(object: "toolbox-app::\(bid)::\(appName)" as NSString)
+                                            }
+                                            .pointerCursor()
                                         }
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 5)
-                                        .background(Color.primary.opacity(0.05), in: Capsule())
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                                        )
-                                        .onDrag {
-                                            NSItemProvider(object: "toolbox-app::\(bid)::\(appName)" as NSString)
-                                        }
-                                        .pointerCursor()
                                     }
                                 }
+                                .padding(.vertical, 1)
                             }
-                            .padding(.vertical, 1)
                         }
+                    }
+                }
+
+                Divider()
+
+                SettingRow("Shortcut", subtitle: "Apply this profile from anywhere.") {
+                    ShortcutRecorderView(
+                        shortcut: draft.shortcut,
+                        sourceID: "window_snapper.profile.\(draft.id)",
+                        registrationKey: "window_snapper.profile.\(draft.id)",
+                        accentColor: module.accentColor,
+                        prefersCompactLayout: true
+                    ) { newShortcut in
+                        uiState.editingProfileDraft?.shortcut = newShortcut
                     }
                 }
             }
+        }
+    }
 
-            Divider()
+    func profileStepHeader(number: Int, title: String, subtitle: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text("\(number)")
+                .toolboxFont(.system(size: 10.5, weight: .bold, design: .rounded))
+                .foregroundStyle(readableAccent)
+                .frame(width: 20, height: 20)
+                .background(module.accentColor.opacity(0.16), in: Circle())
+                .overlay(Circle().strokeBorder(readableAccent.opacity(0.32), lineWidth: 0.75))
 
-            // Step 4: Collapsible Behavior & Options (Progressive Disclosure)
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        uiState.showProfileBehaviorOptions.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: uiState.showProfileBehaviorOptions ? "chevron.down" : "chevron.right")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 12)
-                        Text("Behavior & Options")
-                            .toolboxFont(.callout.weight(.semibold))
-                        Spacer()
-                        if !uiState.showProfileBehaviorOptions {
-                            HStack(spacing: 6) {
-                                if !draft.shortcut.isEmpty {
-                                    ShortcutPill(text: draft.shortcut.displayString)
-                                }
-                                if uiState.draftAutoApplyOnConnect {
-                                    StatusBadge(text: "Auto-Apply", color: .teal)
-                                }
-                                if draft.shortcut.isEmpty && !uiState.draftAutoApplyOnConnect {
-                                    StatusBadge(text: "Default", color: .secondary)
-                                }
-                            }
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .pointerCursor()
+            Text(title)
+                .toolboxFont(.callout.weight(.semibold))
+                .foregroundStyle(.primary)
 
-                if uiState.showProfileBehaviorOptions {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SettingRow("Global shortcut", subtitle: "Apply or toggle this profile from anywhere.") {
-                            ShortcutRecorderView(
-                                shortcut: draft.shortcut,
-                                sourceID: "window_snapper.profile.\(draft.id)",
-                                registrationKey: "window_snapper.profile.\(draft.id)",
-                                accentColor: module.accentColor
-                            ) { newShortcut in
-                                uiState.editingProfileDraft?.shortcut = newShortcut
-                            }
-                        }
-
-                        Divider()
-
-                        restoreProfileShortcutSettingRow
-
-                        Divider()
-
-                        SettingRow(
-                            "Auto-apply on display connect",
-                            subtitle: "Automatically apply this profile when monitors connect, and keep unset displays as you left them on disconnect."
-                        ) {
-                            Toggle("", isOn: $uiState.draftAutoApplyOnConnect)
-                                .labelsHidden()
-                                .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                                .pointerCursor()
-                        }
-                    }
-                    .padding(.top, 4)
-                }
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }

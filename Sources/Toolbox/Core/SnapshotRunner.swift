@@ -728,7 +728,7 @@ enum SnapshotRunner {
             ScrollView {
                 WindowSnapperSettingsView(
                     module: ModuleRegistry.shared.windowSnapper,
-                    initialTab: .zonesAndDisplays
+                    initialTab: .zones
                 )
                 .padding(22)
             },
@@ -743,19 +743,99 @@ enum SnapshotRunner {
                 )
                 .padding(22)
             },
-            size: NSSize(width: 940, height: 1840),
+            size: NSSize(width: 940, height: 1120),
             to: outURL.appendingPathComponent("module_window_snapper_profiles.png")
         )
         saveViewSnapshot(
             ScrollView {
                 WindowSnapperSettingsView(
                     module: ModuleRegistry.shared.windowSnapper,
-                    initialTab: .shortcutsAndHistory
+                    initialTab: .profiles,
+                    awaitingAutoApplyProfilePick: true
+                )
+                .padding(22)
+            },
+            size: NSSize(width: 940, height: 1180),
+            to: outURL.appendingPathComponent("module_window_snapper_profiles_auto_pick.png")
+        )
+        saveViewSnapshot(
+            ScrollView {
+                WindowSnapperSettingsView(
+                    module: ModuleRegistry.shared.windowSnapper,
+                    initialTab: .general,
+                    awaitingAutoApplyProfilePick: true
+                )
+                .padding(22)
+            },
+            size: NSSize(width: 940, height: 1060),
+            to: outURL.appendingPathComponent("module_window_snapper_general_auto_pick.png")
+        )
+        if let firstProfile = configManager.config.windowSnapper.profiles.first {
+            var dualProfile = firstProfile
+            dualProfile.maxDisplayCount = 2
+            dualProfile.ensureVariantsUpToMaxDisplayCount()
+            saveViewSnapshot(
+                ScrollView {
+                    WindowSnapperSettingsView(
+                        module: ModuleRegistry.shared.windowSnapper,
+                        initialTab: .profiles,
+                        initialEditingProfile: dualProfile,
+                        initialVariantDisplayCount: 2
+                    )
+                    .padding(22)
+                },
+                size: NSSize(width: 940, height: 1180),
+                to: outURL.appendingPathComponent("module_window_snapper_profile_editor.png")
+            )
+
+            configManager.config.windowSnapper.autoApplyProfileID = firstProfile.id
+            saveViewSnapshot(
+                ScrollView {
+                    WindowSnapperSettingsView(
+                        module: ModuleRegistry.shared.windowSnapper,
+                        initialTab: .profiles
+                    )
+                    .padding(22)
+                },
+                size: NSSize(width: 940, height: 1180),
+                to: outURL.appendingPathComponent("module_window_snapper_profiles_auto_active.png")
+            )
+            configManager.config.windowSnapper.autoApplyProfileID = nil
+        }
+        saveViewSnapshot(
+            ScrollView {
+                WindowSnapperSettingsView(
+                    module: ModuleRegistry.shared.windowSnapper,
+                    initialTab: .keyboard
                 )
                 .padding(22)
             },
             size: NSSize(width: 940, height: 1320),
             to: outURL.appendingPathComponent("module_window_snapper_shortcuts.png")
+        )
+        saveViewSnapshot(
+            ScrollView {
+                WindowSnapperSettingsView(
+                    module: ModuleRegistry.shared.windowSnapper,
+                    initialTab: .general,
+                    showFineTuning: true
+                )
+                .padding(22)
+            },
+            size: NSSize(width: 940, height: 1500),
+            to: outURL.appendingPathComponent("module_window_snapper_fine_tuning.png")
+        )
+        configManager.config.windowSnapper.keyboardSnappingEnabled = false
+        saveViewSnapshot(
+            ScrollView {
+                WindowSnapperSettingsView(
+                    module: ModuleRegistry.shared.windowSnapper,
+                    initialTab: .keyboard
+                )
+                .padding(22)
+            },
+            size: NSSize(width: 940, height: 520),
+            to: outURL.appendingPathComponent("module_window_snapper_keyboard_off.png")
         )
         configManager.config.windowSnapper = prevWindowSnapper
 

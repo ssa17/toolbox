@@ -209,7 +209,7 @@ struct MacOSTilingTipBanner: View {
         Button(MacOSTilingTip.settingsButtonTitle) {
             WindowSnapperModule.openDesktopAndDockSettings()
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.toolboxSecondary)
         .controlSize(.regular)
         .fixedSize()
         .pointerCursor()

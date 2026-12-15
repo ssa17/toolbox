@@ -1611,31 +1611,57 @@ typealias ToolboxSwitchToggleStyle = StatusBarSwitchToggleStyle
 struct StatusBarSwitchToggleStyle: ToggleStyle {
     var onColor: Color = .green
 
-    @Environment(\.isEnabled) private var isEnabled
-
     func makeBody(configuration: Configuration) -> some View {
+        StatusBarSwitchToggleBody(configuration: configuration, onColor: onColor)
+    }
+}
+
+@MainActor
+private final class SwitchToggleHoverState: ObservableObject {
+    @Published var isHovered = false
+}
+
+private struct StatusBarSwitchToggleBody: View {
+    let configuration: ToggleStyleConfiguration
+    let onColor: Color
+
+    @Environment(\.isEnabled) private var isEnabled
+    @StateObject private var hoverState = SwitchToggleHoverState()
+
+    var body: some View {
         let trackColor = ToolboxTheme.switchTrackColor(for: onColor)
+        let isHovered = isEnabled && hoverState.isHovered
 
         Button {
             configuration.isOn.toggle()
         } label: {
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                 Capsule()
-                    .fill(configuration.isOn ? trackColor : Color.primary.opacity(0.16))
+                    .fill(
+                        configuration.isOn
+                            ? trackColor
+                            : Color.primary.opacity(isHovered ? 0.22 : 0.16)
+                    )
+                    .overlay(
+                        Capsule()
+                            .fill(Color.white.opacity(configuration.isOn && isHovered ? 0.08 : 0))
+                    )
                     .overlay(
                         Capsule()
                             .strokeBorder(
-                                configuration.isOn ? trackColor.opacity(0.45) : Color.primary.opacity(0.24),
-                                lineWidth: 1
+                                configuration.isOn
+                                    ? Color.white.opacity(isHovered ? 0.28 : 0.14)
+                                    : Color.primary.opacity(isHovered ? 0.34 : 0.22),
+                                lineWidth: 0.9
                             )
                     )
                     .frame(width: 34, height: 19)
 
                 Circle()
-                    .fill(configuration.isOn ? Color.white : Color.white.opacity(0.86))
+                    .fill(configuration.isOn ? Color.white : Color.white.opacity(isHovered ? 0.95 : 0.88))
                     .overlay(
                         Circle()
-                            .strokeBorder(Color.black.opacity(0.14), lineWidth: 0.5)
+                            .strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5)
                     )
                     .shadow(color: .black.opacity(0.32), radius: 1.5, x: 0, y: 0.5)
                     .frame(width: 15, height: 15)
@@ -1643,12 +1669,17 @@ struct StatusBarSwitchToggleStyle: ToggleStyle {
             }
             .padding(.horizontal, 3)
             .padding(.vertical, 3)
-            .opacity(isEnabled ? 1.0 : 0.45)
+            .opacity(isEnabled ? 1.0 : 0.42)
             .contentShape(Rectangle())
             .animation(.easeInOut(duration: 0.16), value: configuration.isOn)
+            .animation(.easeOut(duration: 0.12), value: isHovered)
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
+        .onHover { hoverState.isHovered = isEnabled && $0 }
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled { hoverState.isHovered = false }
+        }
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
@@ -1687,37 +1718,23 @@ enum ToolboxProminentTone: CaseIterable, Equatable, Sendable {
 
 /// Crisp dark-mode destructive button style so red destructive actions stay clearly visible.
 struct ToolboxDestructiveButtonStyle: ButtonStyle {
+    var isSquare: Bool = false
+
     func makeBody(configuration: Configuration) -> some View {
-        ToolboxDestructiveButtonBody(configuration: configuration)
+        ToolboxDestructiveButtonBody(configuration: configuration, isSquare: isSquare)
     }
 }
 
 private struct ToolboxDestructiveButtonBody: View {
     let configuration: ButtonStyleConfiguration
+    let isSquare: Bool
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var controlSize
     @StateObject private var hoverState = ProminentButtonHoverState()
 
-    private var metrics: (font: ToolboxFont, hPad: CGFloat, vPad: CGFloat, radius: CGFloat) {
-        switch controlSize {
-        case .mini:
-            return (.system(size: 11, weight: .semibold), 8, 2, 5)
-        case .small:
-            return (.caption.weight(.semibold), 10, 3.5, 6)
-        case .regular:
-            return (.callout.weight(.semibold), 12, 4.0, 7)
-        case .large:
-            return (.callout.weight(.semibold), 14, 6.5, 8)
-        case .extraLarge:
-            return (.callout.weight(.semibold), 16, 8, 9)
-        @unknown default:
-            return (.callout.weight(.semibold), 12, 4.0, 7)
-        }
-    }
-
     var body: some View {
-        let m = metrics
+        let m = ToolboxButtonMetrics.forControlSize(controlSize, weight: .semibold)
         let shape = RoundedRectangle(cornerRadius: m.radius, style: .continuous)
         let isHovered = isEnabled && hoverState.isHovered
         let isPressed = isEnabled && configuration.isPressed
@@ -1727,8 +1744,8 @@ private struct ToolboxDestructiveButtonBody: View {
             .toolboxFont(m.font)
             .foregroundStyle(isEnabled ? redText : redText.opacity(0.45))
             .tint(redText)
-            .padding(.horizontal, m.hPad)
-            .padding(.vertical, m.vPad)
+            .padding(.horizontal, isSquare ? 0 : m.hPad)
+            .frame(minWidth: isSquare ? m.minHeight : nil, minHeight: m.minHeight)
             .background {
                 shape.fill(Color.red.opacity(isEnabled ? (isPressed ? 0.28 : (isHovered ? 0.22 : 0.14)) : 0.06))
             }
@@ -1739,6 +1756,8 @@ private struct ToolboxDestructiveButtonBody: View {
                 )
             )
             .contentShape(shape)
+            .scaleEffect(isPressed ? 0.98 : 1.0)
+            .animation(.easeOut(duration: 0.10), value: isPressed)
             .onHover { hoverState.isHovered = isEnabled && $0 }
             .onChange(of: isEnabled) { _, enabled in
                 if !enabled { hoverState.isHovered = false }
@@ -1749,6 +1768,10 @@ private struct ToolboxDestructiveButtonBody: View {
 extension ButtonStyle where Self == ToolboxDestructiveButtonStyle {
     static var toolboxDestructive: ToolboxDestructiveButtonStyle {
         ToolboxDestructiveButtonStyle()
+    }
+
+    static var toolboxDestructiveIcon: ToolboxDestructiveButtonStyle {
+        ToolboxDestructiveButtonStyle(isSquare: true)
     }
 }
 
@@ -1774,25 +1797,8 @@ private struct ToolboxProminentButtonBody: View {
     @Environment(\.controlSize) private var controlSize
     @StateObject private var hoverState = ProminentButtonHoverState()
 
-    private var metrics: (font: ToolboxFont, hPad: CGFloat, vPad: CGFloat, radius: CGFloat) {
-        switch controlSize {
-        case .mini:
-            return (.system(size: 11, weight: .semibold), 8, 2, 5)
-        case .small:
-            return (.caption.weight(.semibold), 10, 3.5, 6)
-        case .regular:
-            return (.callout.weight(.semibold), 12, 4.0, 7)
-        case .large:
-            return (.callout.weight(.semibold), 14, 6.5, 8)
-        case .extraLarge:
-            return (.callout.weight(.semibold), 16, 8, 9)
-        @unknown default:
-            return (.callout.weight(.semibold), 12, 4.0, 7)
-        }
-    }
-
     var body: some View {
-        let m = metrics
+        let m = ToolboxButtonMetrics.forControlSize(controlSize, weight: .semibold)
         let shape = RoundedRectangle(cornerRadius: m.radius, style: .continuous)
         let isHovered = isEnabled && hoverState.isHovered
         let isPressed = isEnabled && configuration.isPressed
@@ -1802,7 +1808,7 @@ private struct ToolboxProminentButtonBody: View {
             .foregroundStyle(isEnabled ? Color.white : Color.white.opacity(0.45))
             .tint(.white)
             .padding(.horizontal, m.hPad)
-            .padding(.vertical, m.vPad)
+            .frame(minHeight: m.minHeight)
             .background {
                 ZStack {
                     shape.fill(isEnabled ? tone.fillColor : tone.fillColor.opacity(0.32))
@@ -1829,6 +1835,8 @@ private struct ToolboxProminentButtonBody: View {
                 )
             )
             .contentShape(shape)
+            .scaleEffect(isPressed ? 0.98 : 1.0)
+            .animation(.easeOut(duration: 0.10), value: isPressed)
             .onHover { hoverState.isHovered = isEnabled && $0 }
             .onChange(of: isEnabled) { _, enabled in
                 if !enabled {
