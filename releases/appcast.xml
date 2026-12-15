@@ -3,18 +3,20 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.12</title>
-            <pubDate>Tue, 15 Dec 2026 20:32:57 +0000</pubDate>
-            <sparkle:version>1.6.12</sparkle:version>
-            <sparkle:shortVersionString>1.6.12</sparkle:shortVersionString>
+            <title>1.6.13</title>
+            <pubDate>Tue, 15 Dec 2026 23:37:37 +0000</pubDate>
+            <sparkle:version>1.6.13</sparkle:version>
+            <sparkle:shortVersionString>1.6.13</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
-### Fixed
-- **Window Snapper**: a large window snapped into a smaller zone now stays in the zone even if the app resizes it a moment later; Toolbox re-checks for about a second and puts it back, without fighting your own drags or clicks
+### Changed
+- **Window Snapper**: settings rebuilt around how you move windows: snapping-method cards with inline switches on **General**, all keyboard shortcuts on one page, and auto-apply on display connect in one place with a profile picker
+- **Window Snapper**: the dashboard pill and status menu stay compact: the active profile name no longer widens the dashboard card, and long profile names are ellipsized in the menu
+- **Interface**: crisper hover and press feedback on buttons and switches across Toolbox
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.12/Toolbox-1.6.12.zip" length="10875953" type="application/octet-stream" sparkle:edSignature="9hmDRAFVcZ5x6Zqfl8DkYiTR0M/Zs8+dYBVwLXaGHpd7rT29R2CmG5D4ujDaRC+SH8COJzt49hpJE3FFar5bCA=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.13/Toolbox-1.6.13.zip" length="10979499" type="application/octet-stream" sparkle:edSignature="gf3fUwDFJfOG/ZG8u24C6kWePqCRjZ4ueXFst7+Wv1x8XQxKBAd2sCCkkQHtCsxlei2K/hMEZ1BW9G19P95gCA=="/>
         </item>
     </channel>
 </rss>
