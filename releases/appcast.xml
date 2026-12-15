@@ -3,29 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.11</title>
-            <pubDate>Tue, 15 Dec 2026 01:08:05 +0000</pubDate>
-            <sparkle:version>1.6.11</sparkle:version>
-            <sparkle:shortVersionString>1.6.11</sparkle:shortVersionString>
+            <title>1.6.12</title>
+            <pubDate>Tue, 15 Dec 2026 20:32:57 +0000</pubDate>
+            <sparkle:version>1.6.12</sparkle:version>
+            <sparkle:shortVersionString>1.6.12</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
-### Added
-- **Keyboard Shortcuts**: a new hub page to search, filter, and edit every Toolbox shortcut, with a visual key map, per-feature resets, a **Changed** filter, and press-key-to-find; features that are off start collapsed with their shortcut shown in the header
-- **Toolbox**: a floating **Top** button at the bottom center of long pages (Dashboard, feature pages, Settings, Support, JSON Config) slides in and out as you scroll and tints on hover
-- **Window Snapper**: a one-click **Turn Off** button for the macOS tiling tip
-
-### Changed
-- **Updates**: the What's New dialog is redesigned with a version badge, grouped notes, and styled shortcut chips; an update prompt left open now switches to the newest version, and **Update & Relaunch** is the only confirmation needed
-- **Keep Awake**: changing the persistent duration while a session runs now applies immediately, and Persistent mode reliably restarts after sleep, display wake, unlock, or returning to your Mac
-
 ### Fixed
-- **Keyboard Shortcuts**: the page scrolls smoothly again; resetting shortcuts to defaults no longer clears custom commands, Window Snapper profiles, or custom zones; recording a shortcut already in use now captures it and shows what is using it
-- **Window Snapper**: the tiling tip is a calmer one-liner that only appears when it matters, its **Desktop & Dock Settings…** button brings System Settings to the front, and snapping a large window into a smaller zone now resizes it into the zone
-- **Clipboard**: ↑/↓ arrow keys scroll the detail preview when viewing a long copied item
+- **Window Snapper**: a large window snapped into a smaller zone now stays in the zone even if the app resizes it a moment later; Toolbox re-checks for about a second and puts it back, without fighting your own drags or clicks
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.11/Toolbox-1.6.11.zip" length="10855473" type="application/octet-stream" sparkle:edSignature="kyVxFr3h2mtHezE02USlApo9/lplIJY59FFXLa7g69XDfIg8DG9vdw0Lfq49zYahUXtXDaHPAk7HcaPNsl+qDg=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.12/Toolbox-1.6.12.zip" length="10875953" type="application/octet-stream" sparkle:edSignature="9hmDRAFVcZ5x6Zqfl8DkYiTR0M/Zs8+dYBVwLXaGHpd7rT29R2CmG5D4ujDaRC+SH8COJzt49hpJE3FFar5bCA=="/>
         </item>
     </channel>
 </rss>

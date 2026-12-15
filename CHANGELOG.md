@@ -9,6 +9,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.6.12] - 2026-12-15
+
 ### Fixed
 - **Window Snapper**: a large window snapped into a smaller zone now stays in the zone even if the app resizes it a moment later; Toolbox re-checks for about a second and puts it back, without fighting your own drags or clicks
 
