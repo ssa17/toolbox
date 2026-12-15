@@ -61,7 +61,7 @@ struct DashboardView: View {
             let gridSpacing = DashboardLayoutMetrics.gridSpacing(showDetails: showDetails)
             let rows = chunkedModules(dashboardModules, intoColumns: columnCount)
 
-            ScrollView {
+            ScrollViewWithTopButton { _ in
                 VStack(alignment: .leading, spacing: 18) {
                     headerBanner
 

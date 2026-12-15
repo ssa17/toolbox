@@ -53,8 +53,7 @@ struct ModuleDetailContainerView: View {
     }
 
     var body: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView {
+        ScrollViewWithTopButton { scrollProxy in
                 VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 14) {
@@ -296,15 +295,14 @@ struct ModuleDetailContainerView: View {
                 module.makeSettingsView()
             }
             .padding(22)
+            .onAppear {
+                handlePendingFocusIfNeeded(scrollProxy: scrollProxy)
+            }
+            .onChange(of: navState.pendingModuleFocus) { _, _ in
+                handlePendingFocusIfNeeded(scrollProxy: scrollProxy)
+            }
         }
         .id(module.id)
-        .onAppear {
-            handlePendingFocusIfNeeded(scrollProxy: scrollProxy)
-        }
-        .onChange(of: navState.pendingModuleFocus) { _, _ in
-            handlePendingFocusIfNeeded(scrollProxy: scrollProxy)
-        }
-        }
     }
 
     private func handlePendingFocusIfNeeded(scrollProxy: ScrollViewProxy) {

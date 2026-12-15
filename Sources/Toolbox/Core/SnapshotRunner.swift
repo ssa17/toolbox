@@ -818,6 +818,57 @@ enum SnapshotRunner {
             to: outURL.appendingPathComponent("shortcuts_hub.png")
         )
 
+        // Changed shortcuts: toolbar "Reset N Changed…" chip and per-feature Reset buttons.
+        let prevPortKillerShortcut = configManager.config.portKiller.shortcut
+        let prevWindowSnapperForHub = configManager.config.windowSnapper
+        configManager.config.portKiller.shortcut = ShortcutSpec(key: "j", modifiers: [.control, .option, .command])
+        configManager.config.windowSnapper.hotKeys.leftHalf = ShortcutSpec(key: "h", modifiers: [.control, .option, .command])
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navShortcuts),
+            size: NSSize(width: 940, height: 1200),
+            to: outURL.appendingPathComponent("shortcuts_hub_changed.png")
+        )
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navShortcuts),
+            size: NSSize(width: 820, height: 2600),
+            to: outURL.appendingPathComponent("shortcuts_hub_changed_minwidth.png")
+        )
+        configManager.config.portKiller.shortcut = prevPortKillerShortcut
+        configManager.config.windowSnapper = prevWindowSnapperForHub
+
+        // Scrolled down a long page: the floating Top button appears bottom-center.
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navShortcuts),
+            size: NSSize(width: 940, height: 900),
+            to: outURL.appendingPathComponent("shortcuts_hub_scrolled.png"),
+            prepare: { scrollMainScrollView(in: $0, by: 1400) }
+        )
+
+        // Every state of the Shortcuts page toolbar controls, plus the floating Top button.
+        let noop: () -> Void = {}
+        saveViewSnapshot(
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    HubToggleChip(title: "Hide Disabled", isOn: .constant(false), help: "")
+                    HubToggleChip(title: "Hide Disabled", isOn: .constant(true), help: "")
+                    HubToggleChip(title: "Hide Disabled", isOn: .constant(false), isEnabled: false, help: "")
+                }
+                HStack(spacing: 12) {
+                    HubButtonGroup(items: [
+                        .init(id: "e", title: "Expand All", systemImage: "rectangle.expand.vertical", isEnabled: true, help: "", action: noop),
+                        .init(id: "c", title: "Collapse All", systemImage: "rectangle.compress.vertical", isEnabled: false, help: "", action: noop)
+                    ])
+                    HubToolbarButton(title: "Reset 2 Changed…", systemImage: "arrow.counterclockwise", help: "", action: noop)
+                    HubToolbarButton(title: "Reset to Defaults", systemImage: "arrow.counterclockwise", isEnabled: false, help: "", action: noop)
+                }
+                ScrollToTopButton(action: noop)
+            }
+            .padding(24)
+            .background(Color(nsColor: .windowBackgroundColor)),
+            size: NSSize(width: 620, height: 200),
+            to: outURL.appendingPathComponent("shortcuts_hub_controls.png")
+        )
+
         saveViewSnapshot(
             ShortcutPickerPopover(
                 shortcut: configManager.config.clipboard.shortcut,
@@ -1428,6 +1479,12 @@ enum SnapshotRunner {
         )
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navSettings),
+            size: NSSize(width: 940, height: 900),
+            to: outURL.appendingPathComponent("settings_scrolled.png"),
+            prepare: { scrollMainScrollView(in: $0, by: 5000) }
+        )
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navSettings),
             size: NSSize(width: 820, height: 1920),
             to: outURL.appendingPathComponent("settings_minwidth.png")
         )
@@ -1770,7 +1827,25 @@ enum SnapshotRunner {
         macOSMajorVersion: 15
     )
 
-    private static func saveViewSnapshot<V: View>(_ view: V, size: NSSize, to url: URL) {
+    /// Scrolls the widest scroll view in `root` down by `offset` points, stopping at the bottom
+    /// (to snapshot mid-page UI such as the floating Top button).
+    private static func scrollMainScrollView(in root: NSView, by offset: CGFloat) {
+        func scrollViews(in view: NSView) -> [NSScrollView] {
+            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
+        }
+        guard let scrollView = scrollViews(in: root).max(by: { $0.frame.width < $1.frame.width }) else { return }
+        let clip = scrollView.contentView
+        let maxOffset = max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: 0, y: min(offset, maxOffset)))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    private static func saveViewSnapshot<V: View>(
+        _ view: V,
+        size: NSSize,
+        to url: URL,
+        prepare: ((NSView) -> Void)? = nil
+    ) {
         let darkWrapped = ZStack {
             Color(red: 0.145, green: 0.149, blue: 0.165)
             view
@@ -1795,6 +1870,14 @@ enum SnapshotRunner {
 
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.10))
         hosting.layoutSubtreeIfNeeded()
+
+        if let prepare {
+            prepare(hosting)
+            // Long enough for the floating Top button's spring (0.28s response) to settle
+            // before the bitmap is captured.
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.60))
+            hosting.layoutSubtreeIfNeeded()
+        }
 
         guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
             fputs("SnapshotRunner could not allocate bitmap rep for \(url.lastPathComponent)\n", stderr)

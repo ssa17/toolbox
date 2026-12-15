@@ -740,10 +740,10 @@ extension SelfTestRunner {
 
         cfg.portKiller.shortcut = ShortcutSpec(key: "j", modifiers: [.control, .option, .command])
         cfg.windowSnapper.hotKeys.leftHalf = ShortcutSpec(key: "h", modifiers: [.control, .option, .command])
-        ShortcutCatalog.resetAllShortcutsToDefaults(in: &cfg)
-        expect(cfg.portKiller.shortcut == PortKillerConfig().shortcut, "resetAllShortcutsToDefaults must restore Port Killer shortcut")
-        expect(cfg.windowSnapper.hotKeys.leftHalf == WindowSnapperHotKeys.toolboxSafe.leftHalf, "resetAllShortcutsToDefaults must restore Window Snapper leftHalf")
-        expect(cfg.portKiller.enabled && cfg.clipboard.enabled, "resetAllShortcutsToDefaults must preserve non-shortcut flags")
+        ShortcutCatalog.resetShortcutsToDefaults(in: &cfg)
+        expect(cfg.portKiller.shortcut == PortKillerConfig().shortcut, "resetShortcutsToDefaults must restore Port Killer shortcut")
+        expect(cfg.windowSnapper.hotKeys.leftHalf == WindowSnapperHotKeys.toolboxSafe.leftHalf, "resetShortcutsToDefaults must restore Window Snapper leftHalf")
+        expect(cfg.portKiller.enabled && cfg.clipboard.enabled, "resetShortcutsToDefaults must preserve non-shortcut flags")
     }
 
     static func testShortcutPickerCatalogAndConflicts() {

@@ -442,6 +442,15 @@ final class PointerCursorNSView: NSView {
         if view is PointerCursorNSView {
             return isPoint(ptInWindow, inside: view)
         }
+        // Prune branches that cannot contain the point before recursing. Without this the walk
+        // visits the whole view tree on every layout pass, which is expensive on long pages
+        // (e.g. the Keyboard Shortcuts hub) where layout runs on each scroll frame.
+        // Invariant: hover targets (PointerCursorNSView / HoverCursorProviderView) sit inside
+        // their ancestors' bounds once layout settles, so pruning cannot lose a settled hover.
+        // A target that briefly overflows an ancestor (e.g. mid move-transition) is missed
+        // only for the duration of that transient.
+        let localPt = view.convert(ptInWindow, from: nil)
+        guard view.bounds.contains(localPt) else { return false }
         for subview in view.subviews {
             if containsPointerCursorView(in: subview, atWindowPoint: ptInWindow) {
                 return true
@@ -455,6 +464,10 @@ final class PointerCursorNSView: NSView {
         if let provider = view as? HoverCursorProviderView, isPoint(ptInWindow, inside: provider) {
             return provider.customHoverCursor
         }
+        // Same bounds pruning as containsPointerCursorView: only descend into branches whose
+        // window-space bounds cover the point.
+        let localPt = view.convert(ptInWindow, from: nil)
+        guard view.bounds.contains(localPt) else { return nil }
         for subview in view.subviews {
             if let cursor = customHoverCursor(in: subview, atWindowPoint: ptInWindow) {
                 return cursor

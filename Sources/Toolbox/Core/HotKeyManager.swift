@@ -567,7 +567,14 @@ final class HotKeyManager: ObservableObject {
         return cachedUserSymbolicHotKeys[SymbolicHotKeyPair(keyCode: targetCode, modifiers: expectedCocoaMods)]
     }
 
+    /// The app's main menu is static for the session's lifetime, so cache menu-title lookups
+    /// per spec instead of walking the whole menu tree on every conflict check.
+    private static var mainMenuTitleCache: [ShortcutSpec: String?] = [:]
+
     private func matchingMainMenuItemTitle(for shortcut: ShortcutSpec) -> String? {
+        if let cached = Self.mainMenuTitleCache[shortcut] {
+            return cached
+        }
         guard let mainMenu = NSApp.mainMenu else { return nil }
         let targetKey = shortcut.key.lowercased()
         let targetLabel = shortcut.keyDisplayLabel.lowercased()
@@ -603,6 +610,8 @@ final class HotKeyManager: ObservableObject {
             return nil
         }
 
-        return search(menu: mainMenu)
+        let found = search(menu: mainMenu)
+        Self.mainMenuTitleCache[shortcut] = found
+        return found
     }
 }

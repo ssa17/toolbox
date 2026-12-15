@@ -121,7 +121,7 @@ struct SupportView: View {
 
     var body: some View {
         ZStack {
-            ScrollView {
+            ScrollViewWithTopButton { _ in
                 VStack(alignment: .leading, spacing: 22) {
                     heroCard
                     donateSection

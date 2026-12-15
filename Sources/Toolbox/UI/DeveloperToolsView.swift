@@ -38,7 +38,7 @@ struct DeveloperToolsView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ScrollViewWithTopButton { _ in
             VStack(alignment: .leading, spacing: 20) {
                 headerCard
 

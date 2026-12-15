@@ -13,6 +13,7 @@ Instructions and conventions for human contributors and AI coding agents working
 
 - **Design System (`UI/Theme.swift`)**:
   - Group settings into calm, clearly separated `FeatureSection("TITLE", subtitle: ...)` blocks using `SettingRow` and `Divider()` between rows.
+  - Build long main-window pages on `ScrollViewWithTopButton` (`UI/ScrollToTopButton.swift`) instead of a bare `ScrollView`, so they get the floating **Top** button; it hands you the `ScrollViewProxy` for anchor jumps.
   - Apply `.pointerCursor()` to every interactive element (`Button`, `Toggle`, `Picker`, `Stepper`, `Menu`, clickable cards, popover rows) so hover feedback works consistently across windows and popovers.
 - **Navigation (`UI/MainWindowController.swift`)**:
   - The sidebar toggle (`sidebar.left`) stays fixed in the top-left window toolbar right beside the traffic lights.

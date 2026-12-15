@@ -11,13 +11,18 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Added
 - **Window Snapper** — the macOS tiling tip has a **Turn Off** button that switches off macOS's own drag tiling in one click (turn it back on in Desktop & Dock › Windows)
+- **Toolbox**: long pages (Dashboard, feature pages, Keyboard Shortcuts, Settings, Support, JSON Config) show a **Top** button at the bottom center once you scroll down; it slides in and out of view and tints on hover
+- **Shortcuts** — a **Changed** filter lists shortcuts you've changed from their defaults, a **Reset** button at the top of the page puts them all back, and each feature card has its own **Reset** button when its shortcuts have changed
 
 ### Changed
+- **Shortcuts** — on the Keyboard Shortcuts page, features that are off start collapsed and show their shortcut in the header (Toolbox remembers which you open or close), and **Expand All / Collapse All** and **Hide Disabled** are clearer buttons
 - **Update Dialog** — redesigned the What's New update dialog with a version transition badge, section-grouped release notes (Added, Changed, Fixed), styled keyboard-shortcut chips, and a taller scrollable notes card with a GitHub release-notes link in the footer
 - **Keep Awake** — changing the persistent duration while a session is running now applies immediately
 - **Window Snapper** — the macOS window tiling warning is now a short, calmer tip that no longer looks like a permission request; the Dashboard and the Window Snapper page show the same one, and it goes away on its own once tiling is off
 
 ### Fixed
+- **Shortcuts**: scrolling the Keyboard Shortcuts page is smooth again; the page no longer stutters while scrolling or when the **Top** button appears and disappears
+- **Shortcuts** — resetting shortcuts to defaults no longer clears the shortcuts on your own custom commands, Window Snapper profiles, and custom zones
 - **Window Snapper** — the macOS window tiling tip no longer appears on the Window Snapper page while Window Snapper is off (it now matches the Dashboard), and its **Desktop & Dock Settings…** button brings System Settings to the front even when it's already open
 - **Window Snapper** — snapping a large window into a smaller zone (for example a big Ghostty window to the bottom-right quarter) now resizes it into the zone instead of wrongly reporting that the app hit its minimum size
 - **Shortcuts** — recording a shortcut that's already in use now captures it and shows what's using it, instead of running that shortcut's action (macOS shortcuts like Spotlight, other apps' hotkeys, Call Controls, and the Window Switcher trigger all pause while you record)

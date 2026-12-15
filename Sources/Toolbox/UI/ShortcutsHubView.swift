@@ -1,113 +1,5 @@
 import AppKit
-import Carbon
 import SwiftUI
-
-enum ShortcutsHubFilter: String, CaseIterable, Identifiable {
-    case all = "All"
-    case active = "Active"
-    case unassigned = "Unassigned"
-    case conflicts = "Conflicts"
-
-    var id: String { rawValue }
-}
-
-enum KeyMapModifierFamily: String, CaseIterable, Identifiable {
-    case toolboxChord = "⌃ ⌥ ⌘"
-    case optionCommand = "⌥ ⌘"
-    case shiftCommand = "⇧ ⌘"
-    case classicHyper = "⌃ ⌥ ⇧ ⌘"
-
-    var id: String { rawValue }
-
-    var modifiers: [KeyModifier] {
-        switch self {
-        case .toolboxChord: return [.control, .option, .command]
-        case .optionCommand: return [.option, .command]
-        case .shiftCommand: return [.shift, .command]
-        case .classicHyper: return [.control, .option, .shift, .command]
-        }
-    }
-}
-
-@MainActor
-private final class ShortcutsHubUIState: ObservableObject {
-    @Published var searchQuery: String = ""
-    @Published var filter: ShortcutsHubFilter = .all
-    @Published var hideDisabledFeatures: Bool = false
-    @Published var isKeyMapExpanded: Bool = false
-    @Published var selectedKeyMapFamily: KeyMapModifierFamily = .toolboxChord
-    @Published var collapsedModuleIDs: Set<String> = []
-    @Published var expandedSecondaryModules: Set<String> = []
-    @Published var highlightedDescriptorID: String? = nil
-    @Published var isPressKeyToFindActive: Bool = false
-    @Published var lastFoundShortcut: ShortcutSpec? = nil
-    @Published var showingResetAllConfirmation: Bool = false
-
-    private var keyFindMonitor: Any?
-    private var highlightClearTask: Task<Void, Never>?
-
-    func togglePressKeyToFind(onCaptured: @escaping (ShortcutSpec) -> Void) {
-        if isPressKeyToFindActive {
-            stopPressKeyToFind()
-        } else {
-            startPressKeyToFind(onCaptured: onCaptured)
-        }
-    }
-
-    func startPressKeyToFind(onCaptured: @escaping (ShortcutSpec) -> Void) {
-        stopPressKeyToFind()
-        isPressKeyToFindActive = true
-        HotKeyManager.shared.setSuspendedForRecording(true)
-
-        keyFindMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            guard let self, self.isPressKeyToFindActive else { return event }
-            let mods = ShortcutRecorderCoordinator.mergedModifiers(eventFlags: event.modifierFlags)
-
-            if event.keyCode == UInt16(kVK_Escape) && mods.isEmpty {
-                self.stopPressKeyToFind()
-                return nil
-            }
-
-            guard let keyName = ShortcutSpec.keyName(for: event.keyCode) else {
-                NSSound.beep()
-                return nil
-            }
-
-            let captured = ShortcutSpec(key: keyName, modifiers: mods)
-            guard !mods.isEmpty || captured.isFunctionKey else {
-                NSSound.beep()
-                return nil
-            }
-
-            self.stopPressKeyToFind()
-            onCaptured(captured)
-            return nil
-        }
-    }
-
-    func stopPressKeyToFind() {
-        if let keyFindMonitor {
-            NSEvent.removeMonitor(keyFindMonitor)
-            self.keyFindMonitor = nil
-        }
-        if isPressKeyToFindActive {
-            isPressKeyToFindActive = false
-            HotKeyManager.shared.setSuspendedForRecording(false)
-        }
-    }
-
-    func flashHighlight(for descriptorID: String) {
-        highlightClearTask?.cancel()
-        highlightedDescriptorID = descriptorID
-        highlightClearTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1.4))
-            guard !Task.isCancelled else { return }
-            if self?.highlightedDescriptorID == descriptorID {
-                self?.highlightedDescriptorID = nil
-            }
-        }
-    }
-}
 
 struct ShortcutsHubView: View {
     @ObservedObject var navState: NavigationState
@@ -122,11 +14,16 @@ struct ShortcutsHubView: View {
         let id: String
         let module: any ToolboxModule
         let descriptors: [ShortcutDescriptor]
+        /// Built-in shortcuts in this feature (filtered or not) that differ from their defaults.
+        let changedCount: Int
+        /// Whether the feature is on (the same state its badge and the sidebar dot show).
+        let isFeatureOn: Bool
     }
 
     private func computeFilteredFeatureGroups(
         from descriptors: [ShortcutDescriptor],
         conflicts: Set<String>,
+        changed: Set<String>,
         config cfg: ToolboxConfig
     ) -> [FeatureGroup] {
         let query = uiState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -146,6 +43,8 @@ struct ShortcutsHubView: View {
                     break
                 case .active:
                     guard descriptor.isModuleEnabled(cfg) && !shortcut.isEmpty else { return false }
+                case .changed:
+                    guard changed.contains(descriptor.id) else { return false }
                 case .unassigned:
                     guard shortcut.isEmpty else { return false }
                 case .conflicts:
@@ -161,7 +60,13 @@ struct ShortcutsHubView: View {
             }
 
             guard !matching.isEmpty else { return nil }
-            return FeatureGroup(id: module.id, module: module, descriptors: matching)
+            return FeatureGroup(
+                id: module.id,
+                module: module,
+                descriptors: matching,
+                changedCount: moduleDescriptors.filter { changed.contains($0.id) }.count,
+                isFeatureOn: module.isEnabled(in: cfg)
+            )
         }
     }
 
@@ -172,35 +77,38 @@ struct ShortcutsHubView: View {
         let activeCount = descriptors.reduce(0) { count, d in
             count + (d.isModuleEnabled(cfg) && !d.read(cfg).isEmpty ? 1 : 0)
         }
-        let groups = computeFilteredFeatureGroups(from: descriptors, conflicts: conflicts, config: cfg)
+        let changed = Set(descriptors.filter { ShortcutCatalog.isChanged($0, in: cfg) }.map(\.id))
+        let groups = computeFilteredFeatureGroups(
+            from: descriptors,
+            conflicts: conflicts,
+            changed: changed,
+            config: cfg
+        )
 
-        ScrollViewReader { scrollProxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    headerBanner(
-                        activeCount: activeCount,
-                        conflicts: conflicts,
-                        descriptors: descriptors,
-                        scrollProxy: scrollProxy
-                    )
+        ScrollViewWithTopButton { scrollProxy in
+            VStack(alignment: .leading, spacing: 20) {
+                headerBanner(
+                    activeCount: activeCount,
+                    conflicts: conflicts,
+                    descriptors: descriptors,
+                    scrollProxy: scrollProxy
+                )
 
-                    searchAndFilterBar(
-                        descriptors: descriptors,
-                        groups: groups,
-                        scrollProxy: scrollProxy
-                    )
+                searchAndFilterBar(
+                    descriptors: descriptors,
+                    groups: groups,
+                    changedCount: changed.count,
+                    scrollProxy: scrollProxy
+                )
 
-                    CapsLockHyperKeySectionView()
-                        .id(ShortcutsHubAnchor.hyperKey.rawValue)
+                CapsLockHyperKeySectionView()
+                    .id(ShortcutsHubAnchor.hyperKey.rawValue)
 
-                    visualKeyMapSection(descriptors: descriptors, scrollProxy: scrollProxy)
+                visualKeyMapSection(descriptors: descriptors, scrollProxy: scrollProxy)
 
-                    featureGroupsSection(groups: groups)
-
-                    footerSection
-                }
-                .padding(22)
+                featureGroupsSection(groups: groups)
             }
+            .padding(22)
             .onAppear {
                 handlePendingShortcutsAnchor(scrollProxy: scrollProxy)
             }
@@ -211,22 +119,35 @@ struct ShortcutsHubView: View {
                 uiState.stopPressKeyToFind()
             }
         }
-        .alert("Reset All Shortcuts to Defaults?", isPresented: $uiState.showingResetAllConfirmation) {
+        .alert(
+            uiState.pendingReset?.title ?? "",
+            isPresented: Binding(
+                get: { uiState.pendingReset != nil },
+                set: { if !$0 { uiState.pendingReset = nil } }
+            ),
+            presenting: uiState.pendingReset
+        ) { request in
             Button("Cancel", role: .cancel) {}
-            Button("Reset All Shortcuts", role: .destructive) {
-                var next = configManager.config
-                ShortcutCatalog.resetAllShortcutsToDefaults(in: &next)
-                configManager.config = next
-                uiState.lastFoundShortcut = nil
-                HUDToast.shared.show(
-                    title: "All Toolbox shortcuts reset to defaults",
-                    symbol: "arrow.counterclockwise",
-                    tint: .blue
-                )
+            Button("Reset", role: .destructive) {
+                performReset(request)
             }
-        } message: {
-            Text("This restores every module's keyboard shortcut to its default binding without changing your other preferences.")
+        } message: { request in
+            Text(request.message)
         }
+    }
+
+    private func requestReset(_ scope: ShortcutsHubResetRequest.Scope) {
+        uiState.pendingReset = ShortcutsHubResetRequest.make(scope: scope, config: configManager.config)
+    }
+
+    private func performReset(_ request: ShortcutsHubResetRequest) {
+        var next = configManager.config
+        guard ShortcutCatalog.resetShortcutsToDefaults(inModule: request.moduleID, in: &next) > 0 else { return }
+        configManager.config = next
+        if request.scope == .all {
+            uiState.lastFoundShortcut = nil
+        }
+        HUDToast.shared.show(title: request.doneToast, symbol: "arrow.counterclockwise", tint: .blue)
     }
 
     // MARK: - Header
@@ -293,12 +214,10 @@ struct ShortcutsHubView: View {
     private func searchAndFilterBar(
         descriptors: [ShortcutDescriptor],
         groups: [FeatureGroup],
+        changedCount: Int,
         scrollProxy: ScrollViewProxy
     ) -> some View {
-        let groupIDs = Set(groups.map(\.id))
-        let allCollapsed = !groupIDs.isEmpty && groupIDs.isSubset(of: uiState.collapsedModuleIDs)
-
-        return SectionCard {
+        SectionCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     HStack(spacing: 7) {
@@ -346,17 +265,7 @@ struct ShortcutsHubView: View {
                         .toolboxFont(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6.5)
-                        .background(
-                            uiState.isPressKeyToFindActive ? Color.indigo.opacity(0.22) : Color.primary.opacity(0.07),
-                            in: RoundedRectangle(cornerRadius: 8)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(
-                                    uiState.isPressKeyToFindActive ? Color.indigo : Color.primary.opacity(0.12),
-                                    lineWidth: 1
-                                )
-                        )
+                        .hubControlSurface(isActive: uiState.isPressKeyToFindActive)
                     }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
@@ -367,77 +276,109 @@ struct ShortcutsHubView: View {
                     foundShortcutBanner(found, descriptors: descriptors, scrollProxy: scrollProxy)
                 }
 
+                // What to show: the filter, plus hiding features that are off.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) {
-                        ToolboxSegmentedControl(
-                            options: ShortcutsHubFilter.allCases,
-                            selection: $uiState.filter,
-                            accentColor: .indigo,
-                            label: \.rawValue
-                        )
+                        filterControl
                         Spacer(minLength: 8)
-                        collapseAllButton(groupIDs: groupIDs, allCollapsed: allCollapsed)
-                        hideDisabledToggle
+                        hideDisabledChip(descriptors: descriptors)
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        ToolboxSegmentedControl(
-                            options: ShortcutsHubFilter.allCases,
-                            selection: $uiState.filter,
-                            accentColor: .indigo,
-                            label: \.rawValue
-                        )
-                        HStack(spacing: 12) {
-                            collapseAllButton(groupIDs: groupIDs, allCollapsed: allCollapsed)
-                            Spacer(minLength: 8)
-                            hideDisabledToggle
-                        }
+                        filterControl
+                        hideDisabledChip(descriptors: descriptors)
                     }
+                }
+
+                // What to do: open or close every card, and reset to defaults.
+                HStack(spacing: 10) {
+                    expandCollapseGroup(groups: groups)
+                    Spacer(minLength: 8)
+                    resetToDefaultsButton(changedCount: changedCount)
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private func collapseAllButton(groupIDs: Set<String>, allCollapsed: Bool) -> some View {
-        if !groupIDs.isEmpty {
-            Button {
+    private var filterControl: some View {
+        ToolboxSegmentedControl(
+            options: ShortcutsHubFilter.allCases,
+            selection: $uiState.filter,
+            accentColor: .indigo,
+            label: \.rawValue
+        )
+    }
+
+    private func hideDisabledChip(descriptors: [ShortcutDescriptor]) -> some View {
+        let cfg = configManager.config
+        let featureIDs = Set(descriptors.map(\.moduleID))
+        let offCount = registry.modules.filter { module in
+            module.id != "hyper_key" && featureIDs.contains(module.id) && !module.isEnabled(in: cfg)
+        }.count
+        let isOn = uiState.hideDisabledFeatures
+        let help: String = {
+            if isOn { return "Show disabled features again" }
+            if offCount == 0 { return "Every feature is on" }
+            return offCount == 1 ? "Hide the 1 feature that's off" : "Hide the \(offCount) features that are off"
+        }()
+        return HubToggleChip(
+            title: "Hide Disabled",
+            isOn: $uiState.hideDisabledFeatures,
+            isEnabled: isOn || offCount > 0,
+            help: help
+        )
+    }
+
+    private func expandCollapseGroup(groups: [FeatureGroup]) -> some View {
+        // Filters and searches always show every matching row, so collapsing does nothing then.
+        let isAvailable = !groups.isEmpty && !uiState.isShowingAllRows
+        let collapsedStates = groups.map { group in
+            ShortcutsHubCollapse.isCollapsed(
+                moduleID: group.id,
+                isFeatureOn: group.isFeatureOn,
+                choices: uiState.collapseChoices
+            )
+        }
+        let unavailableHelp = "Clear the search and pick All to expand or collapse features"
+        let groupIDs = groups.map(\.id)
+
+        return HubButtonGroup(items: [
+            HubButtonGroup.Item(
+                id: "expand",
+                title: "Expand All",
+                systemImage: "rectangle.expand.vertical",
+                isEnabled: isAvailable && collapsedStates.contains(true),
+                help: isAvailable ? "Open every feature" : unavailableHelp
+            ) {
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    if allCollapsed {
-                        uiState.collapsedModuleIDs.subtract(groupIDs)
-                    } else {
-                        uiState.collapsedModuleIDs.formUnion(groupIDs)
-                    }
+                    uiState.setCollapsed(false, moduleIDs: groupIDs)
                 }
-            } label: {
-                Label(
-                    allCollapsed ? "Expand All" : "Collapse All",
-                    systemImage: allCollapsed ? "chevron.down.square" : "chevron.right.square"
-                )
-                .toolboxFont(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4.5)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
-                )
+            },
+            HubButtonGroup.Item(
+                id: "collapse",
+                title: "Collapse All",
+                systemImage: "rectangle.compress.vertical",
+                isEnabled: isAvailable && collapsedStates.contains(false),
+                help: isAvailable ? "Close every feature" : unavailableHelp
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    uiState.setCollapsed(true, moduleIDs: groupIDs)
+                }
             }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .pointerCursor()
-        }
+        ])
     }
 
-    private var hideDisabledToggle: some View {
-        Toggle(isOn: $uiState.hideDisabledFeatures) {
-            Text("Hide disabled features")
-                .toolboxFont(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+    /// Always visible so it's easy to find; greyed out while every shortcut is on its default.
+    private func resetToDefaultsButton(changedCount: Int) -> some View {
+        let hasChanges = changedCount > 0
+        return HubToolbarButton(
+            title: hasChanges ? "Reset \(changedCount) Changed…" : "Reset to Defaults",
+            systemImage: "arrow.counterclockwise",
+            isEnabled: hasChanges,
+            help: hasChanges ? "Put changed shortcuts back to their defaults" : "Every shortcut is on its default"
+        ) {
+            requestReset(.all)
         }
-        .toggleStyle(.checkbox)
-        .pointerCursor()
     }
 
     private func foundShortcutBanner(
@@ -551,7 +492,7 @@ struct ShortcutsHubView: View {
                                 label: \.rawValue
                             )
                             Spacer(minLength: 8)
-                            keyMapLegend
+                            ShortcutsHubKeyMap.legend
                         }
 
                         VStack(alignment: .leading, spacing: 8) {
@@ -561,7 +502,7 @@ struct ShortcutsHubView: View {
                                 accentColor: .indigo,
                                 label: \.rawValue
                             )
-                            keyMapLegend
+                            ShortcutsHubKeyMap.legend
                         }
                     }
 
@@ -571,61 +512,12 @@ struct ShortcutsHubView: View {
         }
     }
 
-    private var keyMapLegend: some View {
-        HStack(spacing: 10) {
-            legendItem(color: .indigo, label: "Assigned")
-            legendItem(color: .orange, label: "System")
-            legendItem(color: .secondary, label: "Available")
-        }
-    }
-
-    private func legendItem(color: Color, label: String) -> some View {
-        HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(color.opacity(0.28))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3)
-                        .strokeBorder(color.opacity(0.65), lineWidth: 0.75)
-                )
-                .frame(width: 10, height: 10)
-            Text(label)
-                .toolboxFont(.caption2)
-                .foregroundStyle(.secondary)
-        }
-    }
-
     private func keyMapGrid(
         descriptors: [ShortcutDescriptor],
         scrollProxy: ScrollViewProxy
     ) -> some View {
-        let rows: [[(key: String, label: String, weight: CGFloat)]] = [
-            [
-                ("1", "1", 1), ("2", "2", 1), ("3", "3", 1), ("4", "4", 1), ("5", "5", 1),
-                ("6", "6", 1), ("7", "7", 1), ("8", "8", 1), ("9", "9", 1), ("0", "0", 1),
-                ("-", "-", 1), ("=", "=", 1), ("delete", "⌫", 1.35)
-            ],
-            [
-                ("q", "Q", 1), ("w", "W", 1), ("e", "E", 1), ("r", "R", 1), ("t", "T", 1),
-                ("y", "Y", 1), ("u", "U", 1), ("i", "I", 1), ("o", "O", 1), ("p", "P", 1),
-                ("[", "[", 1), ("]", "]", 1)
-            ],
-            [
-                ("a", "A", 1), ("s", "S", 1), ("d", "D", 1), ("f", "F", 1), ("g", "G", 1),
-                ("h", "H", 1), ("j", "J", 1), ("k", "K", 1), ("l", "L", 1), (";", ";", 1),
-                ("'", "'", 1), ("return", "↩", 1.4)
-            ],
-            [
-                ("z", "Z", 1), ("x", "X", 1), ("c", "C", 1), ("v", "V", 1), ("b", "B", 1),
-                ("n", "N", 1), ("m", "M", 1), (",", ",", 1), (".", ".", 1), ("/", "/", 1),
-                ("up", "↑", 1)
-            ],
-            [
-                ("space", "Space", 4.5), ("left", "←", 1), ("down", "↓", 1), ("right", "→", 1)
-            ]
-        ]
-
-        return VStack(spacing: 6) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+        VStack(spacing: 6) {
+            ForEach(Array(ShortcutsHubKeyMap.rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 5) {
                     ForEach(row, id: \.key) { item in
                         keycapCell(
@@ -666,7 +558,7 @@ struct ShortcutsHubView: View {
             Button {
                 jumpToDescriptor(owner, scrollProxy: scrollProxy)
             } label: {
-                keycapVisual(
+                ShortcutsHubKeyMap.keycap(
                     label: label,
                     weight: weight,
                     fill: accent.opacity(owner.isModuleEnabled(cfg) ? 0.24 : 0.12),
@@ -679,7 +571,7 @@ struct ShortcutsHubView: View {
             .help("\(owner.moduleName): \(owner.actionTitle) (\(spec.displayString))")
             .pointerCursor()
         } else if let systemDesc {
-            keycapVisual(
+            ShortcutsHubKeyMap.keycap(
                 label: label,
                 weight: weight,
                 fill: Color.orange.opacity(0.10),
@@ -697,7 +589,7 @@ struct ShortcutsHubView: View {
                     }
                 }
             } label: {
-                keycapVisual(
+                ShortcutsHubKeyMap.keycap(
                     label: label,
                     weight: weight,
                     fill: Color.primary.opacity(0.04),
@@ -712,27 +604,6 @@ struct ShortcutsHubView: View {
         }
     }
 
-    private func keycapVisual(
-        label: String,
-        weight: CGFloat,
-        fill: Color,
-        border: Color,
-        textColor: Color
-    ) -> some View {
-        Text(label)
-            .toolboxFont(.system(size: 11, weight: .semibold, design: .rounded))
-            .foregroundStyle(textColor)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
-            .layoutPriority(Double(weight))
-            .background(fill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(border, lineWidth: 0.75)
-            )
-    }
-
     // MARK: - Section 3: Feature-by-Feature Keybind Cards
 
     @ViewBuilder
@@ -743,9 +614,11 @@ struct ShortcutsHubView: View {
                     Image(systemName: "magnifyingglass")
                         .toolboxFont(.title3)
                         .foregroundStyle(.secondary)
-                    Text("No matching shortcuts")
+                    let nothingChanged = uiState.filter == .changed
+                        && uiState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Text(nothingChanged ? "No changed shortcuts" : "No matching shortcuts")
                         .toolboxFont(.callout.weight(.semibold))
-                    Text("Try clearing your search query or switching back to All shortcuts.")
+                    Text(nothingChanged ? "Every shortcut is on its default." : "Try clearing your search query or switching back to All shortcuts.")
                         .toolboxFont(.caption)
                         .foregroundStyle(.secondary)
                     if uiState.filter != .all || !uiState.searchQuery.isEmpty || uiState.hideDisabledFeatures {
@@ -763,7 +636,10 @@ struct ShortcutsHubView: View {
                 .padding(.vertical, 16)
             }
         } else {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // Eager VStack, not LazyVStack: lazy rows inside a ScrollView keep materializing
+            // mid-scroll and SwiftUI's height estimates make the content geometry shift under
+            // the gesture, which reads as choppy scrolling on this long, variable-height page.
+            VStack(alignment: .leading, spacing: 16) {
                 ForEach(groups) { group in
                     featureCard(for: group)
                 }
@@ -783,10 +659,11 @@ struct ShortcutsHubView: View {
             return .green
         }()
 
-        let forceExpanded = !uiState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || uiState.filter == .conflicts
-        let isCollapsed = !forceExpanded && uiState.collapsedModuleIDs.contains(module.id)
-        let boundCount = group.descriptors.filter { !$0.read(cfg).isEmpty }.count
+        let forceExpanded = uiState.isShowingAllRows
+        let isCollapsed = uiState.isCollapsed(moduleID: module.id, isFeatureOn: group.isFeatureOn)
+        let boundShortcuts = (group.descriptors.filter(\.isPrimary) + group.descriptors.filter { !$0.isPrimary })
+            .map { $0.read(cfg) }
+            .filter { !$0.isEmpty }
 
         let primary = group.descriptors.filter(\.isPrimary)
         let secondary = group.descriptors.filter { !$0.isPrimary }
@@ -798,12 +675,9 @@ struct ShortcutsHubView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Button {
+                        guard !forceExpanded else { return }
                         withAnimation(.easeInOut(duration: 0.16)) {
-                            if uiState.collapsedModuleIDs.contains(module.id) {
-                                uiState.collapsedModuleIDs.remove(module.id)
-                            } else {
-                                uiState.collapsedModuleIDs.insert(module.id)
-                            }
+                            uiState.setCollapsed(!isCollapsed, moduleIDs: [module.id])
                         }
                     } label: {
                         HStack(spacing: 10) {
@@ -822,16 +696,18 @@ struct ShortcutsHubView: View {
                                     .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
                             }
 
+                            // The name keeps its space first; the collapsed summary shrinks before it does.
                             Text(module.name)
                                 .toolboxFont(.headline)
                                 .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .layoutPriority(2)
 
                             StatusBadge(text: status, color: badgeColor)
 
                             if isCollapsed {
-                                Text("\(boundCount) bound")
-                                    .toolboxFont(.caption)
-                                    .foregroundStyle(.secondary)
+                                collapsedSummary(boundShortcuts)
+                                    .layoutPriority(1)
                             }
 
                             Spacer(minLength: 4)
@@ -840,7 +716,23 @@ struct ShortcutsHubView: View {
                     }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
-                    .pointerCursor()
+                    .pointerCursor(!forceExpanded)
+
+                    if group.changedCount > 0 {
+                        Button {
+                            requestReset(.feature(moduleID: module.id, name: module.name))
+                        } label: {
+                            Label("Reset", systemImage: "arrow.counterclockwise")
+                                .toolboxFont(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        .buttonStyle(.plain)
+                        .focusEffectDisabled()
+                        .help("Put \(module.name) shortcuts back to their defaults")
+                        .pointerCursor()
+                    }
 
                     Button {
                         navState.navigate(toModule: module.id, focusing: .shortcuts)
@@ -851,6 +743,8 @@ struct ShortcutsHubView: View {
                         }
                         .toolboxFont(.caption.weight(.semibold))
                         .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+                        .lineLimit(1)
+                        .fixedSize()
                     }
                     .buttonStyle(.plain)
                     .pointerCursor()
@@ -909,6 +803,36 @@ struct ShortcutsHubView: View {
         }
     }
 
+    /// What a collapsed card shows instead of its rows: its first shortcut, plus how many more.
+    @ViewBuilder
+    private func collapsedSummary(_ bound: [ShortcutSpec]) -> some View {
+        if let first = bound.first {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    ShortcutPill(shortcut: first)
+                    if bound.count > 1 {
+                        Text("+\(bound.count - 1)")
+                            .toolboxFont(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize()
+
+                Text("\(bound.count) set")
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+
+                EmptyView()
+            }
+        } else {
+            Text("Not set")
+                .toolboxFont(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
     private func descriptorRow(_ descriptor: ShortcutDescriptor, accentColor: Color) -> some View {
         let currentSpec = descriptor.read(configManager.config)
         let isHighlighted = uiState.highlightedDescriptorID == descriptor.id
@@ -930,23 +854,6 @@ struct ShortcutsHubView: View {
         }
         .toolboxRowHighlight(isHighlighted, color: accentColor)
         .id(descriptor.id)
-    }
-
-    // MARK: - Footer
-
-    private var footerSection: some View {
-        HStack {
-            Text("All shortcuts support one-click conflict resolution and instant defaults restore.")
-                .toolboxFont(.caption)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 12)
-            Button("Reset All Shortcuts to Defaults") {
-                uiState.showingResetAllConfirmation = true
-            }
-            .buttonStyle(.toolboxDestructive)
-            .pointerCursor()
-        }
-        .padding(.top, 4)
     }
 
     // MARK: - Helpers
@@ -992,7 +899,7 @@ struct ShortcutsHubView: View {
         if uiState.filter != .all && uiState.filter != .conflicts {
             uiState.filter = .all
         }
-        uiState.collapsedModuleIDs.remove(descriptor.moduleID)
+        uiState.setCollapsed(false, moduleIDs: [descriptor.moduleID])
         if !descriptor.isPrimary {
             uiState.expandedSecondaryModules.insert(descriptor.moduleID)
         }

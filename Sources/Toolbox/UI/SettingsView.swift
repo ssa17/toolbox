@@ -25,8 +25,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView {
+        ScrollViewWithTopButton { scrollProxy in
             VStack(alignment: .leading, spacing: 22) {
                 SectionCard(accentTint: ToolboxTheme.accentBlue) {
                     HStack(spacing: 14) {
@@ -287,29 +286,28 @@ struct SettingsView: View {
                 }
             }
             .padding(22)
-        }
-        .onAppear {
-            permissions.refresh()
-            handlePendingSettingsAnchor(scrollProxy: scrollProxy)
-        }
-        .onChange(of: navState.pendingSettingsAnchor) { _, _ in
-            handlePendingSettingsAnchor(scrollProxy: scrollProxy)
-        }
-        .sheet(isPresented: $developerMode.isPinPromptPresented) {
-            DeveloperPinPromptView(
-                onUnlocked: {
-                    HUDToast.shared.show(
-                        title: "Developer Tools unlocked",
-                        symbol: "wrench.and.screwdriver.fill",
-                        tint: .purple
-                    )
-                    MainWindowController.shared.show(destination: .developer(.updates))
-                },
-                onCancel: {
-                    developerMode.dismissPinPrompt()
-                }
-            )
-        }
+            .onAppear {
+                permissions.refresh()
+                handlePendingSettingsAnchor(scrollProxy: scrollProxy)
+            }
+            .onChange(of: navState.pendingSettingsAnchor) { _, _ in
+                handlePendingSettingsAnchor(scrollProxy: scrollProxy)
+            }
+            .sheet(isPresented: $developerMode.isPinPromptPresented) {
+                DeveloperPinPromptView(
+                    onUnlocked: {
+                        HUDToast.shared.show(
+                            title: "Developer Tools unlocked",
+                            symbol: "wrench.and.screwdriver.fill",
+                            tint: .purple
+                        )
+                        MainWindowController.shared.show(destination: .developer(.updates))
+                    },
+                    onCancel: {
+                        developerMode.dismissPinPrompt()
+                    }
+                )
+            }
         }
     }
 

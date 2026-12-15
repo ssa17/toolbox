@@ -420,7 +420,7 @@ private struct JSONTreeEditorView: View {
     @ObservedObject var editorState: ConfigEditorState
 
     var body: some View {
-        ScrollView {
+        ScrollViewWithTopButton { _ in
             VStack(alignment: .leading, spacing: 2) {
                 if let dict = root as? [String: Any] {
                     let keys = dict.keys.sorted()

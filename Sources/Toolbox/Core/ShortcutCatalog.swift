@@ -10,6 +10,9 @@ struct ShortcutDescriptor: Identifiable {
     let registrationKey: String?
     let isPrimary: Bool
     let defaultSpec: ShortcutSpec
+    /// Shortcuts on things the user made (custom commands, snap profiles, custom zones) have no
+    /// built-in default, so resetting to defaults leaves them alone.
+    var isUserCreated: Bool = false
     let conflictDisplayLabel: String
     let isModuleEnabled: (ToolboxConfig) -> Bool
     let participatesInConflicts: (ToolboxConfig, String?) -> Bool
@@ -157,6 +160,7 @@ enum ShortcutCatalog {
                 registrationKey: "custom_command.\(cmdID)",
                 isPrimary: true,
                 defaultSpec: defaultCommandsByID[cmdID] ?? .none,
+                isUserCreated: defaultCommandsByID[cmdID] == nil,
                 conflictDisplayLabel: "Custom Command '\(cmdName)'",
                 isModuleEnabled: { $0.customCommands.enabled && ($0.customCommands.commands.first(where: { $0.id == cmdID })?.enabled ?? false) },
                 participatesInConflicts: { cfg, _ in
@@ -291,6 +295,7 @@ enum ShortcutCatalog {
                 registrationKey: "window_snapper.profile.\(profileID)",
                 isPrimary: false,
                 defaultSpec: .none,
+                isUserCreated: true,
                 conflictDisplayLabel: "Window Snapper Profile '\(profileName)'",
                 isModuleEnabled: { $0.windowSnapper.enabled },
                 participatesInConflicts: snapProfileZoneParticipates,
@@ -319,6 +324,7 @@ enum ShortcutCatalog {
                     registrationKey: "window_snapper.zone.\(layoutID).\(zoneID)",
                     isPrimary: false,
                     defaultSpec: .none,
+                    isUserCreated: true,
                     conflictDisplayLabel: "Window Snapper Zone '\(zoneName)'",
                     isModuleEnabled: { $0.windowSnapper.enabled },
                     participatesInConflicts: snapProfileZoneParticipates,
@@ -366,11 +372,12 @@ enum ShortcutCatalog {
     static func inAppConflictDescription(
         for shortcut: ShortcutSpec,
         excludingSourceID: String?,
-        in config: ToolboxConfig
+        in config: ToolboxConfig,
+        descriptors: [ShortcutDescriptor]? = nil
     ) -> String? {
         guard !shortcut.isEmpty else { return nil }
         var matches: [String] = []
-        for descriptor in descriptors(in: config) {
+        for descriptor in descriptors ?? Self.descriptors(in: config) {
             guard descriptor.id != excludingSourceID,
                   descriptor.participatesInConflicts(config, excludingSourceID) else {
                 continue
@@ -427,10 +434,18 @@ enum ShortcutCatalog {
         hotKeyManager: HotKeyManager
     ) -> Set<String> {
         var conflicts = Set<String>()
-        for descriptor in descriptors(in: config) {
+        // Build the descriptor list once: the conflict check below used to rebuild the whole
+        // array per descriptor, making this O(N^2) on every body evaluation.
+        let descriptors = descriptors(in: config)
+        for descriptor in descriptors {
             let shortcut = descriptor.read(config)
             guard !shortcut.isEmpty, descriptor.participatesInConflicts(config, nil) else { continue }
-            if hotKeyManager.inAppConflictDescription(for: shortcut, excludingSourceID: descriptor.id, in: config) != nil {
+            if inAppConflictDescription(
+                for: shortcut,
+                excludingSourceID: descriptor.id,
+                in: config,
+                descriptors: descriptors
+            ) != nil {
                 conflicts.insert(descriptor.id)
                 continue
             }
@@ -456,11 +471,27 @@ enum ShortcutCatalog {
         }
     }
 
-    static func resetAllShortcutsToDefaults(in config: inout ToolboxConfig) {
-        let snapshot = descriptors(in: config)
-        for descriptor in snapshot {
+    /// True when a built-in shortcut no longer matches its default. User-created ones never count.
+    static func isChanged(_ descriptor: ShortcutDescriptor, in config: ToolboxConfig) -> Bool {
+        !descriptor.isUserCreated && descriptor.read(config) != descriptor.defaultSpec
+    }
+
+    /// Changed shortcuts, optionally limited to one feature.
+    static func changedDescriptors(inModule moduleID: String? = nil, in config: ToolboxConfig) -> [ShortcutDescriptor] {
+        descriptors(in: config).filter { descriptor in
+            (moduleID == nil || descriptor.moduleID == moduleID) && isChanged(descriptor, in: config)
+        }
+    }
+
+    /// Puts changed built-in shortcuts back to their defaults (all features, or one) and returns how
+    /// many it reset. Shortcuts on user-created commands, profiles, and zones are kept.
+    @discardableResult
+    static func resetShortcutsToDefaults(inModule moduleID: String? = nil, in config: inout ToolboxConfig) -> Int {
+        let changed = changedDescriptors(inModule: moduleID, in: config)
+        for descriptor in changed {
             descriptor.write(descriptor.defaultSpec, &config)
         }
+        return changed.count
     }
 
     private static func windowSnapperSubtitle(for action: WindowSnapperHotKeyAction) -> String {
