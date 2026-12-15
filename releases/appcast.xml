@@ -3,22 +3,29 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.10</title>
-            <pubDate>Wed, 09 Dec 2026 13:38:45 +0000</pubDate>
-            <sparkle:version>1.6.10</sparkle:version>
-            <sparkle:shortVersionString>1.6.10</sparkle:shortVersionString>
+            <title>1.6.11</title>
+            <pubDate>Tue, 15 Dec 2026 01:08:05 +0000</pubDate>
+            <sparkle:version>1.6.11</sparkle:version>
+            <sparkle:shortVersionString>1.6.11</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
+### Added
+- **Keyboard Shortcuts**: a new hub page to search, filter, and edit every Toolbox shortcut, with a visual key map, per-feature resets, a **Changed** filter, and press-key-to-find; features that are off start collapsed with their shortcut shown in the header
+- **Toolbox**: a floating **Top** button at the bottom center of long pages (Dashboard, feature pages, Settings, Support, JSON Config) slides in and out as you scroll and tints on hover
+- **Window Snapper**: a one-click **Turn Off** button for the macOS tiling tip
+
 ### Changed
-- **Window Snapper** — Workspace Profile Editor now uses a single primary **Save** button (removing **Save & Apply**), and active profiles keep a dedicated **Restore** button alongside **Apply** in both Settings and the menu bar popover
+- **Updates**: the What's New dialog is redesigned with a version badge, grouped notes, and styled shortcut chips; an update prompt left open now switches to the newest version, and **Update & Relaunch** is the only confirmation needed
+- **Keep Awake**: changing the persistent duration while a session runs now applies immediately, and Persistent mode reliably restarts after sleep, display wake, unlock, or returning to your Mac
 
 ### Fixed
-- **Window Snapper** — connecting an external monitor reliably triggers auto-apply Workspace Profiles even after lock/sleep transitions or rapid display reconfiguration bursts
-- **Window Snapper** — restoring a previous workspace preserves original window positions across re-applies, restores interleaved window layering, clamps windows from disconnected displays onto surviving screens, and retries cross-display placement
+- **Keyboard Shortcuts**: the page scrolls smoothly again; resetting shortcuts to defaults no longer clears custom commands, Window Snapper profiles, or custom zones; recording a shortcut already in use now captures it and shows what is using it
+- **Window Snapper**: the tiling tip is a calmer one-liner that only appears when it matters, its **Desktop & Dock Settings…** button brings System Settings to the front, and snapping a large window into a smaller zone now resizes it into the zone
+- **Clipboard**: ↑/↓ arrow keys scroll the detail preview when viewing a long copied item
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.10/Toolbox-1.6.10.zip" length="10593803" type="application/octet-stream" sparkle:edSignature="YahdcJ2l7LBoUtMUiA4v7coiLlRsneENz2z7JdiB32nrZfgITjg3EEPaTvErBwYF7+8M2L6ZfrM0q+e74+k+BA=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.11/Toolbox-1.6.11.zip" length="10855473" type="application/octet-stream" sparkle:edSignature="kyVxFr3h2mtHezE02USlApo9/lplIJY59FFXLa7g69XDfIg8DG9vdw0Lfq49zYahUXtXDaHPAk7HcaPNsl+qDg=="/>
         </item>
     </channel>
 </rss>

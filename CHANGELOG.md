@@ -9,27 +9,21 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.6.11] - 2026-12-15
+
 ### Added
-- **Window Snapper** — the macOS tiling tip has a **Turn Off** button that switches off macOS's own drag tiling in one click (turn it back on in Desktop & Dock › Windows)
-- **Toolbox**: long pages (Dashboard, feature pages, Keyboard Shortcuts, Settings, Support, JSON Config) show a **Top** button at the bottom center once you scroll down; it slides in and out of view and tints on hover
-- **Shortcuts** — a **Changed** filter lists shortcuts you've changed from their defaults, a **Reset** button at the top of the page puts them all back, and each feature card has its own **Reset** button when its shortcuts have changed
+- **Keyboard Shortcuts**: a new hub page to search, filter, and edit every Toolbox shortcut, with a visual key map, per-feature resets, a **Changed** filter, and press-key-to-find; features that are off start collapsed with their shortcut shown in the header
+- **Toolbox**: a floating **Top** button at the bottom center of long pages (Dashboard, feature pages, Settings, Support, JSON Config) slides in and out as you scroll and tints on hover
+- **Window Snapper**: a one-click **Turn Off** button for the macOS tiling tip
 
 ### Changed
-- **Shortcuts** — on the Keyboard Shortcuts page, features that are off start collapsed and show their shortcut in the header (Toolbox remembers which you open or close), and **Expand All / Collapse All** and **Hide Disabled** are clearer buttons
-- **Update Dialog** — redesigned the What's New update dialog with a version transition badge, section-grouped release notes (Added, Changed, Fixed), styled keyboard-shortcut chips, and a taller scrollable notes card with a GitHub release-notes link in the footer
-- **Keep Awake** — changing the persistent duration while a session is running now applies immediately
-- **Window Snapper** — the macOS window tiling warning is now a short, calmer tip that no longer looks like a permission request; the Dashboard and the Window Snapper page show the same one, and it goes away on its own once tiling is off
+- **Updates**: the What's New dialog is redesigned with a version badge, grouped notes, and styled shortcut chips; an update prompt left open now switches to the newest version, and **Update & Relaunch** is the only confirmation needed
+- **Keep Awake**: changing the persistent duration while a session runs now applies immediately, and Persistent mode reliably restarts after sleep, display wake, unlock, or returning to your Mac
 
 ### Fixed
-- **Shortcuts**: scrolling the Keyboard Shortcuts page is smooth again; the page no longer stutters while scrolling or when the **Top** button appears and disappears
-- **Shortcuts** — resetting shortcuts to defaults no longer clears the shortcuts on your own custom commands, Window Snapper profiles, and custom zones
-- **Window Snapper** — the macOS window tiling tip no longer appears on the Window Snapper page while Window Snapper is off (it now matches the Dashboard), and its **Desktop & Dock Settings…** button brings System Settings to the front even when it's already open
-- **Window Snapper** — snapping a large window into a smaller zone (for example a big Ghostty window to the bottom-right quarter) now resizes it into the zone instead of wrongly reporting that the app hit its minimum size
-- **Shortcuts** — recording a shortcut that's already in use now captures it and shows what's using it, instead of running that shortcut's action (macOS shortcuts like Spotlight, other apps' hotkeys, Call Controls, and the Window Switcher trigger all pause while you record)
-- **Clipboard**: ↑/↓ arrow keys now scroll the detail preview when viewing a long copied item, instead of doing nothing
-- **Updates**: an update prompt left open while a newer release ships now switches to the newest version, so you update once instead of twice
-- **Updates**: choosing **Update & Relaunch** is the only confirmation needed; Toolbox no longer asks you to restart again once the download finishes
-- **Keep Awake** — Persistent mode reliably restarts after wake, display wake, unlock, or returning to your Mac, and waking after sleeping longer than the set duration refreshes the timer instead of expiring immediately
+- **Keyboard Shortcuts**: the page scrolls smoothly again; resetting shortcuts to defaults no longer clears custom commands, Window Snapper profiles, or custom zones; recording a shortcut already in use now captures it and shows what is using it
+- **Window Snapper**: the tiling tip is a calmer one-liner that only appears when it matters, its **Desktop & Dock Settings…** button brings System Settings to the front, and snapping a large window into a smaller zone now resizes it into the zone
+- **Clipboard**: ↑/↓ arrow keys scroll the detail preview when viewing a long copied item
 
 ## [1.6.10] - 2026-12-09
 
