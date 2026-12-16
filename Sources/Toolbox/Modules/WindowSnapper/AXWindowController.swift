@@ -550,8 +550,9 @@ final class AXWindowController: @unchecked Sendable {
     @MainActor
     private static var activeSelfResizeTimer: Timer?
 
-    /// Bumped by every frame change of Toolbox's own windows, so a fit-dip preview still
-    /// queued behind an AppKit animation never overrides a newer snap or resize.
+    /// Bumped whenever Toolbox starts its own snap, drag move or resize of one of its windows,
+    /// so a fit-dip preview still queued behind an AppKit animation never overrides it.
+    /// A native resize doesn't bump it; the dip also checks the window's frame for that.
     @MainActor
     private static var selfFrameGeneration = 0
 
@@ -731,6 +732,23 @@ final class AXWindowController: @unchecked Sendable {
         return CGSize(width: max(windowMinSize.width, breakpoint), height: windowMinSize.height)
     }
 
+    /// Whether the next leg of Toolbox's own fit dip may run: nothing newer has started, and
+    /// the window is still where the last animation left it, so a resize you made in between
+    /// (which doesn't go through Toolbox) is never undone.
+    static func selfFitDipLegMayRun(
+        generation: Int,
+        currentGeneration: Int,
+        windowFrame: CGRect,
+        expectedFrame: CGRect,
+        tolerance: CGFloat = 2.0
+    ) -> Bool {
+        generation == currentGeneration
+            && abs(windowFrame.minX - expectedFrame.minX) <= tolerance
+            && abs(windowFrame.minY - expectedFrame.minY) <= tolerance
+            && abs(windowFrame.width - expectedFrame.width) <= tolerance
+            && abs(windowFrame.height - expectedFrame.height) <= tolerance
+    }
+
     /// Draws Toolbox's own window in to `probe`, then back out to `final`, one AppKit
     /// animation per leg. Stops if anything moved the window since the snap began.
     @MainActor
@@ -741,14 +759,24 @@ final class AXWindowController: @unchecked Sendable {
         legDuration: TimeInterval,
         generation: Int
     ) {
-        guard generation == selfFrameGeneration, let win = findSelfWindow(number: windowNumber) else { return }
+        guard let win = findSelfWindow(number: windowNumber),
+              selfFitDipLegMayRun(
+                  generation: generation, currentGeneration: selfFrameGeneration,
+                  windowFrame: win.frame, expectedFrame: final
+              )
+        else { return }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = legDuration
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             win.animator().setFrame(probe, display: true)
         }, completionHandler: {
             MainActor.assumeIsolated {
-                guard generation == selfFrameGeneration, let win = findSelfWindow(number: windowNumber) else { return }
+                guard let win = findSelfWindow(number: windowNumber),
+                      selfFitDipLegMayRun(
+                          generation: generation, currentGeneration: selfFrameGeneration,
+                          windowFrame: win.frame, expectedFrame: probe
+                      )
+                else { return }
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = legDuration
                     ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)

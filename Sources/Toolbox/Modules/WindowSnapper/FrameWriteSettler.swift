@@ -255,6 +255,8 @@ enum FrameWriteSettler {
         let probe = approachProbeFrame(for: target)
         move(latest, probe)
         let afterShrink = readFrame() ?? latest
+        // A newer snap took over during the move: leave the window to it, without waiting.
+        guard shouldContinue() else { return afterShrink }
         let shrunk = matchesTarget(afterShrink, probe)
             ? afterShrink
             : waitForFrame(

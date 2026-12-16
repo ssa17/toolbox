@@ -43,6 +43,8 @@ extension SelfTestRunner {
         private(set) var approachMoves = 0
         private(set) var animatedMoves = 0
         private(set) var now: TimeInterval = 0
+        /// Clock reading at the latest approach move.
+        private(set) var lastMoveAt: TimeInterval = 0
 
         init(frame: CGRect, stallHeight: CGFloat = 0, minSize: CGSize = .zero) {
             self.frame = frame
@@ -97,6 +99,7 @@ extension SelfTestRunner {
                     self.approachMoves += 1
                     if animated { self.animatedMoves += 1 }
                     self.move(to: to)
+                    self.lastMoveAt = self.now
                 } : nil,
                 forceApproach: forceApproach,
                 shouldContinue: shouldContinue,
@@ -476,6 +479,47 @@ extension SelfTestRunner {
             expectEqual(
                 cancelled.frame, FrameWriteSettler.approachProbeFrame(for: wideTarget),
                 "Superseded mid-approach: the window is not moved out to the old zone"
+            )
+
+            // Superseded while an app at its real minimum would still be settling: no wait at all.
+            let held = StallingResizeWindow(frame: fullWindow, minSize: CGSize(width: 960, height: 660))
+            held.write(target)
+            _ = held.settle(target: target, preSnapSize: fullWindow.size, shouldContinue: { held.approachMoves == 0 })
+            expectEqual(held.approachMoves, 1, "Precondition: the move in to the probe ran")
+            expectEqual(held.now, held.lastMoveAt, "A superseded approach returns without waiting for the app")
+        }
+
+        // 18b. Toolbox's own dip stops if anything moved its window between legs
+        do {
+            let expected = CGRect(x: 864, y: 33, width: 864, height: 508)
+            expect(
+                AXWindowController.selfFitDipLegMayRun(generation: 3, currentGeneration: 3, windowFrame: expected, expectedFrame: expected),
+                "The next leg runs when the window is where the last one left it"
+            )
+            expect(
+                AXWindowController.selfFitDipLegMayRun(
+                    generation: 3, currentGeneration: 3,
+                    windowFrame: expected.offsetBy(dx: 1, dy: -1), expectedFrame: expected
+                ),
+                "Sub-point rounding still counts as in place"
+            )
+            expect(
+                !AXWindowController.selfFitDipLegMayRun(generation: 3, currentGeneration: 4, windowFrame: expected, expectedFrame: expected),
+                "A newer Toolbox snap or resize stops the dip"
+            )
+            expect(
+                !AXWindowController.selfFitDipLegMayRun(
+                    generation: 3, currentGeneration: 3,
+                    windowFrame: CGRect(x: 864, y: 33, width: 864, height: 400), expectedFrame: expected
+                ),
+                "A native resize in between stops the dip, even to a smaller size"
+            )
+            expect(
+                !AXWindowController.selfFitDipLegMayRun(
+                    generation: 3, currentGeneration: 3,
+                    windowFrame: expected.offsetBy(dx: -40, dy: 0), expectedFrame: expected
+                ),
+                "So does moving the window"
             )
         }
 
