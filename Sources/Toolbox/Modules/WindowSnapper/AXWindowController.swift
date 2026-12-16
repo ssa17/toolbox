@@ -385,6 +385,9 @@ struct WindowSnapExecutionResult: Sendable {
     let appliedFrameAX: CGRect
     let clampedForMinSize: Bool
     let minSizeReported: CGSize?
+    /// The app would not shrink straight into the zone, so the window was made smaller first
+    /// and the zone written again (`FrameWriteSettler.approachProbeSize`).
+    var approachedFromBelow: Bool = false
 }
 
 final class AXWindowController: @unchecked Sendable {
@@ -547,10 +550,16 @@ final class AXWindowController: @unchecked Sendable {
     @MainActor
     private static var activeSelfResizeTimer: Timer?
 
+    /// Bumped by every frame change of Toolbox's own windows, so a fit-dip preview still
+    /// queued behind an AppKit animation never overrides a newer snap or resize.
+    @MainActor
+    private static var selfFrameGeneration = 0
+
     @MainActor
     static func cancelSelfResizeAnimationMainActor() {
         activeSelfResizeTimer?.invalidate()
         activeSelfResizeTimer = nil
+        selfFrameGeneration &+= 1
     }
 
     @MainActor
@@ -609,9 +618,11 @@ final class AXWindowController: @unchecked Sendable {
         windowNumber: Int?,
         targetFrameAX: CGRect,
         usableAXRect: CGRect,
-        animationSpeed: WindowAnimationSpeed = .off
+        animationSpeed: WindowAnimationSpeed = .off,
+        previewApproachDip: Bool = false
     ) -> WindowSnapExecutionResult? {
         cancelSelfResizeAnimationMainActor()
+        let generation = selfFrameGeneration
         guard let win = findSelfWindow(number: windowNumber) else { return nil }
         let primaryH = primaryScreenHeightMainActor()
         let minSize = (win.minSize.width > 0 || win.minSize.height > 0) ? win.minSize : nil
@@ -639,21 +650,49 @@ final class AXWindowController: @unchecked Sendable {
         )
         let finalAppKit = SnapGeometry.axToAppKit(finalFrame, primaryScreenHeight: primaryH)
 
+        // Developer preview of the fit dip. AppKit always gives Toolbox's own windows their
+        // size, so here the dip only ever plays as that preview.
+        let previewDip = previewApproachDip && !didClamp
+            && FrameWriteSettler.shouldPreviewApproach(preSnapSize: currentAX.size, target: finalFrame.size)
+        let probeAppKit = SnapGeometry.axToAppKit(
+            FrameWriteSettler.approachProbeFrame(
+                for: finalFrame,
+                minSize: selfFitDipProbeMinSize(windowMinSize: win.minSize, finalWidth: finalFrame.width)
+            ),
+            primaryScreenHeight: primaryH
+        )
+
         let duration = animationSpeed.snapDuration
         if animationSpeed.isAnimated && duration > 0 && delta > 3 {
-            NSAnimationContext.runAnimationGroup { ctx in
+            let windowNumber = win.windowNumber
+            let legDuration = animationSpeed.approachLegDuration
+            NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = duration
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 win.animator().setFrame(finalAppKit, display: true)
-            }
+            }, completionHandler: previewDip ? {
+                MainActor.assumeIsolated {
+                    Self.playSelfFitDipMainActor(
+                        windowNumber: windowNumber,
+                        probe: probeAppKit,
+                        final: finalAppKit,
+                        legDuration: legDuration,
+                        generation: generation
+                    )
+                }
+            } : nil)
             return WindowSnapExecutionResult(
                 appliedFrameAX: finalFrame,
                 clampedForMinSize: didClamp,
-                minSizeReported: minSize
+                minSizeReported: minSize,
+                approachedFromBelow: previewDip
             )
         }
 
         let targetAppKit = SnapGeometry.axToAppKit(targetFrameAX, primaryScreenHeight: primaryH)
+        if previewDip {
+            win.setFrame(probeAppKit, display: true)
+        }
         win.setFrame(targetAppKit, display: true)
 
         let actualAX = SnapGeometry.appKitToAX(win.frame, primaryScreenHeight: primaryH)
@@ -677,8 +716,46 @@ final class AXWindowController: @unchecked Sendable {
         return WindowSnapExecutionResult(
             appliedFrameAX: finalFrame,
             clampedForMinSize: didClamp,
-            minSizeReported: minSize
+            minSizeReported: minSize,
+            approachedFromBelow: previewDip
         )
+    }
+
+    /// Smallest size the fit dip may draw Toolbox's own window in to. Narrower than the main
+    /// window's compact-sidebar width, the whole page re-lays out mid-animation and the dip
+    /// stalls, so a window that ends at or above that width never dips below it.
+    @MainActor
+    static func selfFitDipProbeMinSize(windowMinSize: CGSize, finalWidth: CGFloat) -> CGSize {
+        let breakpoint = MainWindowController.compactSidebarBreakpoint
+        guard finalWidth >= breakpoint else { return windowMinSize }
+        return CGSize(width: max(windowMinSize.width, breakpoint), height: windowMinSize.height)
+    }
+
+    /// Draws Toolbox's own window in to `probe`, then back out to `final`, one AppKit
+    /// animation per leg. Stops if anything moved the window since the snap began.
+    @MainActor
+    private static func playSelfFitDipMainActor(
+        windowNumber: Int,
+        probe: NSRect,
+        final: NSRect,
+        legDuration: TimeInterval,
+        generation: Int
+    ) {
+        guard generation == selfFrameGeneration, let win = findSelfWindow(number: windowNumber) else { return }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = legDuration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            win.animator().setFrame(probe, display: true)
+        }, completionHandler: {
+            MainActor.assumeIsolated {
+                guard generation == selfFrameGeneration, let win = findSelfWindow(number: windowNumber) else { return }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = legDuration
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    win.animator().setFrame(final, display: true)
+                }
+            }
+        })
     }
 
     // MARK: - Asynchronous Public Dispatch
@@ -1261,6 +1338,7 @@ final class AXWindowController: @unchecked Sendable {
         targetDisplayFrameAX: CGRect?,
         animationSpeed: WindowAnimationSpeed = .off,
         entryStartFrameAX: CGRect? = nil,
+        previewApproachDip: Bool = false,
         completion: @escaping @MainActor (WindowSnapExecutionResult?) -> Void,
         onLateCorrection: (@MainActor (WindowSnapExecutionResult) -> Void)? = nil
     ) {
@@ -1273,7 +1351,8 @@ final class AXWindowController: @unchecked Sendable {
                         windowNumber: winNum,
                         targetFrameAX: targetFrame,
                         usableAXRect: usableAXRect,
-                        animationSpeed: animationSpeed
+                        animationSpeed: animationSpeed,
+                        previewApproachDip: previewApproachDip
                     )
                     completion(res)
                 }
@@ -1283,7 +1362,8 @@ final class AXWindowController: @unchecked Sendable {
                         windowNumber: winNum,
                         targetFrameAX: targetFrame,
                         usableAXRect: usableAXRect,
-                        animationSpeed: animationSpeed
+                        animationSpeed: animationSpeed,
+                        previewApproachDip: previewApproachDip
                     )
                     completion(res)
                 }
@@ -1309,7 +1389,8 @@ final class AXWindowController: @unchecked Sendable {
                     usableAXRect: usableAXRect,
                     sourceDisplayFrameAX: sourceDisplayFrameAX,
                     targetDisplayFrameAX: targetDisplayFrameAX,
-                    preSnapFrameAX: startFrame
+                    preSnapFrameAX: startFrame,
+                    previewApproach: previewApproachDip
                 )
                 self.watchLandingIfNeeded(
                     result,
@@ -1349,53 +1430,14 @@ final class AXWindowController: @unchecked Sendable {
                 abs(startFrame.width - targetFrame.width),
                 abs(startFrame.height - targetFrame.height)
             )
-            let isShrinking = targetFrame.width < startFrame.width - 1.0
-                || targetFrame.height < startFrame.height - 1.0
-
             if delta > 3 {
-                let startTime = CACurrentMediaTime()
-                let frameBudget: TimeInterval = 1.0 / 60.0
-                var lastAppliedRect = CGRect(
-                    x: round(startFrame.minX),
-                    y: round(startFrame.minY),
-                    width: round(startFrame.width),
-                    height: round(startFrame.height)
+                Self.runFrameAnimation(
+                    on: element,
+                    from: startFrame,
+                    to: targetFrame,
+                    duration: duration,
+                    isActive: { self.isAnimationTokenActive(token, for: pid) }
                 )
-
-                while true {
-                    guard self.isAnimationTokenActive(token, for: pid) else {
-                        Task { @MainActor in completion(nil) }
-                        return
-                    }
-                    let now = CACurrentMediaTime()
-                    let progress = CGFloat(min(1.0, max(0.0, (now - startTime) / duration)))
-                    if progress >= 1.0 {
-                        break
-                    }
-
-                    let stepRect = SnapGeometry.interpolatedRect(from: startFrame, to: targetFrame, progress: progress)
-                    if stepRect != lastAppliedRect {
-                        let ipcStart = CACurrentMediaTime()
-                        if isShrinking {
-                            _ = Self.setSizeAX(stepRect.size, on: element)
-                            _ = Self.setPositionAX(stepRect.origin, on: element)
-                        } else {
-                            _ = Self.setPositionAX(stepRect.origin, on: element)
-                            _ = Self.setSizeAX(stepRect.size, on: element)
-                        }
-                        let ipcElapsed = CACurrentMediaTime() - ipcStart
-                        lastAppliedRect = stepRect
-                        if ipcElapsed >= 0.085 {
-                            break
-                        }
-                    }
-
-                    let stepDuration = CACurrentMediaTime() - now
-                    let sleepTime = frameBudget - stepDuration
-                    if sleepTime > 0.002 {
-                        Thread.sleep(forTimeInterval: min(sleepTime, 0.016))
-                    }
-                }
             }
 
             guard self.isAnimationTokenActive(token, for: pid) else {
@@ -1403,6 +1445,7 @@ final class AXWindowController: @unchecked Sendable {
                 return
             }
             let currentAfterAnim = Self.copyFrameAX(of: element) ?? startFrame
+            let approachDuration = animationSpeed.approachLegDuration
             let result = Self.applyFrameSequenceSync(
                 to: element,
                 currentFrameAX: currentAfterAnim,
@@ -1410,7 +1453,10 @@ final class AXWindowController: @unchecked Sendable {
                 usableAXRect: usableAXRect,
                 sourceDisplayFrameAX: sourceDisplayFrameAX,
                 targetDisplayFrameAX: targetDisplayFrameAX,
-                preSnapFrameAX: startFrame
+                preSnapFrameAX: startFrame,
+                approachDuration: approachDuration,
+                previewApproach: previewApproachDip,
+                shouldContinue: { self.isAnimationTokenActive(token, for: pid) }
             )
             self.watchLandingIfNeeded(
                 result,
@@ -1419,6 +1465,7 @@ final class AXWindowController: @unchecked Sendable {
                 token: token,
                 targetFrameAX: targetFrame,
                 usableAXRect: usableAXRect,
+                approachDuration: approachDuration,
                 onLateCorrection: onLateCorrection
             )
             Task { @MainActor in
@@ -1436,6 +1483,8 @@ final class AXWindowController: @unchecked Sendable {
         let targetFrameAX: CGRect
         let usableAXRect: CGRect
         let plan: FrameWriteSettler.WatchPlan
+        /// Animates a re-snap's dip like the snap itself (0 when snaps aren't animated).
+        let approachDuration: TimeInterval
         let start: DispatchTime
         let startUptime: TimeInterval
         var reapplies: Int
@@ -1454,6 +1503,7 @@ final class AXWindowController: @unchecked Sendable {
         token: UInt64,
         targetFrameAX: CGRect,
         usableAXRect: CGRect,
+        approachDuration: TimeInterval = 0,
         onLateCorrection: (@MainActor (WindowSnapExecutionResult) -> Void)?
     ) {
         guard let result, pid != 0, !result.clampedForMinSize,
@@ -1468,6 +1518,7 @@ final class AXWindowController: @unchecked Sendable {
             targetFrameAX: targetFrameAX,
             usableAXRect: usableAXRect,
             plan: plan,
+            approachDuration: approachDuration,
             start: .now(),
             startUptime: ProcessInfo.processInfo.systemUptime,
             reapplies: 0,
@@ -1517,6 +1568,7 @@ final class AXWindowController: @unchecked Sendable {
                 currentFrameAX: current,
                 targetFrameAX: watch.targetFrameAX,
                 usableAXRect: watch.usableAXRect,
+                approachDuration: watch.approachDuration,
                 shouldContinue: { self.isAnimationTokenActive(watch.token, for: watch.pid) }
             ) else {
                 return
@@ -2267,6 +2319,65 @@ final class AXWindowController: @unchecked Sendable {
         return result
     }
 
+    // MARK: - Frame Animation
+
+    /// Writes interpolated frames (easeOutCubic, about 60 per second) from `start` to `end`
+    /// over `duration`, on the calling background queue. Shrinking steps write size before
+    /// position and growing steps the reverse, so the window never overhangs its path. Stops
+    /// when `isActive` turns false (returns false), and gives up animating, leaving the exact
+    /// final write to the caller, once the app takes 85 ms or more to answer one step.
+    @discardableResult
+    static func runFrameAnimation(
+        on element: AXUIElement,
+        from start: CGRect,
+        to end: CGRect,
+        duration: TimeInterval,
+        isActive: () -> Bool
+    ) -> Bool {
+        guard duration > 0 else { return isActive() }
+        let isShrinking = end.width < start.width - 1.0 || end.height < start.height - 1.0
+        let startTime = CACurrentMediaTime()
+        let frameBudget: TimeInterval = 1.0 / 60.0
+        var lastAppliedRect = CGRect(
+            x: round(start.minX),
+            y: round(start.minY),
+            width: round(start.width),
+            height: round(start.height)
+        )
+
+        while true {
+            guard isActive() else { return false }
+            let now = CACurrentMediaTime()
+            let progress = CGFloat(min(1.0, max(0.0, (now - startTime) / duration)))
+            if progress >= 1.0 {
+                return true
+            }
+
+            let stepRect = SnapGeometry.interpolatedRect(from: start, to: end, progress: progress)
+            if stepRect != lastAppliedRect {
+                let ipcStart = CACurrentMediaTime()
+                if isShrinking {
+                    _ = setSizeAX(stepRect.size, on: element)
+                    _ = setPositionAX(stepRect.origin, on: element)
+                } else {
+                    _ = setPositionAX(stepRect.origin, on: element)
+                    _ = setSizeAX(stepRect.size, on: element)
+                }
+                let ipcElapsed = CACurrentMediaTime() - ipcStart
+                lastAppliedRect = stepRect
+                if ipcElapsed >= 0.085 {
+                    return true
+                }
+            }
+
+            let stepDuration = CACurrentMediaTime() - now
+            let sleepTime = frameBudget - stepDuration
+            if sleepTime > 0.002 {
+                Thread.sleep(forTimeInterval: min(sleepTime, 0.016))
+            }
+        }
+    }
+
     // MARK: - Clamping-Safe Frame Mutation
 
     @discardableResult
@@ -2278,7 +2389,9 @@ final class AXWindowController: @unchecked Sendable {
         sourceDisplayFrameAX: CGRect? = nil,
         targetDisplayFrameAX: CGRect? = nil,
         preSnapFrameAX: CGRect? = nil,
-        shouldContinue: () -> Bool = { true }
+        approachDuration: TimeInterval = 0,
+        previewApproach: Bool = false,
+        shouldContinue: @escaping () -> Bool = { true }
     ) -> WindowSnapExecutionResult? {
         if isUnsafeOffMainSelfElement(element) {
             return nil
@@ -2312,11 +2425,17 @@ final class AXWindowController: @unchecked Sendable {
         }
 
         var actualAfter = copyFrameAX(of: element) ?? targetFrameAX
-        if !FrameWriteSettler.matchesTarget(actualAfter, targetFrameAX) {
+        var approachedFromBelow = false
+        // Developer preview: play the dip on any snap that shrinks the window, landed or not.
+        let forceApproach = previewApproach && FrameWriteSettler.shouldPreviewApproach(
+            preSnapSize: (preSnapFrameAX ?? currentFrameAX).size,
+            target: targetSize
+        )
+        if !FrameWriteSettler.matchesTarget(actualAfter, targetFrameAX) || forceApproach {
             // Missed right after the writes (still larger, or not at the target origin): the
-            // app may just not have applied them yet. Settle and rewrite before calling the
-            // size a minimum.
-            actualAfter = FrameWriteSettler.settle(
+            // app may just not have applied them yet, or may only take the size when it grows
+            // into it. Settle, rewrite and approach from below before calling it a minimum.
+            let settled = FrameWriteSettler.settle(
                 targetFrameAX: targetFrameAX,
                 initialReadback: actualAfter,
                 reportedMinSize: minSize,
@@ -2329,8 +2448,29 @@ final class AXWindowController: @unchecked Sendable {
                         _ = setSizeAX(targetSize, on: element)
                     }
                 },
+                approachMove: { from, to, animated in
+                    withEnhancedUserInterfaceSuspended(for: element) {
+                        guard runFrameAnimation(
+                            on: element, from: from, to: to,
+                            duration: animated ? approachDuration : 0,
+                            isActive: shouldContinue
+                        ) else { return }
+                        // Land exactly: the last animation step is close, not on, the frame.
+                        if to.width < from.width - 1.0 || to.height < from.height - 1.0 {
+                            _ = setSizeAX(to.size, on: element)
+                            _ = setPositionAX(to.origin, on: element)
+                        } else {
+                            _ = setPositionAX(to.origin, on: element)
+                            _ = setSizeAX(to.size, on: element)
+                            _ = setPositionAX(to.origin, on: element)
+                        }
+                    }
+                },
+                forceApproach: forceApproach,
                 shouldContinue: shouldContinue
-            ).frame
+            )
+            actualAfter = settled.frame
+            approachedFromBelow = settled.approachedFromBelow
         }
         guard shouldContinue() else { return nil }
         var finalFrame = actualAfter
@@ -2354,7 +2494,8 @@ final class AXWindowController: @unchecked Sendable {
         return WindowSnapExecutionResult(
             appliedFrameAX: finalFrame,
             clampedForMinSize: didClampForMinSize,
-            minSizeReported: minSize
+            minSizeReported: minSize,
+            approachedFromBelow: approachedFromBelow
         )
     }
 

@@ -308,6 +308,10 @@ final class DeveloperModeManager: ObservableObject {
     </ul>
     """
     @Published var toastPreviewMessage: String = "Simulated action completed"
+    /// Every snap that shrinks a window also plays Window Snapper's fit dip (draw in, then grow
+    /// out to fill the zone), so the motion can be judged on a Mac where no app needs it.
+    /// In memory only, like the other simulations.
+    @Published var previewSnapFitDip: Bool = false
 
     private let userDefaults: UserDefaults
     private let isSessionOnly: Bool
@@ -348,6 +352,12 @@ final class DeveloperModeManager: ObservableObject {
             || UpdateManager.shared.isUsingCustomScheduleInterval
             || PermissionsManager.shared.simulatedAccessibilityGranted != nil
             || ModuleRegistry.shared.callControls.developerSimulation != nil
+            || previewSnapFitDip
+    }
+
+    /// The fit-dip preview only acts while Developer Tools is unlocked.
+    var isPreviewingSnapFitDip: Bool {
+        isUnlocked && previewSnapFitDip
     }
 
     var simulatedUpdateSizeBytes: Int64 {
@@ -488,6 +498,7 @@ final class DeveloperModeManager: ObservableObject {
         PermissionsManager.shared.setSimulatedAccessibilityGranted(nil)
         PermissionsManager.shared.isPresentingOnboardingModal = false
         ModuleRegistry.shared.callControls.clearDeveloperSimulation()
+        previewSnapFitDip = false
         objectWillChange.send()
     }
 }

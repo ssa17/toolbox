@@ -605,6 +605,12 @@ enum WindowAnimationSpeed: String, Codable, CaseIterable, Identifiable, Sendable
         }
     }
 
+    /// Each half of the dip a window makes when it won't shrink straight into its zone:
+    /// down to a smaller size, then out to fill the zone.
+    var approachLegDuration: TimeInterval {
+        snapDuration * 0.6
+    }
+
     var isAnimated: Bool {
         self != .off
     }

@@ -1559,6 +1559,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             sourceDisplayFrameAX: sourceDisplay?.frameAX,
             targetDisplayFrameAX: targetDisplay.frameAX,
             animationSpeed: config.windowAnimationSpeed,
+            previewApproachDip: DeveloperModeManager.shared.isPreviewingSnapFitDip,
             completion: { [weak self] execResult in
                 guard let self, let execResult else { return }
                 self.preSnapStore.recordSnap(
@@ -1587,6 +1588,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                         "Re-snapped \(window.appName) after it resized itself",
                         detail: "zone: \(targetZone.name) · got: "
                             + "\(Int(correction.appliedFrameAX.width))x\(Int(correction.appliedFrameAX.height))"
+                            + (correction.approachedFromBelow ? " · grown in from smaller" : "")
                     )
                 }
             }
@@ -1605,6 +1607,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             detail: "zone: \(targetZone.name) · min: \(minDesc) · target: "
                 + "\(Int(targetZone.frameInAX.width))x\(Int(targetZone.frameInAX.height)) · got: "
                 + "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
+                + (execResult.approachedFromBelow ? " · also tried from smaller" : "")
         )
         if config.showSnapHUDToasts {
             let actualW = Int(round(execResult.appliedFrameAX.width))
@@ -1630,6 +1633,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 .windowSnapper,
                 "Snapped \(window.appName) -> \(targetZone.name)",
                 detail: "\(Int(execResult.appliedFrameAX.width))x\(Int(execResult.appliedFrameAX.height))"
+                    + (execResult.approachedFromBelow ? " · grown in from smaller" : "")
             )
             if config.showSnapHUDToasts {
                 HUDToast.shared.show(

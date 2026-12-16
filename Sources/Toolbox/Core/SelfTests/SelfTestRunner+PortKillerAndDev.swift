@@ -209,6 +209,16 @@ extension SelfTestRunner {
         expect(devMode.submitPIN("1708", now: t0.addingTimeInterval(16)) == .unlocked, "Correct PIN after cooldown should unlock")
         expect(devMode.isUnlocked && !devMode.isPinPromptPresented, "Unlock should dismiss PIN prompt")
 
+        // Window Snapper fit-dip preview: an in-memory simulation that only acts while unlocked
+        let lockedDev = DeveloperModeManager(userDefaults: testDefaults, isSessionOnly: false)
+        lockedDev.previewSnapFitDip = true
+        expect(!lockedDev.isPreviewingSnapFitDip, "Fit-dip preview must not act while Developer Tools is locked")
+        devMode.previewSnapFitDip = true
+        expect(devMode.isPreviewingSnapFitDip, "Fit-dip preview acts while unlocked")
+        expect(devMode.hasActiveSimulation, "Fit-dip preview counts as an active simulation")
+        devMode.resetAllSimulations()
+        expect(!devMode.previewSnapFitDip, "Reset Simulations turns the fit-dip preview off")
+
         // Session-only by default (does not persist unless opt-in is enabled)
         let sessionReload = DeveloperModeManager(userDefaults: testDefaults, isSessionOnly: false)
         expect(!sessionReload.isUnlocked, "Developer mode must re-lock across launches by default")

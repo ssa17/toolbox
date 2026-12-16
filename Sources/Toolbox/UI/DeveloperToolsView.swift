@@ -50,6 +50,7 @@ struct DeveloperToolsView: View {
                     liveAppcastProbeSection
                 case .uiAndModules:
                     uiFeedbackSection
+                    DeveloperWindowSnapperPreviewSection()
                     moduleInspectorSection
                 case .screenOCR:
                     DeveloperScreenOCRView()
