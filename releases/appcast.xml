@@ -3,18 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.14</title>
-            <pubDate>Wed, 16 Dec 2026 00:32:19 +0000</pubDate>
-            <sparkle:version>1.6.14</sparkle:version>
-            <sparkle:shortVersionString>1.6.14</sparkle:shortVersionString>
+            <title>1.6.15</title>
+            <pubDate>Wed, 16 Dec 2026 20:10:03 +0000</pubDate>
+            <sparkle:version>1.6.15</sparkle:version>
+            <sparkle:shortVersionString>1.6.15</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
 ### Fixed
-- **Updates**: a pending update now survives quitting and relaunching: Toolbox checks again shortly after every launch and the banner, badge, and update pane stay accurate instead of disappearing or claiming "Up to date" until the next hourly check
+- **Window Snapper**: snapping a tall window into a shorter zone (Ghostty, for one) no longer stops short and reports "hit min size" when the app can fit: Toolbox now draws it in and grows it back out to fill the zone, animated at your snap speed
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.14/Toolbox-1.6.14.zip" length="10981551" type="application/octet-stream" sparkle:edSignature="1AB+TyWy2sBVXbXgn3Yg6dDgQFQ3nmrrd4HbDxOYwi1iFYf2o8pGREBtNC8bYOiNvzrZfDNf+az0s+2aaTyoDg=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.15/Toolbox-1.6.15.zip" length="11017672" type="application/octet-stream" sparkle:edSignature="8BwafwWnKxv7CMoWEJxx27qNhe9D0mq85WjYO08+hBLke2OxlVu+q8TnwR4YjSj9JdCss7LfqN7nxkvpLkShAg=="/>
         </item>
     </channel>
 </rss>

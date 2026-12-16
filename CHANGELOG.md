@@ -9,8 +9,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
-### Added
-- **Developer**: a **Preview fit dip** switch under UI & Modules plays Window Snapper's draw-in-and-fill motion on every snap that shrinks a window
+## [1.6.15] - 2026-12-16
 
 ### Fixed
 - **Window Snapper**: snapping a tall window into a shorter zone (Ghostty, for one) no longer stops short and reports "hit min size" when the app can fit: Toolbox now draws it in and grows it back out to fill the zone, animated at your snap speed
