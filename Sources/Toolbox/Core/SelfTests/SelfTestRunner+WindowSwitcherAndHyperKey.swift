@@ -775,6 +775,48 @@ extension SelfTestRunner {
             KeyboardPreviewState.modifiersStillHeld([.control, .option, .shift, .command], liveFlags: hyperPlusShiftFlags),
             "Holding Caps Lock + Shift must satisfy the Hyper + Shift modifier hold checks"
         )
+
+        // Numpad digits dispatch the same binding as the number row (and vice versa).
+        let snapBinding = ActiveHotKeyBinding(
+            name: "window_snapper.zone4",
+            shortcut: ShortcutSpec(key: "4", modifiers: [.control, .option, .command]),
+            keyCode: UInt32(kVK_ANSI_4),
+            modifiers: [.control, .option, .command],
+            isArmed: true
+        )
+        var numpadMachine = HyperKeyStateMachine(tapThresholdMs: 250)
+        _ = numpadMachine.handleKeyDown(
+            keyCode: HyperKeyStateMachine.f18KeyCode, flags: [], isAutoRepeat: false,
+            userData: 0, timestampNs: 9_000_000_000, registeredHotKeys: [snapBinding], callControls: callBindings
+        )
+        let numpad4 = numpadMachine.handleKeyDown(
+            keyCode: UInt16(kVK_ANSI_Keypad4), flags: [], isAutoRepeat: false,
+            userData: 0, timestampNs: 9_050_000_000, registeredHotKeys: [snapBinding], callControls: callBindings
+        )
+        expect(
+            numpad4 == .dispatchToolboxHotKey(name: "window_snapper.zone4", shortcut: snapBinding.shortcut),
+            "Hyper + numpad 4 must dispatch the number-row 4 binding"
+        )
+        expectEqual(
+            ShortcutSpec.mainRowKeyCode(for: UInt32(kVK_ANSI_Keypad4)), UInt32(kVK_ANSI_4),
+            "Keypad 4 normalizes to number-row 4"
+        )
+        expectEqual(
+            ShortcutSpec.mainRowKeyCode(for: UInt32(kVK_ANSI_4)), UInt32(kVK_ANSI_4),
+            "Number-row 4 is unchanged by normalization"
+        )
+        expectEqual(
+            ShortcutSpec.alternateDigitKeyCode(for: UInt32(kVK_ANSI_4)), UInt32(kVK_ANSI_Keypad4),
+            "Number-row 4 alternates to keypad 4 so Carbon can arm both"
+        )
+        expectEqual(
+            ShortcutSpec.alternateDigitKeyCode(for: UInt32(kVK_ANSI_Keypad4)), UInt32(kVK_ANSI_4),
+            "Keypad 4 alternates back to number-row 4"
+        )
+        expect(
+            ShortcutSpec.alternateDigitKeyCode(for: UInt32(kVK_ANSI_P)) == nil,
+            "Non-digit keys have no alternate"
+        )
     }
     static func testHyperKeyModuleLifecycleAndShortcutsNavigation() {
         let registry = ModuleRegistry.shared

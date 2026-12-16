@@ -29,6 +29,9 @@ final class HotKeyManager: ObservableObject {
         let name: String
         let shortcut: ShortcutSpec
         var hotKeyRef: EventHotKeyRef?
+        /// Keypad counterpart of a digit shortcut, armed alongside `hotKeyRef` so the numpad
+        /// triggers the same binding. Nil for non-digit shortcuts.
+        var altHotKeyRef: EventHotKeyRef? = nil
         let handler: @MainActor () -> Void
     }
 
@@ -118,11 +121,19 @@ final class HotKeyManager: ObservableObject {
             return false
         }
 
+        // Arm the keypad counterpart of a digit shortcut so the numpad triggers it too,
+        // whether the press arrives via Carbon or via the HyperKey tap.
+        var altRef: EventHotKeyRef?
+        if let altCode = ShortcutSpec.alternateDigitKeyCode(for: keyCode), altCode != keyCode {
+            altRef = armAlternateHotKey(id: id, shortcut: shortcut, keyCode: altCode)
+        }
+
         registrationsByName[name] = id
         registrationsByID[id] = Registration(
             name: name,
             shortcut: shortcut,
             hotKeyRef: ref,
+            altHotKeyRef: altRef,
             handler: handler
         )
         syncActiveBindingsSnapshot()
@@ -137,6 +148,9 @@ final class HotKeyManager: ObservableObject {
         }
         if let ref = reg.hotKeyRef {
             UnregisterEventHotKey(ref)
+        }
+        if let alt = reg.altHotKeyRef {
+            UnregisterEventHotKey(alt)
         }
         syncActiveBindingsSnapshot()
     }
@@ -159,6 +173,10 @@ final class HotKeyManager: ObservableObject {
                     UnregisterEventHotKey(ref)
                     registrationsByID[id]?.hotKeyRef = nil
                 }
+                if let alt = registrationsByID[id]?.altHotKeyRef {
+                    UnregisterEventHotKey(alt)
+                    registrationsByID[id]?.altHotKeyRef = nil
+                }
             }
         } else {
             if let token = systemHotKeyModeToken {
@@ -173,8 +191,12 @@ final class HotKeyManager: ObservableObject {
                 guard let keyCode = reg.shortcut.carbonKeyCode else { continue }
                 if let ref = armHotKey(id: id, name: reg.name, shortcut: reg.shortcut, keyCode: keyCode) {
                     reg.hotKeyRef = ref
-                    registrationsByID[id] = reg
                 }
+                if reg.altHotKeyRef == nil,
+                   let altCode = ShortcutSpec.alternateDigitKeyCode(for: keyCode), altCode != keyCode {
+                    reg.altHotKeyRef = armAlternateHotKey(id: id, shortcut: reg.shortcut, keyCode: altCode)
+                }
+                registrationsByID[id] = reg
             }
         }
         syncActiveBindingsSnapshot()
@@ -250,6 +272,24 @@ final class HotKeyManager: ObservableObject {
         }
 
         registrationErrors.removeValue(forKey: name)
+        return ref
+    }
+
+    /// Best-effort registration of a digit shortcut's keypad counterpart. A conflict here is
+    /// not an error: the primary keycode registration still works, so we stay silent on failure.
+    private func armAlternateHotKey(id: UInt32, shortcut: ShortcutSpec, keyCode: UInt32) -> EventHotKeyRef? {
+        let hotKeyID = EventHotKeyID(signature: OSType(0x544C4258), id: id)
+        var ref: EventHotKeyRef?
+        guard RegisterEventHotKey(
+            keyCode,
+            shortcut.carbonModifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &ref
+        ) == noErr else {
+            return nil
+        }
         return ref
     }
 

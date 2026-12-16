@@ -95,8 +95,13 @@ struct HyperKeyStateMachine: Equatable, Sendable {
         let effectiveFlags = Self.chordFlags.union(Self.cgFlags(for: effectiveMods))
 
         // Fast Path 1: Direct in-process dispatch for registered Toolbox Carbon hotkeys.
+        // Keypad digits are normalized to the number row so a numpad press triggers the
+        // same binding as the matching number-row key (and vice versa).
+        let pressedKeyCode = ShortcutSpec.mainRowKeyCode(for: UInt32(keyCode))
         if let binding = registeredHotKeys.first(where: {
-            $0.isArmed && $0.keyCode == UInt32(keyCode) && $0.modifiers == effectiveMods
+            $0.isArmed
+                && ShortcutSpec.mainRowKeyCode(for: $0.keyCode) == pressedKeyCode
+                && $0.modifiers == effectiveMods
         }) {
             if !isAutoRepeat {
                 swallowedToolboxKeyCodes.insert(keyCode)

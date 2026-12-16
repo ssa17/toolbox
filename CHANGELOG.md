@@ -11,6 +11,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Fixed
 - **DMG**: the download window no longer shows hidden helper folders or a scroll bar, and the app and Applications icons sit centered in their drop zones
+- **Keyboard Shortcuts**: numpad digits now trigger the same global shortcuts as the number-row digits, with or without the Hyper Key
 
 ## [1.6.15] - 2026-12-16
 

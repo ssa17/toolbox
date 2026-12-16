@@ -243,6 +243,53 @@ struct ShortcutSpec: Codable, Equatable, Hashable, Sendable {
         UInt32(kVK_ANSI_KeypadMinus), UInt32(kVK_ANSI_KeypadEquals)
     ]
 
+    /// The number-row keycode a keypad digit stands in for, so pressing a numpad digit
+    /// triggers the same shortcut as the matching number-row key. Any other code (already
+    /// on the number row, or a non-digit) passes through unchanged.
+    static func mainRowKeyCode(for keyCode: UInt32) -> UInt32 {
+        switch keyCode {
+        case UInt32(kVK_ANSI_Keypad0): return UInt32(kVK_ANSI_0)
+        case UInt32(kVK_ANSI_Keypad1): return UInt32(kVK_ANSI_1)
+        case UInt32(kVK_ANSI_Keypad2): return UInt32(kVK_ANSI_2)
+        case UInt32(kVK_ANSI_Keypad3): return UInt32(kVK_ANSI_3)
+        case UInt32(kVK_ANSI_Keypad4): return UInt32(kVK_ANSI_4)
+        case UInt32(kVK_ANSI_Keypad5): return UInt32(kVK_ANSI_5)
+        case UInt32(kVK_ANSI_Keypad6): return UInt32(kVK_ANSI_6)
+        case UInt32(kVK_ANSI_Keypad7): return UInt32(kVK_ANSI_7)
+        case UInt32(kVK_ANSI_Keypad8): return UInt32(kVK_ANSI_8)
+        case UInt32(kVK_ANSI_Keypad9): return UInt32(kVK_ANSI_9)
+        default: return keyCode
+        }
+    }
+
+    /// The counterpart digit keycode on the other side of the number-row/keypad pair, so a
+    /// digit shortcut can be armed for both. Nil for non-digit keys.
+    static func alternateDigitKeyCode(for keyCode: UInt32) -> UInt32? {
+        switch keyCode {
+        case UInt32(kVK_ANSI_0): return UInt32(kVK_ANSI_Keypad0)
+        case UInt32(kVK_ANSI_1): return UInt32(kVK_ANSI_Keypad1)
+        case UInt32(kVK_ANSI_2): return UInt32(kVK_ANSI_Keypad2)
+        case UInt32(kVK_ANSI_3): return UInt32(kVK_ANSI_Keypad3)
+        case UInt32(kVK_ANSI_4): return UInt32(kVK_ANSI_Keypad4)
+        case UInt32(kVK_ANSI_5): return UInt32(kVK_ANSI_Keypad5)
+        case UInt32(kVK_ANSI_6): return UInt32(kVK_ANSI_Keypad6)
+        case UInt32(kVK_ANSI_7): return UInt32(kVK_ANSI_Keypad7)
+        case UInt32(kVK_ANSI_8): return UInt32(kVK_ANSI_Keypad8)
+        case UInt32(kVK_ANSI_9): return UInt32(kVK_ANSI_Keypad9)
+        case UInt32(kVK_ANSI_Keypad0): return UInt32(kVK_ANSI_0)
+        case UInt32(kVK_ANSI_Keypad1): return UInt32(kVK_ANSI_1)
+        case UInt32(kVK_ANSI_Keypad2): return UInt32(kVK_ANSI_2)
+        case UInt32(kVK_ANSI_Keypad3): return UInt32(kVK_ANSI_3)
+        case UInt32(kVK_ANSI_Keypad4): return UInt32(kVK_ANSI_4)
+        case UInt32(kVK_ANSI_Keypad5): return UInt32(kVK_ANSI_5)
+        case UInt32(kVK_ANSI_Keypad6): return UInt32(kVK_ANSI_6)
+        case UInt32(kVK_ANSI_Keypad7): return UInt32(kVK_ANSI_7)
+        case UInt32(kVK_ANSI_Keypad8): return UInt32(kVK_ANSI_8)
+        case UInt32(kVK_ANSI_Keypad9): return UInt32(kVK_ANSI_9)
+        default: return nil
+        }
+    }
+
     private static let keyMap: [String: UInt32] = [
         "a": UInt32(kVK_ANSI_A), "b": UInt32(kVK_ANSI_B), "c": UInt32(kVK_ANSI_C),
         "d": UInt32(kVK_ANSI_D), "e": UInt32(kVK_ANSI_E), "f": UInt32(kVK_ANSI_F),
