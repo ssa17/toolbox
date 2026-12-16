@@ -3,20 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.13</title>
-            <pubDate>Tue, 15 Dec 2026 23:37:37 +0000</pubDate>
-            <sparkle:version>1.6.13</sparkle:version>
-            <sparkle:shortVersionString>1.6.13</sparkle:shortVersionString>
+            <title>1.6.14</title>
+            <pubDate>Wed, 16 Dec 2026 00:32:19 +0000</pubDate>
+            <sparkle:version>1.6.14</sparkle:version>
+            <sparkle:shortVersionString>1.6.14</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
-### Changed
-- **Window Snapper**: settings rebuilt around how you move windows: snapping-method cards with inline switches on **General**, all keyboard shortcuts on one page, and auto-apply on display connect in one place with a profile picker
-- **Window Snapper**: the dashboard pill and status menu stay compact: the active profile name no longer widens the dashboard card, and long profile names are ellipsized in the menu
-- **Interface**: crisper hover and press feedback on buttons and switches across Toolbox
+### Fixed
+- **Updates**: a pending update now survives quitting and relaunching: Toolbox checks again shortly after every launch and the banner, badge, and update pane stay accurate instead of disappearing or claiming "Up to date" until the next hourly check
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.13/Toolbox-1.6.13.zip" length="10979499" type="application/octet-stream" sparkle:edSignature="gf3fUwDFJfOG/ZG8u24C6kWePqCRjZ4ueXFst7+Wv1x8XQxKBAd2sCCkkQHtCsxlei2K/hMEZ1BW9G19P95gCA=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.14/Toolbox-1.6.14.zip" length="10981551" type="application/octet-stream" sparkle:edSignature="1AB+TyWy2sBVXbXgn3Yg6dDgQFQ3nmrrd4HbDxOYwi1iFYf2o8pGREBtNC8bYOiNvzrZfDNf+az0s+2aaTyoDg=="/>
         </item>
     </channel>
 </rss>
