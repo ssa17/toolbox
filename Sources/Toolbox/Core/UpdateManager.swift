@@ -16,6 +16,9 @@ final class UpdateManager: NSObject, ObservableObject {
     static let shared = UpdateManager()
 
     private static let lastCheckedDefaultsKey = "toolbox.lastUpdateCheckAt"
+    /// The update the previous session confirmed as available, so the pending indicators
+    /// survive a quit and relaunch instead of waiting for the next scheduled check.
+    nonisolated static let pendingUpdateDefaultsKey = "toolbox.pendingUpdateVersion"
     private static let minimumCheckVisualDuration: TimeInterval = 0.55
 
     static var defaultCheckIntervalSeconds: TimeInterval {
@@ -113,6 +116,10 @@ final class UpdateManager: NSObject, ObservableObject {
 
         if !Self.isIsolatedMode {
             self.lastCheckedAt = UserDefaults.standard.object(forKey: Self.lastCheckedDefaultsKey) as? Date
+            if let restored = Self.restorablePendingUpdateVersion(current: self.currentVersion) {
+                self.pendingUpdateVersion = restored
+                self.statusText = "Update available: v\(restored)"
+            }
         }
 
         configureSparkleIfBundled()
@@ -148,6 +155,7 @@ final class UpdateManager: NSObject, ObservableObject {
             if self.lastCheckedAt == nil, !Self.isIsolatedMode {
                 self.lastCheckedAt = spu.lastUpdateCheckDate
             }
+            scheduleLaunchCheck()
         } catch {
             self.lastCheckFailed = true
             self.lastCheckError = error.localizedDescription
@@ -339,6 +347,7 @@ final class UpdateManager: NSObject, ObservableObject {
         pendingUpdateVersion = nil
         pendingUpdateSizeBytes = 0
         pendingReleaseNotes = nil
+        Self.persistPendingUpdateVersion(nil)
 
         completeCheckWithMinimumDuration(checkedAt: now) { [weak self] in
             guard let self else { return }
@@ -389,6 +398,7 @@ final class UpdateManager: NSObject, ObservableObject {
         pendingUpdateSizeBytes = Int64(item.contentLength)
         pendingReleaseNotes = item.itemDescription
         statusText = "Update available: v\(available)"
+        Self.persistPendingUpdateVersion(available)
 
         finishCheckingImmediately(status: "Update available: v\(available)")
         let trackedReply: (SPUUserUpdateChoice) -> Void = { [weak self] choice in
@@ -428,6 +438,7 @@ final class UpdateManager: NSObject, ObservableObject {
     fileprivate func handleInstallerChoice(_ choice: SPUUserUpdateChoice) {
         if choice == .install {
             pendingUpdateVersion = nil
+            Self.persistPendingUpdateVersion(nil)
         }
     }
 
@@ -459,6 +470,7 @@ final class UpdateManager: NSObject, ObservableObject {
         }
         pendingUpdateVersion = latest
         statusText = "Update available: v\(latest)"
+        Self.persistPendingUpdateVersion(latest)
         startFreshCheckWhenSessionEnds(attempt: 0)
     }
 
@@ -533,6 +545,41 @@ final class UpdateManager: NSObject, ObservableObject {
         lastCheckedAt = date
         if !Self.isIsolatedMode {
             UserDefaults.standard.set(date, forKey: Self.lastCheckedDefaultsKey)
+        }
+    }
+
+    /// The pending update to show on launch: only what a previous session confirmed, and only
+    /// while it is still strictly newer than the running version, so installing or downgrading
+    /// never advertises a stale update.
+    nonisolated static func restorablePendingUpdateVersion(
+        current: String,
+        defaults: UserDefaults = .standard
+    ) -> String? {
+        guard let saved = defaults.string(forKey: pendingUpdateDefaultsKey) else { return nil }
+        return isNewerVersion(saved, than: current) ? saved : nil
+    }
+
+    nonisolated static func persistPendingUpdateVersion(
+        _ version: String?,
+        defaults: UserDefaults = .standard
+    ) {
+        if let version {
+            defaults.set(version, forKey: pendingUpdateDefaultsKey)
+        } else {
+            defaults.removeObject(forKey: pendingUpdateDefaultsKey)
+        }
+    }
+
+    /// Sparkle only schedules the hourly automatic check against the previous session's last
+    /// check date, so a quit right after a check left the pending indicators dark for an hour.
+    /// A short silent check shortly after every launch keeps them honest.
+    private func scheduleLaunchCheck() {
+        guard !Self.isIsolatedMode, automaticallyChecksForUpdates else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isChecking else { return }
+                self.checkForUpdates()
+            }
         }
     }
 
@@ -902,6 +949,7 @@ extension UpdateManager: SPUUpdaterDelegate {
             self.pendingUpdateVersion = version
             self.pendingUpdateSizeBytes = size
             self.pendingReleaseNotes = notes
+            Self.persistPendingUpdateVersion(version)
             self.lastCheckFailed = false
             self.lastCheckError = nil
             let now = Date()

@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Fixed
+- **Updates**: a pending update now survives quitting and relaunching: Toolbox checks again shortly after every launch and the banner, badge, and update pane stay accurate instead of disappearing or claiming "Up to date" until the next hourly check
+
 ## [1.6.13] - 2026-12-15
 
 ### Changed

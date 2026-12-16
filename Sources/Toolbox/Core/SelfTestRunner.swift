@@ -41,6 +41,7 @@ enum SelfTestRunner {
         ("testUpdateFeedProbeAndAppcastInvariant", testUpdateFeedProbeAndAppcastInvariant),
         ("testUpdatePromptRevalidation", testUpdatePromptRevalidation),
         ("testUpdateSingleConfirmation", testUpdateSingleConfirmation),
+        ("testUpdatePendingRestoreGuard", testUpdatePendingRestoreGuard),
         ("testSparkleStalePromptEndToEnd", testSparkleStalePromptEndToEnd),
         ("testMenuBarCustomizationOrderAndVisibility", testMenuBarCustomizationOrderAndVisibility),
         ("testPortScannerParsersAndElevatedMerge", testPortScannerParsersAndElevatedMerge),
