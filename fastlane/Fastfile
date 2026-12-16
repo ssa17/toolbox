@@ -43,15 +43,16 @@ def make_dmg
   File.delete(dmg_path) if File.exist?(dmg_path)
   File.delete(rw_dmg)   if File.exist?(rw_dmg)
 
-  bg_path = File.join(PROJECT_DIR, "assets", "dmg-background.png")
-  sh("node '#{File.join(PROJECT_DIR, "scripts", "make-dmg-bg.mjs")}' '#{bg_path}'")
+  # The window background ships inside the signed app (scripts/build-app.sh puts it there), so
+  # the DMG carries no hidden .background folder for Finder to show when hidden files are visible.
+  bg_rel = "Contents/Resources/dmg-background.png"
+  unless File.exist?(File.join(APP_BUNDLE, bg_rel))
+    UI.user_error!("#{APP_NAME}.app has no #{bg_rel}; rebuild it with scripts/build-app.sh (needs node).")
+  end
 
   stage = Dir.mktmpdir("toolbox-dmg")
   sh("cp -R '#{APP_BUNDLE}' '#{stage}/'")
   sh("ln -s /Applications '#{stage}/Applications'")
-  bg_dir = File.join(stage, ".background")
-  FileUtils.mkdir_p(bg_dir)
-  FileUtils.cp(bg_path, File.join(bg_dir, "background.png")) if File.exist?(bg_path)
 
   icns_src = File.join(APP_BUNDLE, "Contents", "Resources", "AppIcon.icns")
   if File.exist?(icns_src)
@@ -79,9 +80,17 @@ def make_dmg
           set icon size of viewOptions to 112
           set text size of viewOptions to 13
           set background color of viewOptions to {2816, 3328, 4608}
-          set background picture of viewOptions to file ".background:background.png"
-          set position of item "#{APP_NAME}.app" of container window to {185, 195}
-          set position of item "Applications" of container window to {475, 195}
+          set background picture of viewOptions to file "#{APP_NAME}.app:#{bg_rel.tr("/", ":")}"
+          set position of item "#{APP_NAME}.app" of container window to {185, 172}
+          set position of item "Applications" of container window to {475, 172}
+          -- On a build Mac that shows hidden files, Finder auto-places these transient helpers
+          -- and shifts every stored position ~36pt down. Pinning them outside the window
+          -- prevents that; none of them survive into the final image.
+          repeat with helperName in {".fseventsd", ".VolumeIcon.icns", ".Trashes"}
+            try
+              set position of item (helperName as text) of container window to {900, 172}
+            end try
+          end repeat
           close
           open
           update without registering applications
@@ -94,6 +103,8 @@ def make_dmg
       UI.message "Finder DMG layout skipped (headless session?); continuing with unstyled DMG."
     end
     system("sync")
+    # The read-write mount's filesystem-event log is useless inside the shipped image.
+    system("rm -rf '#{mount_pt}/.fseventsd'")
     system("hdiutil detach '#{mount_pt}' -quiet || hdiutil detach '#{mount_pt}' -force -quiet")
   end
 

@@ -339,6 +339,15 @@ if [[ -f "$ICON_PNG" ]]; then
   fi
 fi
 
+# DMG window background. It ships inside the (signed) app so the DMG needs no hidden
+# .background folder, which Finder shows when "show hidden files" is on. The Fastfile's
+# make_dmg points the Finder layout at this file and refuses to build a DMG without it.
+if command -v node >/dev/null 2>&1; then
+  node "$ROOT_DIR/scripts/make-dmg-bg.mjs" "$STAGING_BUNDLE/Contents/Resources/dmg-background.png" >/dev/null
+else
+  echo "warning: node not found; skipping dmg-background.png (fastlane DMG builds need it)" >&2
+fi
+
 # Strip extended-attribute detritus that can break codesign
 xattr -dr com.apple.quarantine "$STAGING_BUNDLE" 2>/dev/null || true
 xattr -dr com.apple.FinderInfo "$STAGING_BUNDLE" 2>/dev/null || true

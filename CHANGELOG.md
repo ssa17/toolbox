@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Fixed
+- **DMG**: the download window no longer shows hidden helper folders or a scroll bar, and the app and Applications icons sit centered in their drop zones
+
 ## [1.6.15] - 2026-12-16
 
 ### Fixed

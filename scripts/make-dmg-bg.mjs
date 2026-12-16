@@ -29,30 +29,18 @@ function distToSeg(x, y, ax, ay, bx, by) {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-function sdRoundedRect(x, y, cx, cy, hw, hh, r) {
-  const qx = Math.abs(x - cx) - (hw - r);
-  const qy = Math.abs(y - cy) - (hh - r);
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-}
-
-// Icon centers in @2x coordinates (matching Finder positions {185, 195} and {475, 195})
+// Icon centers in @2x coordinates. Finder positions are icon centers, so these must stay at
+// exactly 2x the Fastfile's {185, 172} and {475, 172}. Each zone frames the icon only; Finder
+// draws the name just below the zone.
 const LEFT_X = 370;
 const RIGHT_X = 950;
-const ICON_Y = 390;
+const ICON_Y = 344;
 
 // Subtle center chevron arrow segments (between x=590 and x=730)
 const chevrons = [
   [[602, ICON_Y - 26], [628, ICON_Y], [602, ICON_Y + 26]],
   [[648, ICON_Y - 26], [674, ICON_Y], [648, ICON_Y + 26]],
   [[694, ICON_Y - 26], [720, ICON_Y], [694, ICON_Y + 26]],
-];
-
-// Top-center subtle Bento mark (3 small squares + 1 wide bar) centered at (660, 108)
-const bentoShapes = [
-  { cx: 638, cy: 96, hw: 8.5, hh: 8.5, r: 2.5, blue: false },
-  { cx: 660, cy: 96, hw: 8.5, hh: 8.5, r: 2.5, blue: false },
-  { cx: 682, cy: 96, hw: 8.5, hh: 8.5, r: 2.5, blue: true },
-  { cx: 660, cy: 119, hw: 30.5, hh: 9.0, r: 2.8, blue: false },
 ];
 
 for (let y = 0; y < H; y++) {
@@ -95,7 +83,7 @@ for (let y = 0; y < H; y++) {
 
     // Subtle rounded-square drop-zone halos around both icon slots
     for (const [cx, isLeft] of [[LEFT_X, true], [RIGHT_X, false]]) {
-      const half = 136;
+      const half = 120;
       const rad = 36;
       const dx = Math.max(0, Math.abs(x - cx) - (half - rad));
       const dy = Math.max(0, Math.abs(y - ICON_Y) - (half - rad));
@@ -129,23 +117,6 @@ for (let y = 0; y < H; y++) {
           r = r * (1 - core) + 74 * core;
           g = g * (1 - core) + 158 * core;
           b = b * (1 - core) + 255 * core;
-        }
-      }
-    }
-
-    // Top-center subtle Bento emblem
-    if (y > 60 && y < 160 && x > 600 && x < 720) {
-      for (const s of bentoShapes) {
-        const sd = sdRoundedRect(x, y, s.cx, s.cy, s.hw, s.hh, s.r);
-        if (sd < 1.2) {
-          const cov = 1 - smoothstep(-0.8, 0.8, sd);
-          const alpha = cov * (s.blue ? 0.90 : 0.72);
-          const sr = s.blue ? 74 : 230;
-          const sg = s.blue ? 158 : 235;
-          const sb = s.blue ? 255 : 244;
-          r = r * (1 - alpha) + sr * alpha;
-          g = g * (1 - alpha) + sg * alpha;
-          b = b * (1 - alpha) + sb * alpha;
         }
       }
     }
