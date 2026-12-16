@@ -36,6 +36,10 @@ struct RunningCallAppSnapshot: Equatable, Sendable {
         self.hasActiveCallControl = hasActiveCallControl
         self.hasActiveAudioInput = hasActiveAudioInput
     }
+
+    /// The app is in a call as far as Toolbox can tell: it captures the mic, owns the call session,
+    /// or showed call buttons that `CallSessionEvidence` accepted.
+    var hasCallEvidence: Bool { hasActiveAudioInput || hasActiveCallControl == true }
 }
 
 enum CallRemapDecision: Equatable, Sendable {
@@ -89,6 +93,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
     private var mruAppPIDs: [pid_t] = []
     private var runningSnapshots: [RunningCallAppSnapshot] = []
     private var isCallActivityActive: Bool = false
+    private var callSessionOwnerPID: pid_t?
+    private var isCameraActive: Bool = false
     private var simulatedContext: SimulatedCallContext?
     private var suppressedKeyUps: Set<UInt16> = []
 
@@ -102,7 +108,9 @@ final class CallShortcutRemapper: @unchecked Sendable {
     private var windowTitleRefreshTimer: Timer?
     private var workspaceObserverGeneration: UInt64 = 0
 
-    var onRemapTriggered: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?) -> Void)?
+    /// Action, target app, its native shortcut, whether it was delivered, the app's mute state read
+    /// just before relaying (`nil` if unknown), and the target's PID.
+    var onRemapTriggered: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?, pid_t?) -> Void)?
     var onGlobalActionTriggered: (@Sendable (CallActionKind, Bool) -> Void)?
     var onNativeAppMicShortcutPressed: (@Sendable (CallAppShortcutMapping, pid_t) -> Void)?
     var onSimulatedActionTriggered: (@Sendable (CallActionKind, Bool) -> Void)?
@@ -140,6 +148,20 @@ final class CallShortcutRemapper: @unchecked Sendable {
         let changed = withLock { () -> Bool in
             let didChange = (self.isCallActivityActive != active)
             self.isCallActivityActive = active
+            return didChange
+        }
+        if changed {
+            refreshApplicationContextAsync()
+        }
+    }
+
+    /// Which app owns the live call session and whether the camera is on, so routing applies the
+    /// same call-evidence rules as the floating pill.
+    func updateCallSessionEvidence(ownerPID: pid_t?, isCameraActive: Bool) {
+        let changed = withLock { () -> Bool in
+            let didChange = self.callSessionOwnerPID != ownerPID || self.isCameraActive != isCameraActive
+            self.callSessionOwnerPID = ownerPID
+            self.isCameraActive = isCameraActive
             return didChange
         }
         if changed {
@@ -397,8 +419,14 @@ final class CallShortcutRemapper: @unchecked Sendable {
     }
 
     private func refreshApplicationContextAsync() {
-        let snapshotData: (mappings: [CallAppShortcutMapping], mru: [pid_t], callActive: Bool) = withLock {
-            (mappings, mruAppPIDs, isCallActivityActive)
+        let snapshotData: (
+            mappings: [CallAppShortcutMapping],
+            mru: [pid_t],
+            callActive: Bool,
+            sessionOwnerPID: pid_t?,
+            cameraActive: Bool
+        ) = withLock {
+            (mappings, mruAppPIDs, isCallActivityActive, callSessionOwnerPID, isCameraActive)
         }
 
         DispatchQueue.main.async { [weak self] in
@@ -426,6 +454,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     frontmostPID: frontPID,
                     mruOrder: mruOrder,
                     isCallActivityActive: snapshotData.callActive,
+                    sessionOwnerPID: snapshotData.sessionOwnerPID,
+                    isCameraActive: snapshotData.cameraActive,
                     probeAX: true
                 )
 
@@ -458,16 +488,24 @@ final class CallShortcutRemapper: @unchecked Sendable {
         frontmostPID: pid_t?,
         mruOrder: [pid_t: Int],
         isCallActivityActive: Bool,
+        sessionOwnerPID: pid_t? = nil,
+        isCameraActive: Bool = false,
         probeAX: Bool
     ) -> [RunningCallAppSnapshot] {
-        let activeInputBundles = CoreAudioController.activeInputProcessBundleIDs()
+        let micCaptures = CoreAudioController.activeInputProcessCaptures()
         var snapshots: [RunningCallAppSnapshot] = []
         for app in runningApps {
             let matchingMappings = enabledMappings.filter { $0.matches(bundleID: app.bundleID) }
             guard !matchingMappings.isEmpty else { continue }
             let needsTitles = matchingMappings.contains { !($0.requiredWindowTitleSubstring ?? "").isEmpty }
             let titles = needsTitles ? allWindowTitles(for: app.pid) : []
-            let hasAudioInput = CoreAudioController.bundleID(app.bundleID, matchesActiveInputProcessBundleIDs: activeInputBundles)
+            let micAttribution = CallSessionEvidence.micAttribution(
+                candidatePID: app.pid,
+                candidateBundleID: app.bundleID,
+                captures: micCaptures
+            )
+            let hasAudioInput = micAttribution == .candidate
+            let isSessionOwner = sessionOwnerPID == app.pid
             let matchingTitleNeedles = matchingMappings
                 .filter { passesWindowTitleGate(mapping: $0, titles: titles) }
                 .compactMap { mapping -> String? in
@@ -475,15 +513,28 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     return trimmed.isEmpty ? nil : trimmed
                 }
             let passesAnyGate = matchingMappings.contains { passesWindowTitleGate(mapping: $0, titles: titles) }
+            // Call buttons only mark a background app as in a call when they could count as evidence:
+            // stray "Mute" buttons in an idle Slack used to pull the mic shortcut away from muting the mic.
+            let controlsCouldCount = CallSessionEvidence.mayOpenSession(
+                passedWindowTitleGate: !matchingTitleNeedles.isEmpty,
+                micAttribution: micAttribution,
+                isCameraActive: isCameraActive
+            )
             let shouldProbeAX = probeAX
                 && passesAnyGate
+                && controlsCouldCount
+                && !isSessionOwner
                 && (!isCallActivityActive || runningApps.count > 1)
                 && !hasAudioInput
-                && app.pid != frontmostPID
+                // The frontmost app needs evidence too (see `isIdleFrontmostCallApp`), but a
+                // title-gated one (Meet) is routed on its window title, so it is not scanned here.
+                && (app.pid != frontmostPID || matchingTitleNeedles.isEmpty)
                 && PermissionsManager.isProcessTrusted()
-            let hasControl: Bool? = shouldProbeAX
-                ? inspectCallAppState(pid: app.pid, requiredWindowTitleSubstring: matchingTitleNeedles.first).hasActiveControl
-                : nil
+            let hasControl: Bool? = isSessionOwner
+                ? true
+                : shouldProbeAX
+                    ? inspectCallAppState(pid: app.pid, requiredWindowTitleSubstring: matchingTitleNeedles.first).hasActiveControl
+                    : nil
             snapshots.append(RunningCallAppSnapshot(
                 bundleIdentifier: app.bundleID,
                 pid: app.pid,
@@ -519,6 +570,13 @@ final class CallShortcutRemapper: @unchecked Sendable {
         // 1. Check frontmost app across all enabled call apps first.
         if let frontmostBundleID {
             for mapping in enabledMappings where mapping.matches(bundleID: frontmostBundleID) {
+                if action == .mic,
+                   isIdleFrontmostCallApp(mapping: mapping, frontmostPID: frontmostPID, runningApps: runningApps) {
+                    // Sending the mic shortcut to an idle app (Slack with no huddle) does nothing, yet
+                    // would report "Mic Muted". Skip it: a call in another app or the global mic mute
+                    // wins. The video shortcut still goes to the app (a pre-join lobby has no other way).
+                    continue
+                }
                 if passesWindowTitleGate(mapping: mapping, titles: frontmostWindowTitle.map { [$0] } ?? []) {
                     let targetShortcut = (action == .mic) ? mapping.micShortcut : mapping.videoShortcut
                     guard !targetShortcut.isEmpty else { return nil }
@@ -532,7 +590,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
             return nil
         }
 
-        let activeCallApps = runningApps.filter { $0.hasActiveAudioInput || $0.hasActiveCallControl == true }
+        let activeCallApps = runningApps.filter(\.hasCallEvidence)
         let candidateApps: [RunningCallAppSnapshot]
         if !activeCallApps.isEmpty {
             candidateApps = activeCallApps
@@ -554,6 +612,23 @@ final class CallShortcutRemapper: @unchecked Sendable {
             }
         }
         return nil
+    }
+
+    /// The frontmost app matches a call mapping but has no call: no mic capture, no call session, and
+    /// no title gate (Google Meet's "Meet" window title is its own evidence). Without a snapshot for the
+    /// frontmost app there is nothing to go on, so it keeps receiving the shortcut.
+    static func isIdleFrontmostCallApp(
+        mapping: CallAppShortcutMapping,
+        frontmostPID: pid_t?,
+        runningApps: [RunningCallAppSnapshot]
+    ) -> Bool {
+        let titleNeedle = mapping.requiredWindowTitleSubstring?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard titleNeedle.isEmpty,
+              let frontmostPID,
+              let snapshot = runningApps.first(where: { $0.pid == frontmostPID }) else {
+            return false
+        }
+        return !snapshot.hasCallEvidence
     }
 
     /// Returns the call app and native shortcut that would receive `action` right now.
@@ -623,7 +698,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
             enabledMappings: enabledMappings
         )
 
-        let stateMru = withLock { mruAppPIDs }
+        let (stateMru, sessionOwnerPID, cameraActive) = withLock { (mruAppPIDs, callSessionOwnerPID, isCameraActive) }
         let mruOrder = Dictionary(uniqueKeysWithValues: stateMru.enumerated().map { ($1, $0) })
         let matchedRunning: [(bundleID: String, pid: pid_t)] = NSWorkspace.shared.runningApplications.compactMap { app in
             guard !app.isTerminated,
@@ -639,6 +714,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
             frontmostPID: frontPID,
             mruOrder: mruOrder,
             isCallActivityActive: isCallActivityActive,
+            sessionOwnerPID: sessionOwnerPID,
+            isCameraActive: cameraActive,
             probeAX: true
         )
 
@@ -1006,7 +1083,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                         requiredTitleSubstring: targetApp.requiredWindowTitleSubstring
                     ) {
                         DispatchQueue.main.async {
-                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted)
+                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
                         }
                         return
                     }
@@ -1022,12 +1099,12 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     ) {
                     case .pressed:
                         DispatchQueue.main.async {
-                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted)
+                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
                         }
                         return
                     case .menuItemDisabled:
                         DispatchQueue.main.async {
-                            callback?(action, targetApp, targetShortcut, false, preRelayAppMuted)
+                            callback?(action, targetApp, targetShortcut, false, preRelayAppMuted, targetPID)
                         }
                         return
                     case .notFound:
@@ -1083,7 +1160,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 Self.postKeyCombo(keyCode: CGKeyCode(targetKeyCode), flags: targetFlags, targetPID: nil)
             }
             DispatchQueue.main.async {
-                callback?(action, targetApp, targetShortcut, true, preRelayAppMuted)
+                callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
             }
         }
     }
@@ -1099,7 +1176,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
         targetApp: CallAppShortcutMapping,
         targetShortcut: ShortcutSpec,
         preRelayAppMuted: Bool?,
-        callback: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?) -> Void)?
+        callback: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?, pid_t?) -> Void)?
     ) {
         let isFrontmostNow = (NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID)
         if !isFrontmostNow && attemptsRemaining > 0 {
@@ -1136,7 +1213,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                         NSApp.yieldActivation(to: previousApp)
                         previousApp.activate()
                     }
-                    callback?(action, targetApp, targetShortcut, true, preRelayAppMuted)
+                    callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
                 }
             }
         }
@@ -1257,11 +1334,15 @@ final class CallShortcutRemapper: @unchecked Sendable {
         let text = normalizedControlLabel(rawText)
         guard !text.isEmpty else { return nil }
 
+        // Things you can mute that are not your own call mic (Slack conversations, Discord servers, players).
         let excludedTerms = [
             "notification", "alert", "chat", "channel", "thread", "tab", "site",
             "speaker", "others", "mute all", "all participants", "participant", "everyone",
             "audience", "incoming", "deafen", "video", "camera", "sound", "ringtone",
-            "volume", "bookmark", "install", "permission", "settings"
+            "volume", "bookmark", "install", "permission", "settings",
+            "conversation", "message", "mention", "member", "user", "people", "person",
+            "server", "category", "workspace", "group", "keyword", "reply", "replies",
+            "reaction", "player", "song", "music", "playback"
         ]
         if excludedTerms.contains(where: { text.contains($0) }) {
             return nil
@@ -1272,10 +1353,10 @@ final class CallShortcutRemapper: @unchecked Sendable {
             "unmute huddle", "turn on mic", "turn on microphone", "turn mic on", "turn microphone on",
             "mic is muted", "microphone is muted", "mic muted", "microphone muted"
         ]
-        if (allowBareMuteWord && text == "unmute") || unmutePhrases.contains(where: { text.contains($0) }) {
+        if (allowBareMuteWord && text == "unmute") || unmutePhrases.contains(where: { containsWholePhrase(text, $0) }) {
             return true
         }
-        if isMenuItem && text.hasPrefix("unmute") {
+        if isMenuItem && startsWithWord(text, "unmute") {
             return true
         }
 
@@ -1284,14 +1365,37 @@ final class CallShortcutRemapper: @unchecked Sendable {
             "mute huddle", "turn off mic", "turn off microphone", "turn mic off", "turn microphone off",
             "mic is on", "microphone is on", "microphone unmuted"
         ]
-        if (allowBareMuteWord && text == "mute") || mutePhrases.contains(where: { text.contains($0) }) {
+        if (allowBareMuteWord && text == "mute") || mutePhrases.contains(where: { containsWholePhrase(text, $0) }) {
             return false
         }
-        if isMenuItem && text.hasPrefix("mute") {
+        if isMenuItem && startsWithWord(text, "mute") {
             return false
         }
 
         return nil
+    }
+
+    /// `phrase` appears in `text` as whole words: "mute me" matches "mute me" but not "mute messages",
+    /// and "mic is on" does not match "comic is on".
+    static func containsWholePhrase(_ text: String, _ phrase: String) -> Bool {
+        guard !phrase.isEmpty else { return false }
+        var searchRange = text.startIndex..<text.endIndex
+        while let found = text.range(of: phrase, range: searchRange) {
+            let startsCleanly = found.lowerBound == text.startIndex
+                || !isWordCharacter(text[text.index(before: found.lowerBound)])
+            let endsCleanly = found.upperBound == text.endIndex || !isWordCharacter(text[found.upperBound])
+            if startsCleanly && endsCleanly { return true }
+            searchRange = text.index(after: found.lowerBound)..<text.endIndex
+        }
+        return false
+    }
+
+    private static func startsWithWord(_ text: String, _ word: String) -> Bool {
+        text.hasPrefix(word) && containsWholePhrase(String(text.prefix(word.count + 1)), word)
+    }
+
+    private static func isWordCharacter(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber
     }
 
     /// Classifies a call-app camera button label into whether the camera is currently active (`true`)
@@ -1315,7 +1419,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
             "turn off camera", "turn camera off", "stop video", "turn off video", "turn video off",
             "disable camera", "disable video", "camera is on", "video is on"
         ]
-        if turnOffPhrases.contains(where: { text.contains($0) }) {
+        if turnOffPhrases.contains(where: { containsWholePhrase(text, $0) }) {
             return true
         }
 
@@ -1323,7 +1427,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
             "turn on camera", "turn camera on", "start video", "turn on video", "turn video on",
             "enable camera", "enable video", "camera is off", "video is off"
         ]
-        if turnOnPhrases.contains(where: { text.contains($0) }) {
+        if turnOnPhrases.contains(where: { containsWholePhrase(text, $0) }) {
             return false
         }
 

@@ -278,6 +278,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     private let callAppInspectionQueue = DispatchQueue(label: "app.toolbox.call-app-ax-poll", qos: .utility)
     private var lastCallRelayUptime: TimeInterval = 0
     private var consecutiveNilCallAppPolls: Int = 0
+    /// The app whose call controls opened the current call session; only it can keep the session
+    /// alive on controls alone (see `CallSessionEvidence`).
+    private var callAppSessionOwnerPID: pid_t?
+    /// When the session's owner last had live media of its own (mic capture, camera, or a title-gated
+    /// call), which bounds how long its buttons alone keep the session open.
+    private var callAppSessionOwnerMediaUptime: TimeInterval?
+    /// Last app whose stray call controls were ignored, so the event log notes it once, not every poll.
+    private var lastIgnoredCallControlsPID: pid_t?
     private var pendingSmartUnmuteOnly: Bool = false
     private var simulatedTypingBurstTask: Task<Void, Never>?
     private var reportedPinnedBluetoothMicApps: Set<String> = []
@@ -327,14 +335,15 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             self.handleBluetoothMicLockThrottled(for: device, resumeAt: resumeAt)
         }
 
-        callRemapper.onRemapTriggered = { [weak self] action, mapping, targetShortcut, deliveredToCallApp, preRelayAppMuted in
+        callRemapper.onRemapTriggered = { [weak self] action, mapping, targetShortcut, deliveredToCallApp, preRelayAppMuted, targetPID in
             Task { @MainActor in
                 self?.handleCallShortcutRelayed(
                     action: action,
                     mapping: mapping,
                     targetShortcut: targetShortcut,
                     deliveredToCallApp: deliveredToCallApp,
-                    preRelayAppMuted: preRelayAppMuted
+                    preRelayAppMuted: preRelayAppMuted,
+                    targetPID: targetPID
                 )
             }
         }
@@ -503,6 +512,10 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
 
         callAppMutedState = nil
         hasActiveCallAppSession = false
+        callAppSessionOwnerPID = nil
+        callAppSessionOwnerMediaUptime = nil
+        lastIgnoredCallControlsPID = nil
+        syncRemapperCallSession()
         consecutiveNilCallAppPolls = 0
         pendingSmartUnmuteOnly = false
         isTypingMuted = false
@@ -1491,7 +1504,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
 
     func refreshMicStreamActivity() {
         let active = CoreAudioController.isDefaultInputRunningSomewhere()
-        if isMicStreamActive != active {
+        let changed = isMicStreamActive != active
+        if changed {
             isMicStreamActive = active
         }
         refreshPinnedBluetoothMicApps()
@@ -1499,7 +1513,9 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             callAppMutedState = nil
         }
         callRemapper.updateCallActivity(isCallOrMediaActive)
-        if active {
+        // Also on stop: with the camera or a session still live, call activity stays "on", and only
+        // this refresh clears the app that stopped capturing from routing's snapshots.
+        if active || changed {
             callRemapper.refreshContextIfInstalled()
         }
         syncCallAppPollTimer()
@@ -1514,6 +1530,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         if !isCameraActive && !isMicStreamActive && !hasActiveCallAppSession && callAppMutedState != nil {
             callAppMutedState = nil
         }
+        syncRemapperCallSession()
         callRemapper.updateCallActivity(isCallOrMediaActive)
         syncCallAppPollTimer()
         syncFloatingIndicator()
@@ -1578,6 +1595,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             frontmostPID: front?.processIdentifier,
             mruOrder: [:],
             isCallActivityActive: isCallOrMediaActive,
+            sessionOwnerPID: hasActiveCallAppSession ? callAppSessionOwnerPID : nil,
+            isCameraActive: isCameraActive,
             probeAX: false
         )
         guard let target = CallShortcutRemapper.resolveTargetPreview(
@@ -1811,15 +1830,23 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             )
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if inspected.hasActiveControl {
-                    self.hasActiveCallAppSession = true
-                    self.consecutiveNilCallAppPolls = 0
+                let judgement = self.judgeCallApp(
+                    pid: pid,
+                    appName: target.appName,
+                    controlsFound: inspected.hasActiveControl,
+                    controlsReportMuted: inspected.isMuted
+                )
+                let controlsCount = judgement.acceptsControls
+                if controlsCount {
+                    self.openCallAppSession(ownerPID: pid, appName: target.appName, ownerHasLiveMedia: judgement.mayOpen)
                 }
-                if !self.isCallOrMediaActive && !inspected.hasActiveControl {
+                // Relay only to an app that is in a call; otherwise mute the mic itself. Media from
+                // another app (a dictation tool) is no reason to send Slack its mute shortcut.
+                if !controlsCount && !judgement.hasLiveCall {
                     self.toggleHardwareMicMute()
                     return
                 }
-                if let freshObserved = inspected.isMuted {
+                if controlsCount, let freshObserved = inspected.isMuted {
                     self.callAppMutedState = freshObserved
                     self.updateEffectiveMuteState()
                 }
@@ -2130,7 +2157,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         mapping: CallAppShortcutMapping,
         targetShortcut: ShortcutSpec,
         deliveredToCallApp: Bool,
-        preRelayAppMuted: Bool?
+        preRelayAppMuted: Bool?,
+        targetPID: pid_t?
     ) {
         if action == .mic {
             let wasPendingSmartUnmuteOnly = pendingSmartUnmuteOnly
@@ -2177,9 +2205,16 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             }
 
             lastCallRelayUptime = ProcessInfo.processInfo.systemUptime
-            if preRelayAppMuted != nil {
-                hasActiveCallAppSession = true
-                consecutiveNilCallAppPolls = 0
+            if preRelayAppMuted != nil, let pid = targetPID {
+                let judgement = judgeCallApp(
+                    pid: pid,
+                    appName: mapping.appName,
+                    controlsFound: true,
+                    controlsReportMuted: preRelayAppMuted
+                )
+                if judgement.acceptsControls {
+                    openCallAppSession(ownerPID: pid, appName: mapping.appName, ownerHasLiveMedia: judgement.mayOpen)
+                }
             }
             callAppMutedState = targetMuted
             if config.syncHardwareMuteWithAppMicToggle && defaultInputDevice != nil {
@@ -2212,7 +2247,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 tint: targetMuted ? .red : .green
             )
 
-            if let pid = currentTargetSummary(for: .mic)?.pid {
+            if let pid = targetPID ?? currentTargetSummary(for: .mic)?.pid {
                 scheduleCallAppMuteStateRefresh(
                     pid: pid,
                     appName: mapping.appName,
@@ -2278,30 +2313,46 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         callAppPollTimer = nil
     }
 
-    private func callAppPollCandidates() -> [(pid: pid_t, appName: String, requiredWindowTitleSubstring: String?, checkTitleGate: Bool)] {
-        var candidates: [(pid: pid_t, appName: String, requiredWindowTitleSubstring: String?, checkTitleGate: Bool)] = []
+    private func callAppPollCandidates() -> [CallAppPollCandidate] {
+        var candidates: [CallAppPollCandidate] = []
         var seenKeys = Set<String>()
+        // With no mic, camera or call session, only title-gated calls (Google Meet) are worth an
+        // Accessibility scan. Scanning an idle native app such as Slack every poll mistook its stray
+        // "Mute" buttons for a call, and keeps Electron apps' full Accessibility tree switched on.
+        let allowNonGatedIdleCheck = isMicStreamActive || isCameraActive || hasActiveCallAppSession
 
-        if let summary = currentTargetSummary(for: .mic), let pid = summary.pid {
-            let mapping = mappingForTargetAppName(summary.appName)
-            let req = mapping?.requiredWindowTitleSubstring
-            let key = "\(pid)::\(req ?? "")"
-            if seenKeys.insert(key).inserted {
-                candidates.append((pid, summary.appName, req, !(req ?? "").isEmpty))
+        func add(pid: pid_t, bundleID: String?, appName: String, requiredTitle: String?) {
+            let req = requiredTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let candidate = CallAppPollCandidate(
+                pid: pid,
+                bundleID: bundleID,
+                appName: appName,
+                requiredWindowTitleSubstring: (req ?? "").isEmpty ? nil : req
+            )
+            guard candidate.isTitleGated || allowNonGatedIdleCheck else { return }
+            if seenKeys.insert("\(pid)::\(req ?? "")").inserted {
+                candidates.append(candidate)
             }
         }
 
-        let allowNonGatedIdleCheck = isMicStreamActive || isCameraActive || hasActiveCallAppSession
+        if let summary = currentTargetSummary(for: .mic), let pid = summary.pid {
+            add(
+                pid: pid,
+                bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                appName: summary.appName,
+                requiredTitle: mappingForTargetAppName(summary.appName)?.requiredWindowTitleSubstring
+            )
+        }
+
         let runningApps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.bundleIdentifier != nil }
         for mapping in config.appShortcutMappings where mapping.enabled && !mapping.micShortcut.isEmpty {
-            let req = mapping.requiredWindowTitleSubstring?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let isTitleGated = !(req ?? "").isEmpty
-            guard isTitleGated || allowNonGatedIdleCheck else { continue }
             for app in runningApps where mapping.matches(bundleID: app.bundleIdentifier) {
-                let key = "\(app.processIdentifier)::\(req ?? "")"
-                if seenKeys.insert(key).inserted {
-                    candidates.append((app.processIdentifier, mapping.appName, req, isTitleGated))
-                }
+                add(
+                    pid: app.processIdentifier,
+                    bundleID: app.bundleIdentifier,
+                    appName: mapping.appName,
+                    requiredTitle: mapping.requiredWindowTitleSubstring
+                )
             }
         }
         return candidates
@@ -2317,13 +2368,20 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             return
         }
 
+        let sessionOwnerPID = hasActiveCallAppSession ? callAppSessionOwnerPID : nil
+        let secondsSinceOwnerMedia = secondsSinceCallAppSessionOwnerMedia
+        let cameraActive = isCameraActive
         callAppInspectionQueue.async { [weak self] in
             let streamActive = CoreAudioController.isDefaultInputRunningSomewhere()
-            var matchedAppName: String? = nil
-            var matchedState: (isMuted: Bool?, hasActiveControl: Bool) = (nil, false)
+            let micCaptures = CoreAudioController.activeInputProcessCaptures()
+            // A live call (its own mic, camera, or a title-gated call) beats the owner's leftover
+            // buttons, so a new Zoom call takes over from a Slack huddle that just ended.
+            var liveMatch: (candidate: CallAppPollCandidate, isMuted: Bool?)? = nil
+            var ownerMatch: (candidate: CallAppPollCandidate, isMuted: Bool?)? = nil
+            var ignored: CallAppPollCandidate? = nil
 
             for candidate in candidates {
-                if candidate.checkTitleGate, let needle = candidate.requiredWindowTitleSubstring, !needle.isEmpty {
+                if let needle = candidate.requiredWindowTitleSubstring {
                     let titles = CallShortcutRemapper.allWindowTitles(for: candidate.pid)
                     guard titles.contains(where: { $0.localizedCaseInsensitiveContains(needle) }) else {
                         continue
@@ -2333,37 +2391,148 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     pid: candidate.pid,
                     requiredWindowTitleSubstring: candidate.requiredWindowTitleSubstring
                 )
-                if inspected.hasActiveControl {
-                    matchedAppName = candidate.appName
-                    matchedState = inspected
+                guard inspected.hasActiveControl else { continue }
+                let mayOpen = CallSessionEvidence.mayOpenSession(
+                    passedWindowTitleGate: candidate.isTitleGated,
+                    micAttribution: CallSessionEvidence.micAttribution(
+                        candidatePID: candidate.pid,
+                        candidateBundleID: candidate.bundleID,
+                        captures: micCaptures
+                    ),
+                    isCameraActive: cameraActive
+                )
+                if mayOpen {
+                    liveMatch = (candidate, inspected.isMuted)
                     break
                 }
+                if ownerMatch == nil, CallSessionEvidence.ownerKeepsSession(
+                    candidatePID: candidate.pid,
+                    sessionOwnerPID: sessionOwnerPID,
+                    reportsMicLive: inspected.isMuted == false,
+                    secondsSinceOwnerMedia: secondsSinceOwnerMedia
+                ) {
+                    ownerMatch = (candidate, inspected.isMuted)
+                    continue
+                }
+                if ignored == nil { ignored = candidate }
             }
+            let match = liveMatch ?? ownerMatch
+            let matchHasLiveMedia = liveMatch != nil
 
             Task { @MainActor [weak self] in
                 guard let self, self.isRunning, self.developerSimulation == nil else { return }
                 if self.isMicStreamActive != streamActive {
                     self.isMicStreamActive = streamActive
                     self.callRemapper.updateCallActivity(self.isCallOrMediaActive)
+                    // Which app captures the mic changed, so routing's per-app snapshots are stale.
+                    self.callRemapper.refreshContextIfInstalled()
                 }
-                if matchedState.hasActiveControl {
-                    self.consecutiveNilCallAppPolls = 0
-                    let sessionChanged = !self.hasActiveCallAppSession
-                    self.hasActiveCallAppSession = true
+                if let match {
+                    let matched = match.candidate
+                    let sessionChanged = self.openCallAppSession(
+                        ownerPID: matched.pid,
+                        appName: matched.appName,
+                        ownerHasLiveMedia: matchHasLiveMedia
+                    )
                     if sessionChanged {
                         self.callRemapper.updateCallActivity(self.isCallOrMediaActive)
                         self.callRemapper.refreshContextIfInstalled()
                     }
-                    if let observed = matchedState.isMuted {
-                        self.applyObservedCallAppMuteState(observed, appName: matchedAppName)
+                    if let observed = match.isMuted {
+                        self.applyObservedCallAppMuteState(observed, appName: matched.appName)
                     } else if sessionChanged {
                         self.syncFloatingIndicator()
                     }
                 } else {
+                    if let ignored { self.noteIgnoredCallControls(in: ignored) }
                     self.handlePollNoActiveCallControl()
                 }
             }
         }
+    }
+
+    /// Marks a call session as live, owned by `ownerPID`. Returns whether the session (or its owner)
+    /// just changed. `ownerHasLiveMedia` restarts the owner's grace period for button-only stretches.
+    @discardableResult
+    private func openCallAppSession(ownerPID: pid_t, appName: String, ownerHasLiveMedia: Bool) -> Bool {
+        consecutiveNilCallAppPolls = 0
+        let opened = !hasActiveCallAppSession
+        let ownerChanged = callAppSessionOwnerPID != ownerPID
+        hasActiveCallAppSession = true
+        callAppSessionOwnerPID = ownerPID
+        if ownerHasLiveMedia {
+            callAppSessionOwnerMediaUptime = ProcessInfo.processInfo.systemUptime
+        } else if ownerChanged {
+            callAppSessionOwnerMediaUptime = nil
+        }
+        syncRemapperCallSession()
+        if opened {
+            lastIgnoredCallControlsPID = nil
+            DeveloperEventLog.shared.record(.callControls, "Call detected in \(appName)")
+        } else if ownerChanged {
+            DeveloperEventLog.shared.record(.callControls, "Call moved to \(appName)")
+        }
+        return opened || ownerChanged
+    }
+
+    private var secondsSinceCallAppSessionOwnerMedia: TimeInterval? {
+        callAppSessionOwnerMediaUptime.map { ProcessInfo.processInfo.systemUptime - $0 }
+    }
+
+    /// How a call app looks right now, for user-triggered toggles (the background poll runs the same
+    /// `CallSessionEvidence` checks). `hasLiveCall`: its own mic, camera, or a title-gated call, or it
+    /// owns the live session. `acceptsControls`: buttons found in it (reporting `isMuted`) count.
+    private func judgeCallApp(
+        pid: pid_t,
+        appName: String,
+        controlsFound: Bool,
+        controlsReportMuted isMuted: Bool?
+    ) -> (hasLiveCall: Bool, mayOpen: Bool, acceptsControls: Bool) {
+        let candidate = CallAppPollCandidate(
+            pid: pid,
+            bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+            appName: appName,
+            requiredWindowTitleSubstring: mappingForTargetAppName(appName)?.requiredWindowTitleSubstring?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        let mayOpen = CallSessionEvidence.mayOpenSession(
+            passedWindowTitleGate: candidate.isTitleGated,
+            micAttribution: CallSessionEvidence.micAttribution(
+                candidatePID: pid,
+                candidateBundleID: candidate.bundleID,
+                captures: CoreAudioController.activeInputProcessCaptures()
+            ),
+            isCameraActive: isCameraActive
+        )
+        let sessionOwnerPID = hasActiveCallAppSession ? callAppSessionOwnerPID : nil
+        let accepted = CallSessionEvidence.acceptsControls(
+            candidatePID: pid,
+            sessionOwnerPID: sessionOwnerPID,
+            mayOpenSession: mayOpen,
+            reportsMicLive: isMuted == false,
+            secondsSinceOwnerMedia: secondsSinceCallAppSessionOwnerMedia
+        )
+        if controlsFound && !accepted { noteIgnoredCallControls(in: candidate) }
+        return (mayOpen || sessionOwnerPID == pid, mayOpen, controlsFound && accepted)
+    }
+
+    /// Hands the call session's owner and the camera state to shortcut routing, so the mic shortcut
+    /// only goes to an app that is actually in a call.
+    private func syncRemapperCallSession() {
+        callRemapper.updateCallSessionEvidence(
+            ownerPID: hasActiveCallAppSession ? callAppSessionOwnerPID : nil,
+            isCameraActive: isCameraActive
+        )
+    }
+
+    private func noteIgnoredCallControls(in candidate: CallAppPollCandidate) {
+        guard lastIgnoredCallControlsPID != candidate.pid else { return }
+        lastIgnoredCallControlsPID = candidate.pid
+        DeveloperEventLog.shared.record(
+            .callControls,
+            "Ignored call buttons in \(candidate.appName)",
+            detail: "No call audio or camera from this app"
+        )
     }
 
     private func handlePollNoActiveCallControl() {
@@ -2371,6 +2540,9 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         guard consecutiveNilCallAppPolls >= 2 else { return }
         let changed = hasActiveCallAppSession
         hasActiveCallAppSession = false
+        callAppSessionOwnerPID = nil
+        callAppSessionOwnerMediaUptime = nil
+        syncRemapperCallSession()
         if !isMicStreamActive && !isCameraActive && callAppMutedState != nil {
             callAppMutedState = nil
         }

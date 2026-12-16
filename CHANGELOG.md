@@ -12,6 +12,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ### Fixed
 - **DMG**: the download window no longer shows hidden helper folders or a scroll bar, and the app and Applications icons sit centered in their drop zones
 - **Keyboard Shortcuts**: numpad digits now trigger the same global shortcuts as the number-row digits, with or without the Hyper Key
+- **Call Controls**: the floating call pill no longer appears when you aren't on a call. Mute buttons in an idle app such as Slack, and background listening like Hey Siri, no longer count as a call
+- **Call Controls**: the mic shortcut now mutes your mic when the app in front (Slack, for one) isn't in a call, instead of showing "Mic Muted" without muting anything, and a call in another app keeps the shortcut
 
 ## [1.6.15] - 2026-12-16
 

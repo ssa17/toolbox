@@ -109,6 +109,9 @@ struct ProcessInputCapture: Equatable, Sendable {
     let pid: pid_t
     let bundleID: String?
     let deviceIDs: [AudioDeviceID]
+    /// Processes that launched this one, nearest first (launchd excluded). An Electron or WebView
+    /// audio helper's chain leads back to its app, sometimes through another helper.
+    var ancestorPIDs: [pid_t] = []
 
     func isCapturing(anyDeviceIn candidates: Set<AudioDeviceID>) -> Bool {
         !candidates.isDisjoint(with: Set(deviceIDs))
@@ -237,7 +240,7 @@ final class CoreAudioController {
         removeProcessInputListeners()
         for processID in Self.processObjectIDs() {
             let bid = Self.readStringProperty(deviceID: processID, selector: Self.processBundleIDSelector)
-            if Self.isNonCallSystemInputBundleID(bid) {
+            if Self.isNonCallSystemInputBundleID(bid) || Self.isAlwaysListeningSystemInputBundleID(bid) {
                 continue
             }
 
@@ -391,6 +394,25 @@ final class CoreAudioController {
         "com.apple.systempreferences"
     ]
 
+    /// Bundle ID prefixes of system services that may keep the mic open in the background: Hey Siri
+    /// (`com.apple.corespeechd`, `com.apple.corespeechd_system`, reported to CoreAudio as
+    /// `com.apple.CoreSpeech`), Siri and Sound Recognition. They are not calls, so they never count as
+    /// mic use for call detection or as another app holding the mic.
+    private nonisolated static let alwaysListeningInputBundlePrefixes: [String] = [
+        "com.apple.corespeech",
+        "com.apple.siri",
+        "com.apple.assistant",
+        "com.apple.accessibility.heard"
+    ]
+
+    nonisolated static func isAlwaysListeningSystemInputBundleID(_ rawBundleID: String?) -> Bool {
+        guard let low = rawBundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !low.isEmpty else {
+            return false
+        }
+        return alwaysListeningInputBundlePrefixes.contains { low.hasPrefix($0) }
+    }
+
     nonisolated static func isNonCallSystemInputBundleID(_ rawBundleID: String?) -> Bool {
         guard let raw = rawBundleID?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else {
@@ -420,7 +442,7 @@ final class CoreAudioController {
             }
             let bid = readStringProperty(deviceID: processID, selector: processBundleIDSelector)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if isNonCallSystemInputBundleID(bid) {
+            if isNonCallSystemInputBundleID(bid) || isAlwaysListeningSystemInputBundleID(bid) {
                 continue
             }
             matches.append((processID, bid))
@@ -473,7 +495,7 @@ final class CoreAudioController {
             }
             let bundleID = readStringProperty(deviceID: processID, selector: processBundleIDSelector)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if isNonCallSystemInputBundleID(bundleID) {
+            if isNonCallSystemInputBundleID(bundleID) || isAlwaysListeningSystemInputBundleID(bundleID) {
                 continue
             }
             let rawPID = readUInt32Property(
@@ -482,13 +504,37 @@ final class CoreAudioController {
                 scope: kAudioObjectPropertyScopeGlobal,
                 element: kAudioObjectPropertyElementMain
             ) ?? 0
+            let pid = pid_t(clamping: rawPID)
             captures.append(ProcessInputCapture(
-                pid: pid_t(clamping: rawPID),
+                pid: pid,
                 bundleID: (bundleID?.isEmpty == false) ? bundleID : nil,
-                deviceIDs: inputDeviceIDs(inUseBy: processID)
+                deviceIDs: inputDeviceIDs(inUseBy: processID),
+                ancestorPIDs: ancestorPIDs(of: pid)
             ))
         }
         return captures
+    }
+
+    nonisolated static func parentPID(of pid: pid_t) -> pid_t? {
+        guard pid > 0 else { return nil }
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let parent = info.kp_eproc.e_ppid
+        return parent > 1 ? parent : nil
+    }
+
+    /// Up to `maxDepth` launching processes of `pid`, nearest first, stopping at launchd. XPC services
+    /// and app extensions are launched by launchd, so they never lead back to their app this way.
+    nonisolated static func ancestorPIDs(of pid: pid_t, maxDepth: Int = 5) -> [pid_t] {
+        var chain: [pid_t] = []
+        var current = pid
+        while chain.count < maxDepth, let parent = parentPID(of: current), !chain.contains(parent) {
+            chain.append(parent)
+            current = parent
+        }
+        return chain
     }
 
     private nonisolated static func inputDeviceIDs(inUseBy processID: AudioObjectID) -> [AudioDeviceID] {
