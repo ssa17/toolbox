@@ -11,7 +11,7 @@ extension WindowSnapperSettingsView {
         let activePreset = WindowSnapperShortcutPreset.matching(cfg.hotKeys)
 
         if !cfg.keyboardSnappingEnabled {
-            WindowSnapperOffNotice(
+            ToolboxOffNotice(
                 title: "Keyboard shortcuts are off",
                 detail: "Turn them on to move the front window with these shortcuts.",
                 accentColor: module.accentColor

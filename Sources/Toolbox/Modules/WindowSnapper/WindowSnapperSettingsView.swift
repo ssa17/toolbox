@@ -422,7 +422,7 @@ struct WindowSnapperSettingsView: View {
                 animationRows(cfg: cfg)
             }
 
-            WindowSnapperDisclosureCard(
+            ToolboxDisclosureCard(
                 title: "Fine-tuning",
                 summary: "Edge sensitivity and highlight style.",
                 symbol: "slider.horizontal.3",
@@ -454,7 +454,7 @@ struct WindowSnapperSettingsView: View {
         let edge = DragSnapConfig.edgeProximityLabel(for: cfg.drag.edgeProximityPoints)
         let corner = DragSnapConfig.cornerBandLabel(for: cfg.drag.cornerBandPoints)
 
-        return WindowSnapperFeatureCard(
+        return ToolboxFeatureCard(
             title: "Screen Edges",
             detail: "Drag to a side, a corner, or the top of the screen.",
             symbol: "rectangle.lefthalf.inset.filled",
@@ -472,7 +472,7 @@ struct WindowSnapperSettingsView: View {
         let panel = cfg.topEdgePanel
         let layoutCount = TopEdgePanelConfig.normalizedSlots(panel.slots).compactMap { $0 }.count
 
-        return WindowSnapperFeatureCard(
+        return ToolboxFeatureCard(
             title: "Top Edge Panel",
             detail: "Drag to the top center, then drop onto a layout.",
             symbol: "dock.arrow.down.rectangle",
@@ -494,7 +494,7 @@ struct WindowSnapperSettingsView: View {
         let modifier = cfg.drag.gridModifier
         let isOn = modifier != .none
 
-        return WindowSnapperFeatureCard(
+        return ToolboxFeatureCard(
             title: "Zone Grid",
             detail: "Hold a key while dragging to drop into your own zones.",
             symbol: "rectangle.3.group",
@@ -511,7 +511,7 @@ struct WindowSnapperSettingsView: View {
     func keyboardCard(cfg: WindowSnapperConfig) -> some View {
         let isOn = cfg.keyboardSnappingEnabled
 
-        return WindowSnapperFeatureCard(
+        return ToolboxFeatureCard(
             title: "Keyboard Shortcuts",
             detail: "Move the front window without touching the mouse.",
             symbol: "keyboard",
@@ -537,7 +537,7 @@ struct WindowSnapperSettingsView: View {
             statusText = "\(profiles.count) saved"
         }
 
-        return WindowSnapperFeatureCard(
+        return ToolboxFeatureCard(
             title: "Profiles",
             detail: "Open and arrange a set of apps in one click, with a shortcut, or when a display connects.",
             symbol: "sparkles.rectangle.stack",

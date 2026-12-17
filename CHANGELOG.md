@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Clipboard History**: settings are reorganized into four tabs — **General** for your shortcut and an overview of History, Images and the Dropdown (with Auto-paste), plus **History**, **Images** and **Dropdown** for the details. Copy-check speed is under **Fine-tuning**, and the dropdown's keys are grouped by task
+
 ### Fixed
 - **DMG**: the download window no longer shows hidden helper folders or a scroll bar, and the app and Applications icons sit centered in their drop zones
 - **Keyboard Shortcuts**: numpad digits now trigger the same global shortcuts as the number-row digits, with or without the Hyper Key

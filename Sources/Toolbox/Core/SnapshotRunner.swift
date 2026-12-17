@@ -192,12 +192,12 @@ enum SnapshotRunner {
         navClipboard.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navClipboard),
-            size: NSSize(width: 940, height: 1740),
+            size: NSSize(width: 940, height: 1320),
             to: outURL.appendingPathComponent("module_clipboard.png")
         )
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navClipboard),
-            size: NSSize(width: 820, height: 1840),
+            size: NSSize(width: 820, height: 1420),
             to: outURL.appendingPathComponent("module_clipboard_minwidth.png")
         )
 
@@ -257,6 +257,39 @@ enum SnapshotRunner {
             size: NSSize(width: 440, height: 500),
             to: outURL.appendingPathComponent("popover_clipboard.png")
         )
+
+        // Clipboard settings tabs (rendered after seeding so counts and disk usage show).
+        let clipboardTabSnapshots: [(tab: ClipboardSettingsTab, fineTuning: Bool, height: CGFloat, name: String)] = [
+            (.general, true, 1020, "module_clipboard_fine_tuning.png"),
+            (.history, false, 820, "module_clipboard_history.png"),
+            (.images, false, 620, "module_clipboard_images.png"),
+            (.dropdown, false, 820, "module_clipboard_dropdown.png")
+        ]
+        for snapshot in clipboardTabSnapshots {
+            saveViewSnapshot(
+                ScrollView {
+                    ClipboardSettingsView(
+                        module: clipboardModule,
+                        initialTab: snapshot.tab,
+                        showFineTuning: snapshot.fineTuning
+                    )
+                    .padding(22)
+                },
+                size: NSSize(width: 940, height: snapshot.height),
+                to: outURL.appendingPathComponent(snapshot.name)
+            )
+        }
+        let prevCaptureImages = configManager.config.clipboard.captureImages
+        configManager.config.clipboard.captureImages = false
+        saveViewSnapshot(
+            ScrollView {
+                ClipboardSettingsView(module: clipboardModule, initialTab: .images)
+                    .padding(22)
+            },
+            size: NSSize(width: 940, height: 700),
+            to: outURL.appendingPathComponent("module_clipboard_images_off.png")
+        )
+        configManager.config.clipboard.captureImages = prevCaptureImages
 
         let navPortKiller = NavigationState()
         navPortKiller.selection = .module("port_killer")

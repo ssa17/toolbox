@@ -15,7 +15,7 @@ extension WindowSnapperSettingsView {
         let selectedSlotName = topEdgeSlotDisplayName(selectedSlotIndex)
 
         if !panelCfg.enabled {
-            WindowSnapperOffNotice(
+            ToolboxOffNotice(
                 title: "Top Edge Panel is off",
                 detail: "Turn it on to pick a layout by dragging a window to the top center.",
                 accentColor: module.accentColor
@@ -333,7 +333,7 @@ extension WindowSnapperSettingsView {
         let gridModifier = cfg.drag.gridModifier
 
         if gridModifier == .none {
-            WindowSnapperOffNotice(
+            ToolboxOffNotice(
                 title: "Zone grid is off",
                 detail: "Turn it on to drop windows into these zones while holding \(uiState.lastGridModifier.label).",
                 accentColor: module.accentColor
