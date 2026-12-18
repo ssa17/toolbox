@@ -841,7 +841,8 @@ final class ProfileEngine: ObservableObject {
             let previewWindows = Self.nonOccludedWindows(
                 visibleWindows,
                 displays: displays,
-                layerZeroEntries: AXWindowController.onScreenLayerZeroWindows()
+                layerZeroEntries: AXWindowController.onScreenLayerZeroWindows(),
+                ignoredOccluderPID: ProcessInfo.processInfo.processIdentifier
             )
             let previewItems = Self.buildDryRunPreview(
                 profile: profile,
@@ -1847,7 +1848,8 @@ final class ProfileEngine: ObservableObject {
     /// `displayBounds`.
     static func visibleNonOccludedEntries(
         _ frontToBack: [DisplayWindowSnapshotEntry],
-        within displayBounds: CGRect
+        within displayBounds: CGRect,
+        ignoredOccluderPID: pid_t? = nil
     ) -> [DisplayWindowSnapshotEntry] {
         let fractions: [CGFloat] = [0.1, 0.3, 0.5, 0.7, 0.9]
         var kept: [DisplayWindowSnapshotEntry] = []
@@ -1872,7 +1874,9 @@ final class ProfileEngine: ObservableObject {
             }
             if hasUncoveredSample {
                 kept.append(entry)
-                keptRects.append(clipped)
+                if entry.pid != ignoredOccluderPID {
+                    keptRects.append(clipped)
+                }
             }
         }
         return kept
@@ -1883,7 +1887,8 @@ final class ProfileEngine: ObservableObject {
     static func nonOccludedWindows(
         _ windows: [DiscoveredAXWindow],
         displays: [ConnectedDisplay],
-        layerZeroEntries: [CGWindowLayerZeroEntry]
+        layerZeroEntries: [CGWindowLayerZeroEntry],
+        ignoredOccluderPID: pid_t? = nil
     ) -> [DiscoveredAXWindow] {
         guard !windows.isEmpty, !layerZeroEntries.isEmpty else { return [] }
         let entries = layerZeroEntries.map {
@@ -1900,7 +1905,11 @@ final class ProfileEngine: ObservableObject {
             visibleWindowNumbers.formUnion(entries.map(\.windowNumber))
         } else {
             for display in displays {
-                for entry in visibleNonOccludedEntries(entries, within: display.frameAX) {
+                for entry in visibleNonOccludedEntries(
+                    entries,
+                    within: display.frameAX,
+                    ignoredOccluderPID: ignoredOccluderPID
+                ) {
                     visibleWindowNumbers.insert(entry.windowNumber)
                 }
             }

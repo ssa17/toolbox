@@ -162,10 +162,12 @@ extension SelfTestRunner {
             boundsAX: leftZone.frameInAX,
             title: "Docs"
         )
+        let ownPID = ProcessInfo.processInfo.processIdentifier
         let occludedWindows = ProfileEngine.nonOccludedWindows(
             visibleWins,
             displays: [mainDisp],
-            layerZeroEntries: [coverEntry, safariEntry]
+            layerZeroEntries: [coverEntry, safariEntry],
+            ignoredOccluderPID: ownPID
         )
         expect(
             occludedWindows.isEmpty,
@@ -182,10 +184,38 @@ extension SelfTestRunner {
             (occludedDryRun[mainDisp.displayID] ?? []).first { $0.appName == "Safari" }?.status == .ready,
             "Covered Safari window must report .ready instead of .alreadyPlaced"
         )
+        let toolboxCoverEntry = CGWindowLayerZeroEntry(
+            windowNumber: 3,
+            ownerPID: ownPID,
+            boundsAX: mainDisp.frameAX,
+            title: "Toolbox"
+        )
+        let toolboxCoveredWindows = ProfileEngine.nonOccludedWindows(
+            visibleWins,
+            displays: [mainDisp],
+            layerZeroEntries: [toolboxCoverEntry, safariEntry],
+            ignoredOccluderPID: ownPID
+        )
+        expect(
+            toolboxCoveredWindows.count == 1 && toolboxCoveredWindows.first?.windowNumber == 1,
+            "Toolbox own window must not hide a target window in preview"
+        )
+        let toolboxCoveredDryRun = ProfileEngine.buildDryRunPreview(
+            profile: profile,
+            displays: [mainDisp],
+            visibleWindows: toolboxCoveredWindows,
+            runningBundleIDs: ["com.apple.Safari"],
+            config: wsCfg
+        )
+        expect(
+            (toolboxCoveredDryRun[mainDisp.displayID] ?? []).first { $0.appName == "Safari" }?.status == .alreadyPlaced,
+            "Safari behind Toolbox own window must still report .alreadyPlaced"
+        )
         let visibleWindowsOnly = ProfileEngine.nonOccludedWindows(
             visibleWins,
             displays: [mainDisp],
-            layerZeroEntries: [safariEntry]
+            layerZeroEntries: [safariEntry],
+            ignoredOccluderPID: ownPID
         )
         let visibleDryRun = ProfileEngine.buildDryRunPreview(
             profile: profile,
