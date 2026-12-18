@@ -194,11 +194,7 @@ lane :release do
   UI.message "--- Publishing GitHub Release #{tag} ---"
   if system("gh auth status >/dev/null 2>&1")
     if system("gh release view '#{tag}' >/dev/null 2>&1")
-      sh("gh release upload '#{tag}' " +
-         "'#{OUTPUT_DIR}/#{APP_NAME}.dmg' " +
-         "'#{zip_path}' " +
-         "--clobber")
-      UI.success "Updated assets on #{tag}"
+      UI.user_error!("Release #{tag} already exists; refusing to overwrite published assets. Bump VERSION and release a new patch.")
     else
       notes_arg = File.exist?(notes_file) ? "--notes-file '#{notes_file}'" : "--notes 'Download the .dmg to install, or let Sparkle auto-update.'"
       sh("gh release create '#{tag}' " +
