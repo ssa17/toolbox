@@ -9,20 +9,21 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.6.16] - 2026-12-18
+
 ### Added
-- **Settings**: a separate **Input Monitoring** permission card appears only when Caps Lock Hyper Key is enabled and still needs that grant on this macOS version
+- **Settings**: an **Input Monitoring** permission card appears only when Caps Lock Hyper Key is enabled and still needs that grant
 
 ### Changed
-- **Settings**: the Accessibility and Screen Recording permission cards now spell out every feature that relies on each grant, and their granted-state **Open Settings…** buttons open the matching System Settings pane
-- **Clipboard History**: settings are reorganized into four tabs: **General** for your shortcut plus overview cards for History, Images, and the Dropdown (including Paste automatically), and **History**, **Images**, and **Dropdown** for the details. Copy-check speed is under **Fine-tuning** with visible intervals and Balanced marked as the default; labels are clearer, switches are named for VoiceOver, and the dropdown's keys are grouped by task
-- **Image Studio**: settings switches now match the custom switches used across Toolbox instead of the default system ones
+- **Clipboard History**: settings are reorganized into four tabs: **General** for your shortcut plus overview cards for History, Images, and the Dropdown, with dedicated tabs for the details. Copy-check speed is under **Fine-tuning** with Balanced marked as the default, switches are named for VoiceOver, and the dropdown's keys are grouped by task
+- **Image Studio**: settings switches now match the custom switches used across Toolbox
+- **Settings**: the Accessibility and Screen Recording cards now explain which features rely on each permission, and their granted-state **Open Settings…** buttons open the matching System Settings pane
 
 ### Fixed
 - **Window Snapper**: previewing a profile now says "Already placed" only when the app window is in its zone and actually visible. Windows fully covered by another app show Ready, while Toolbox's own window on top (for example the feature page you pressed Preview from) does not count as covering it
 - **DMG**: the download window no longer shows hidden helper folders or a scroll bar, and the app and Applications icons sit centered in their drop zones
 - **Keyboard Shortcuts**: numpad digits now trigger the same global shortcuts as the number-row digits, with or without the Hyper Key
-- **Call Controls**: the floating call pill no longer appears when you aren't on a call. Mute buttons in an idle app such as Slack, and background listening like Hey Siri, no longer count as a call
-- **Call Controls**: the mic shortcut now mutes your mic when the app in front (Slack, for one) isn't in a call, instead of showing "Mic Muted" without muting anything, and a call in another app keeps the shortcut
+- **Call Controls**: the floating call pill no longer appears when you aren't on a call, and the mic shortcut now actually mutes your mic when the app in front isn't in a call, instead of showing "Mic Muted" without muting anything. Calls in another app keep the shortcut, and mute buttons in idle apps or background listening like Hey Siri no longer count as calls
 
 ## [1.6.15] - 2026-12-16
 
