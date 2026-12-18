@@ -224,10 +224,15 @@ struct DeveloperEventsAndTapsView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Toggle("Auto-refresh (1.5s)", isOn: $uiState.autoRefreshStack)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .pointerCursor()
+                    HStack(spacing: 6) {
+                        Text("Auto-refresh (1.5s)")
+                            .toolboxFont(.caption)
+                        Toggle("", isOn: $uiState.autoRefreshStack)
+                            .labelsHidden()
+                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: Color.accentColor))
+                            .accessibilityLabel("Auto-refresh (1.5s)")
+                            .pointerCursor()
+                    }
 
                     Spacer()
 

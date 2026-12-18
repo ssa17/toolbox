@@ -1244,7 +1244,7 @@ struct DeveloperToolsView: View {
                 ) {
                     Toggle("", isOn: $developerMode.stayUnlockedAcrossLaunches)
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: Color.accentColor))
                         .pointerCursor()
                 }
             }

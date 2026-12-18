@@ -244,7 +244,7 @@ struct ImageCompressorSettingsView: View {
             ) {
                 Toggle("", isOn: $configManager.config.imageCompressor.stripMetadata)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .pointerCursor()
             }
 
@@ -256,7 +256,7 @@ struct ImageCompressorSettingsView: View {
             ) {
                 Toggle("", isOn: $configManager.config.imageCompressor.keepIPTCCopyright)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .disabled(!cfg.stripMetadata)
                     .pointerCursor(cfg.stripMetadata)
             }
@@ -340,7 +340,7 @@ struct ImageCompressorSettingsView: View {
             ) {
                 Toggle("", isOn: $configManager.config.imageCompressor.trashBackupOnOverwrite)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .disabled(cfg.saveBehavior != .overwriteOriginals)
                     .pointerCursor(cfg.saveBehavior == .overwriteOriginals)
             }
@@ -353,7 +353,7 @@ struct ImageCompressorSettingsView: View {
             ) {
                 Toggle("", isOn: $configManager.config.imageCompressor.showToast)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .pointerCursor()
             }
 
@@ -365,7 +365,7 @@ struct ImageCompressorSettingsView: View {
             ) {
                 Toggle("", isOn: $configManager.config.imageCompressor.closeAfterApply)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .pointerCursor()
             }
         }
@@ -401,7 +401,7 @@ struct ImageCompressorSettingsView: View {
             ) {
                 Toggle("", isOn: $configManager.config.imageCompressor.recursiveFolderDrop)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .pointerCursor()
             }
         }

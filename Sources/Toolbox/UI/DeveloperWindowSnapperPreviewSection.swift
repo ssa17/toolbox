@@ -25,7 +25,7 @@ struct DeveloperWindowSnapperPreviewSection: View {
                 ) {
                     Toggle("", isOn: $developerMode.previewSnapFitDip)
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: Color.accentColor))
                         .pointerCursor()
                 }
             }
