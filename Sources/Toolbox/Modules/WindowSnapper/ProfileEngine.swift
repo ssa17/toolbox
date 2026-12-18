@@ -838,10 +838,15 @@ final class ProfileEngine: ObservableObject {
 
         axController.inspectAllVisibleStandardWindows(ignoredBundleIDs: ignored) { [weak self] visibleWindows in
             guard let self else { return }
+            let previewWindows = Self.nonOccludedWindows(
+                visibleWindows,
+                displays: displays,
+                layerZeroEntries: AXWindowController.onScreenLayerZeroWindows()
+            )
             let previewItems = Self.buildDryRunPreview(
                 profile: profile,
                 displays: displays,
-                visibleWindows: visibleWindows,
+                visibleWindows: previewWindows,
                 runningBundleIDs: runningIDs,
                 config: config
             )
@@ -1871,6 +1876,41 @@ final class ProfileEngine: ObservableObject {
             }
         }
         return kept
+    }
+
+    /// Filters on-screen windows down to those that are actually visible (not
+    /// fully covered by a window in front of them) on at least one display.
+    static func nonOccludedWindows(
+        _ windows: [DiscoveredAXWindow],
+        displays: [ConnectedDisplay],
+        layerZeroEntries: [CGWindowLayerZeroEntry]
+    ) -> [DiscoveredAXWindow] {
+        guard !windows.isEmpty, !layerZeroEntries.isEmpty else { return [] }
+        let entries = layerZeroEntries.map {
+            DisplayWindowSnapshotEntry(
+                windowNumber: $0.windowNumber,
+                pid: $0.ownerPID,
+                bundleIdentifier: "",
+                frameAX: $0.boundsAX,
+                title: $0.title
+            )
+        }
+        var visibleWindowNumbers = Set<Int>()
+        if displays.isEmpty {
+            visibleWindowNumbers.formUnion(entries.map(\.windowNumber))
+        } else {
+            for display in displays {
+                for entry in visibleNonOccludedEntries(entries, within: display.frameAX) {
+                    visibleWindowNumbers.insert(entry.windowNumber)
+                }
+            }
+        }
+        return windows.filter { win in
+            guard !win.isMinimized, !win.isFullscreen, let windowNumber = win.windowNumber else {
+                return false
+            }
+            return visibleWindowNumbers.contains(windowNumber)
+        }
     }
 
     /// Builds a per-display snapshot of visible (non-occluded) layer-0 windows

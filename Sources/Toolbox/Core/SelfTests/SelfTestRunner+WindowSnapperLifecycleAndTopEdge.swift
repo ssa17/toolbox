@@ -149,6 +149,56 @@ extension SelfTestRunner {
         expect(mainItems.first { $0.appName == "Notes" }?.status == .willLaunch, "Closed Notes with launchIfNotRunning must report .willLaunch")
         expect(mainItems.first { $0.appName == "Terminal" }?.status == .mainDisplayFallback, "Unplugged external monitor rule must report .mainDisplayFallback")
 
+        // 4b. Preview visibility: a window fully covered by a front window is not visible
+        let coverEntry = CGWindowLayerZeroEntry(
+            windowNumber: 2,
+            ownerPID: 11,
+            boundsAX: mainDisp.frameAX,
+            title: "Covering Window"
+        )
+        let safariEntry = CGWindowLayerZeroEntry(
+            windowNumber: 1,
+            ownerPID: 10,
+            boundsAX: leftZone.frameInAX,
+            title: "Docs"
+        )
+        let occludedWindows = ProfileEngine.nonOccludedWindows(
+            visibleWins,
+            displays: [mainDisp],
+            layerZeroEntries: [coverEntry, safariEntry]
+        )
+        expect(
+            occludedWindows.isEmpty,
+            "Preview visibility filter must drop windows fully covered by a front window"
+        )
+        let occludedDryRun = ProfileEngine.buildDryRunPreview(
+            profile: profile,
+            displays: [mainDisp],
+            visibleWindows: occludedWindows,
+            runningBundleIDs: ["com.apple.Safari"],
+            config: wsCfg
+        )
+        expect(
+            (occludedDryRun[mainDisp.displayID] ?? []).first { $0.appName == "Safari" }?.status == .ready,
+            "Covered Safari window must report .ready instead of .alreadyPlaced"
+        )
+        let visibleWindowsOnly = ProfileEngine.nonOccludedWindows(
+            visibleWins,
+            displays: [mainDisp],
+            layerZeroEntries: [safariEntry]
+        )
+        let visibleDryRun = ProfileEngine.buildDryRunPreview(
+            profile: profile,
+            displays: [mainDisp],
+            visibleWindows: visibleWindowsOnly,
+            runningBundleIDs: ["com.apple.Safari"],
+            config: wsCfg
+        )
+        expect(
+            (visibleDryRun[mainDisp.displayID] ?? []).first { $0.appName == "Safari" }?.status == .alreadyPlaced,
+            "Unoccluded Safari window inside target zone must still report .alreadyPlaced"
+        )
+
         expect(
             ProfileEngine.isWindowFramePositionedCorrectly(
                 actualFrameAX: leftZone.frameInAX,

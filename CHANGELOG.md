@@ -14,6 +14,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Image Studio**: settings switches now match the custom switches used across Toolbox instead of the default system ones
 
 ### Fixed
+- **Window Snapper**: previewing a profile no longer says an app is "Already placed" when its window is fully covered by another window (including Toolbox's own Settings window); it now shows Ready until the window is actually in view
 - **DMG**: the download window no longer shows hidden helper folders or a scroll bar, and the app and Applications icons sit centered in their drop zones
 - **Keyboard Shortcuts**: numpad digits now trigger the same global shortcuts as the number-row digits, with or without the Hyper Key
 - **Call Controls**: the floating call pill no longer appears when you aren't on a call. Mute buttons in an idle app such as Slack, and background listening like Hey Siri, no longer count as a call
