@@ -555,6 +555,49 @@ extension SelfTestRunner {
             PermissionsManager.screenRecordingSettingsURL.absoluteString == "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture",
             "Screen Recording settings URL must target PrivacySecurity extension Privacy_ScreenCapture anchor"
         )
+        expect(
+            PermissionsManager.inputMonitoringSettingsURL.absoluteString == "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent",
+            "Input Monitoring settings URL must target PrivacySecurity extension Privacy_ListenEvent anchor"
+        )
+        expect(
+            PermissionsManager.legacyInputMonitoringSettingsURL.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+            "Legacy Input Monitoring fallback URL mismatch"
+        )
+
+        // 1b. Accessibility is requested first; the separate Input Monitoring fallback only appears
+        // when Hyper Key needs it on macOS versions where Accessibility does not satisfy it.
+        expect(
+            !PermissionsManager.needsSeparateInputMonitoringGrant(
+                hyperKeyEnabled: true,
+                accessibilityGranted: true,
+                inputMonitoringGranted: true
+            ),
+            "Granted Accessibility must not surface a separate Input Monitoring permission card"
+        )
+        expect(
+            !PermissionsManager.needsSeparateInputMonitoringGrant(
+                hyperKeyEnabled: true,
+                accessibilityGranted: false,
+                inputMonitoringGranted: false
+            ),
+            "Accessibility must be requested before surfacing separate Input Monitoring"
+        )
+        expect(
+            PermissionsManager.needsSeparateInputMonitoringGrant(
+                hyperKeyEnabled: true,
+                accessibilityGranted: true,
+                inputMonitoringGranted: false
+            ),
+            "Missing Input Monitoring after Accessibility must surface the separate fallback"
+        )
+        expect(
+            !PermissionsManager.needsSeparateInputMonitoringGrant(
+                hyperKeyEnabled: false,
+                accessibilityGranted: true,
+                inputMonitoringGranted: false
+            ),
+            "Disabled Hyper Key must not surface Input Monitoring"
+        )
 
         // 2. Return-to-app decision helper only triggers on false -> true transition while awaiting in live mode
         expect(
@@ -646,6 +689,10 @@ extension SelfTestRunner {
             perms.promptAndOpenSettings()
             expect(!perms.isAwaitingAccessibilityGrant, "Must NOT enter awaiting/prompt flow when real Accessibility is already granted")
         }
+
+        perms.stopAwaitingInputMonitoringGrantForTesting()
+        perms.openInputMonitoringSettingsPanel()
+        expect(!perms.isAwaitingInputMonitoringGrant, "Opening Input Monitoring settings directly must not enter the awaiting-grant state")
 
         perms.markAttemptedGrantWithoutSuccessForTesting(true)
         expect(perms.hasAttemptedGrantWithoutSuccess, "Attempted-grant diagnostic flag must update")

@@ -69,7 +69,7 @@ final class PermissionsManager: ObservableObject {
         string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent"
     )!
     static let legacyInputMonitoringSettingsURL = URL(
-        string: "x-apple.preference.security?Privacy_ListenEvent"
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
     )!
 
     @Published private(set) var isAccessibilityGranted: Bool = false
@@ -398,6 +398,17 @@ final class PermissionsManager: ObservableObject {
         simulatedOverride: Bool?
     ) -> Bool {
         isAwaiting && !wasGranted && nowGranted && !isDiagnosticMode && simulatedOverride == nil
+    }
+
+    /// Input Monitoring is a separate TCC grant only on systems where Accessibility does not
+    /// also satisfy it. Request Accessibility first, then surface the Input Monitoring fallback
+    /// only when Caps Lock Hyper Key is enabled and still needs it.
+    static func needsSeparateInputMonitoringGrant(
+        hyperKeyEnabled: Bool,
+        accessibilityGranted: Bool,
+        inputMonitoringGranted: Bool
+    ) -> Bool {
+        hyperKeyEnabled && accessibilityGranted && !inputMonitoringGranted
     }
 
     private func handleDistributedAccessibilityNotification() {
@@ -752,6 +763,11 @@ final class PermissionsManager: ObservableObject {
 
     func openInputMonitoringSettings() {
         beginAwaitingInputMonitoringGrant()
+        openInputMonitoringSettingsPanel()
+    }
+
+    /// Opens System Settings to the Input Monitoring pane without starting a grant/poll cycle.
+    func openInputMonitoringSettingsPanel() {
         Self.openSystemSettings(
             primaryURL: Self.inputMonitoringSettingsURL,
             fallbackURL: Self.legacyInputMonitoringSettingsURL

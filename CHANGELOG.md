@@ -9,7 +9,11 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **Settings**: a separate **Input Monitoring** permission card appears only when Caps Lock Hyper Key is enabled and still needs that grant on this macOS version
+
 ### Changed
+- **Settings**: the Accessibility and Screen Recording permission cards now spell out every feature that relies on each grant, and their granted-state **Open Settings…** buttons open the matching System Settings pane
 - **Clipboard History**: settings are reorganized into four tabs: **General** for your shortcut plus overview cards for History, Images, and the Dropdown (including Paste automatically), and **History**, **Images**, and **Dropdown** for the details. Copy-check speed is under **Fine-tuning** with visible intervals and Balanced marked as the default; labels are clearer, switches are named for VoiceOver, and the dropdown's keys are grouped by task
 - **Image Studio**: settings switches now match the custom switches used across Toolbox instead of the default system ones
 

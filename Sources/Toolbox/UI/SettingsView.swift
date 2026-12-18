@@ -178,6 +178,11 @@ struct SettingsView: View {
                             accessibilityPermissionCard
                             screenRecordingPermissionCard
                         }
+                        if shouldShowInputMonitoringCard {
+                            GridRow {
+                                inputMonitoringPermissionCard
+                            }
+                        }
                     }
                 }
 
@@ -360,8 +365,8 @@ struct SettingsView: View {
 
             Text(
                 granted
-                    ? "All Accessibility-powered modules (Dock Minimize, Auto-Paste, Call Keybinds, Keyboard Lock, and Scroll Direction) are authorized."
-                    : "Used locally for Dock Click to Minimize, auto-pasting (⌘ V), Unified Call Keybinds, Keyboard Lock, and Scroll Direction inversion."
+                    ? "All Accessibility-powered features (window and mouse control, shortcut interception, auto-paste, and Caps Lock Hyper Key) are authorized."
+                    : "Used locally for Dock Click to Minimize, Scroll Direction, Keyboard Lock, Auto-Paste (⌘ V), call keybind relays, Finder Enhancer, Window Switcher, Window Snapper, and Caps Lock Hyper Key."
             )
             .toolboxFont(.caption)
             .foregroundStyle(Color.primary.opacity(0.72))
@@ -387,7 +392,7 @@ struct SettingsView: View {
     private func accessibilityPermissionButtons(granted: Bool) -> some View {
         if granted {
             Button("Open Settings…") {
-                permissions.promptAndOpenSettings()
+                permissions.openAccessibilitySettings()
             }
             .buttonStyle(.bordered)
             .controlSize(.regular)
@@ -443,8 +448,8 @@ struct SettingsView: View {
 
             Text(
                 granted
-                    ? "Screen OCR is authorized to capture selected regions for on-device text and QR recognition."
-                    : "Used locally by Screen OCR (⌃ ⌥ ⌘ 0) to capture the region you drag-select for offline Vision recognition."
+                    ? "Screen capture features (Screen OCR, Quick Screenshot, and optional window thumbnails) are authorized to capture only what you select."
+                    : "Used locally by Screen OCR, Quick Screenshot, and optional Window Switcher / Window Snapper thumbnails to capture the region or window you select."
             )
             .toolboxFont(.caption)
             .foregroundStyle(Color.primary.opacity(0.72))
@@ -468,7 +473,7 @@ struct SettingsView: View {
                     .pointerCursor()
                 } else {
                     Button("Open Settings…") {
-                        screenOCR.openScreenSettings()
+                        ScreenCapturePermission.openSystemSettings()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
@@ -477,6 +482,88 @@ struct SettingsView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var shouldShowInputMonitoringCard: Bool {
+        PermissionsManager.needsSeparateInputMonitoringGrant(
+            hyperKeyEnabled: configManager.config.hyperKey.enabled,
+            accessibilityGranted: permissions.isAccessibilityGranted,
+            inputMonitoringGranted: permissions.isInputMonitoringGranted
+        )
+    }
+
+    /// Shown only when Hyper Key is enabled, Accessibility is granted, and this macOS version
+    /// still requires a separate Input Monitoring grant. On newer macOS versions Accessibility
+    /// satisfies Input Monitoring, so no extra card appears.
+    private var inputMonitoringPermissionCard: some View {
+        let tint: Color = .orange
+
+        return SectionCard(accentTint: tint) {
+            HStack(alignment: .center, spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(tint.opacity(0.15))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: "keyboard")
+                        .toolboxFont(.body.weight(.semibold))
+                        .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Input Monitoring")
+                        .toolboxFont(.callout.weight(.semibold))
+                    StatusBadge(
+                        text: permissions.isAwaitingInputMonitoringGrant ? "Waiting…" : "Not Granted",
+                        color: tint
+                    )
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            Text("Caps Lock Hyper Key needs an additional Input Monitoring grant on this macOS version. All other features work without it.")
+                .toolboxFont(.caption)
+                .foregroundStyle(Color.primary.opacity(0.72))
+                .lineSpacing(1.5)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+
+            Spacer(minLength: 0)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    inputMonitoringPermissionButtons
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    inputMonitoringPermissionButtons
+                }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private var inputMonitoringPermissionButtons: some View {
+        if permissions.isAdHocSigned || permissions.hasAttemptedInputMonitoringGrantWithoutSuccess {
+            Button(permissions.isResettingInputMonitoring ? "Resetting…" : "Reset Permission") {
+                permissions.resetAndRegrantInputMonitoring()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .disabled(permissions.isResettingInputMonitoring)
+            .pointerCursor(!permissions.isResettingInputMonitoring)
+        }
+
+        Button(permissions.isAwaitingInputMonitoringGrant ? "Open Settings…" : "Grant Access…") {
+            if permissions.isAwaitingInputMonitoringGrant {
+                permissions.openInputMonitoringSettingsPanel()
+            } else {
+                permissions.requestInputMonitoringAccess()
+            }
+        }
+        .buttonStyle(.toolboxProminent(.orange))
+        .controlSize(.regular)
+        .pointerCursor()
     }
 
     private func updateLoginItem(enabled: Bool) {
