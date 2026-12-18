@@ -11,7 +11,7 @@ extension ClipboardSettingsView {
         let hasUnpinned = unpinnedCount > 0
 
         FeatureSection("History") {
-            SettingRow("Keep", subtitle: "Older unpinned clips drop off. Pins always stay.") {
+            SettingRow("Keep up to", subtitle: "Older unpinned clips drop off. Pins always stay.") {
                 HStack(spacing: 6) {
                     ForEach(ClipboardHistorySizePresets.values, id: \.self) { count in
                         ToolboxPresetChip(
@@ -54,26 +54,26 @@ extension ClipboardSettingsView {
             Divider()
 
             SettingRow("Skip duplicates", subtitle: "Copying something again moves it to the top.") {
-                settingsSwitch($configManager.config.clipboard.deduplicate)
+                settingsSwitch($configManager.config.clipboard.deduplicate, label: "Skip duplicates")
             }
 
             Divider()
 
-            SettingRow("Keep after restart", subtitle: "Save unpinned clips on this Mac.") {
-                settingsSwitch($configManager.config.clipboard.persistHistory)
+            SettingRow("Keep after quitting", subtitle: "Save unpinned clips on this Mac.") {
+                settingsSwitch($configManager.config.clipboard.persistHistory, label: "Keep after quitting")
             }
 
             Divider()
 
             SettingRow("Skip passwords", subtitle: "Ignore clips that password managers mark secret.") {
-                settingsSwitch($configManager.config.clipboard.ignoreConcealedTypes)
+                settingsSwitch($configManager.config.clipboard.ignoreConcealedTypes, label: "Skip passwords")
             }
         }
 
         FeatureSection("Clean Up") {
             SettingRow(
                 "Unpinned clips",
-                subtitle: "\(unpinnedCount) saved · Pins and their names stay."
+                subtitle: "\(unpinnedCount) saved · Pinned clips stay."
             ) {
                 Button("Clear Unpinned", role: .destructive) {
                     uiState.showClearConfirmation = true
@@ -92,7 +92,7 @@ extension ClipboardSettingsView {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Pinned clips and their names stay.")
+                    Text("This can't be undone. Pinned clips stay.")
                 }
             }
         }
@@ -119,7 +119,7 @@ extension ClipboardSettingsView {
         }
 
         FeatureSection("Images") {
-            SettingRow("Keep", subtitle: "Unpinned images, within the history limit.") {
+            SettingRow("Keep up to", subtitle: "Also capped by the total clip limit. Pinned images stay.") {
                 stepperValue(
                     "\(cfg.maxImageItems) \(cfg.maxImageItems == 1 ? "image" : "images")",
                     value: $configManager.config.clipboard.maxImageItems,

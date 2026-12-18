@@ -28,6 +28,13 @@ extension SelfTestRunner {
         }
         expectEqual(ClipboardPollSpeedPreset.matching(ms: ClipboardConfig().pollIntervalMs), .balanced, "Default poll interval must show Balanced")
         expectEqual(ClipboardPollSpeedPreset.matching(ms: 420), .custom, "Off-preset poll interval must show Custom")
+        for preset in ClipboardPollSpeedPreset.allCases {
+            if let ms = preset.intervalMs {
+                expect(preset.chipLabel.contains("\(ms) ms"), "Poll chip \(preset.rawValue) must show its interval")
+            } else {
+                expectEqual(preset.chipLabel, "Custom", "Custom poll chip stays plain")
+            }
+        }
 
         // Dropdown size control.
         let defaults = ClipboardConfig()
@@ -48,11 +55,11 @@ extension SelfTestRunner {
         )
 
         // General tab card footers stay one short line.
-        expectEqual(ClipboardSettingsSummary.history(defaults), "Up to 25 · Kept after restart", "History card footer")
+        expectEqual(ClipboardSettingsSummary.history(defaults), "Up to 25 clips · Kept after quitting", "History card footer")
         var memoryOnly = ClipboardConfig()
         memoryOnly.persistHistory = false
         memoryOnly.maxItems = 100
-        expectEqual(ClipboardSettingsSummary.history(memoryOnly), "Up to 100 · Memory only", "Memory-only history footer")
+        expectEqual(ClipboardSettingsSummary.history(memoryOnly), "Up to 100 clips · Not saved after quitting", "Not-saved history footer")
         expectEqual(ClipboardSettingsSummary.images(defaults), "Up to 15 · 20 MB each", "Images card footer")
         var noImages = ClipboardConfig()
         noImages.captureImages = false

@@ -10,7 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
-- **Clipboard History**: settings are reorganized into four tabs — **General** for your shortcut and an overview of History, Images and the Dropdown (with Auto-paste), plus **History**, **Images** and **Dropdown** for the details. Copy-check speed is under **Fine-tuning**, and the dropdown's keys are grouped by task
+- **Clipboard History**: settings are reorganized into four tabs: **General** for your shortcut plus overview cards for History, Images, and the Dropdown (including Paste automatically), and **History**, **Images**, and **Dropdown** for the details. Copy-check speed is under **Fine-tuning** with visible intervals and Balanced marked as the default; labels are clearer, switches are named for VoiceOver, and the dropdown's keys are grouped by task
 - **Image Studio**: settings switches now match the custom switches used across Toolbox instead of the default system ones
 
 ### Fixed

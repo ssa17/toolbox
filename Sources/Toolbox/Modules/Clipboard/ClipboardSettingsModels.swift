@@ -63,6 +63,12 @@ enum ClipboardPollSpeedPreset: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Visible chip title: names stay plain, intervals stay in view.
+    var chipLabel: String {
+        guard let intervalMs else { return rawValue }
+        return "\(rawValue) · \(intervalMs) ms"
+    }
+
     static func matching(ms: Int) -> ClipboardPollSpeedPreset {
         allCases.first { $0.intervalMs == ms } ?? .custom
     }
@@ -145,7 +151,7 @@ enum ClipboardDropdownKeyGroup: String, CaseIterable, Identifiable {
         case .organize:
             return [
                 ClipboardDropdownKey("Pin or unpin", ["⌘ P"]),
-                ClipboardDropdownKey("Move pinned", ["⌘ ↑↓", "Drag"]),
+                ClipboardDropdownKey("Reorder pinned", ["⌘ ↑↓", "Drag"]),
                 ClipboardDropdownKey("Rename", ["⌘ R"]),
                 ClipboardDropdownKey("Delete", ["⌫", "⌘ ⌫"])
             ]
@@ -161,7 +167,7 @@ enum ClipboardDropdownKeyGroup: String, CaseIterable, Identifiable {
 /// One-line footers for the General tab's overview cards.
 enum ClipboardSettingsSummary {
     static func history(_ config: ClipboardConfig) -> String {
-        "Up to \(config.maxItems) · \(config.persistHistory ? "Kept after restart" : "Memory only")"
+        "Up to \(config.maxItems) clips · \(config.persistHistory ? "Kept after quitting" : "Not saved after quitting")"
     }
 
     static func images(_ config: ClipboardConfig) -> String {

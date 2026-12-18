@@ -195,7 +195,8 @@ struct ClipboardSettingsView: View {
             isOn: cfg.captureImages,
             onOpen: { openTab(.images) }
         ) {
-            settingsSwitch($configManager.config.clipboard.captureImages)
+            settingsSwitch($configManager.config.clipboard.captureImages, label: "Capture copied images")
+                .help("Capture copied images")
         } status: {
             Text(ClipboardSettingsSummary.images(cfg))
         }
@@ -214,7 +215,7 @@ struct ClipboardSettingsView: View {
                     module.showPopover()
                 }
             } label: {
-                Label("Open", systemImage: "doc.on.clipboard")
+                Label("Open Dropdown", systemImage: "doc.on.clipboard")
             }
             .buttonStyle(.toolboxSecondary(tint: module.accentColor))
             .controlSize(.regular)
@@ -264,7 +265,7 @@ struct ClipboardSettingsView: View {
                         permissions.promptAndOpenSettings()
                     }
                 }
-            ))
+            ), label: "Paste automatically")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -282,11 +283,11 @@ struct ClipboardSettingsView: View {
             ? .custom
             : ClipboardPollSpeedPreset.matching(ms: cfg.pollIntervalMs)
 
-        SettingRow("Copy check", subtitle: "Faster feels instant. Slower saves battery.") {
+        SettingRow("Copy check", subtitle: "Balanced is the default. Faster feels instant. Slower saves battery.") {
             HStack(spacing: 6) {
                 ForEach(ClipboardPollSpeedPreset.allCases) { preset in
                     ToolboxPresetChip(
-                        label: preset.rawValue,
+                        label: preset.chipLabel,
                         isSelected: activePreset == preset,
                         accentColor: module.accentColor
                     ) {
@@ -325,10 +326,11 @@ struct ClipboardSettingsView: View {
 
     // MARK: - Shared row helpers
 
-    func settingsSwitch(_ isOn: Binding<Bool>) -> some View {
-        Toggle("", isOn: isOn)
+    func settingsSwitch(_ isOn: Binding<Bool>, label: String) -> some View {
+        Toggle(label, isOn: isOn)
             .labelsHidden()
             .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+            .accessibilityLabel(Text(label))
             .pointerCursor()
     }
 
