@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Keyboard Lock**: calmer settings page: lock button, duration chips and mouse switch in one section, a visible safety line, and the other ways to unlock folded away
 - **Keyboard Shortcuts**: shortcut fields across Toolbox now use the key-cap recorder with the floating recording HUD, and shortcut displays use the same key-cap styling
 - **Feature pages**: each page now asks for macOS permissions in one place at the top. Missing required access shows **Grant Access…** and **Open Settings**, with **Reset Permission** behind "Not working?"; optional access, like Screen Recording for Window Switcher thumbnails or Window Snapper previews, is a slim line with **Allow…** and no longer turns the status badge orange
 - **Feature pages**: a paused Toolbox now shows a calm "Toolbox is paused" notice with **Resume**, and a feature's error shows as one short line instead of an orange card
