@@ -31,16 +31,16 @@ enum KeepAwakeSessionKind: Equatable, Sendable {
 final class KeepAwakeModule: ToolboxModule, ObservableObject {
     let id = "keep_awake"
     let name = "Keep Awake"
-    let tagline = "Reads your Mac's display sleep timer and nudges or holds an assertion just in time."
-    let aboutSummary = "Keeps your Mac awake during long builds, downloads, or presentations. Smart Mouse Jiggle reads your Mac's actual display sleep timeout via pmset and gently nudges the cursor 1px just before the screen would turn off, never interfering while you're actively working. Persistent mode re-arms the timer after each wake; the Temp Timer starts a temporary session."
+    let tagline = "Keep your Mac awake for a while or after every wake."
+    let aboutSummary = "Keeps your Mac awake during long builds, downloads, or presentations. Start the timer when you need it, or turn on After every wake to stay awake for a set time each time the Mac wakes. Automatic and Mouse nudge read your Mac's display sleep setting and move the cursor 1 px just before the screen would turn off, never while you're working. Power assertion holds the Mac awake without moving the cursor."
     let featureTips = [
-        "Use 'Smart Mouse Jiggle' if corporate screen-lock policies or Slack/Teams ignore standard sleep assertions.",
-        "Use 'Power Assertion' when you want zero cursor movement while preventing idle sleep.",
-        "Timed sessions reset while you're actively working, like macOS display sleep. They expire after the chosen duration of inactivity, and always last at least the chosen duration from activation.",
-        "Persistent mode keeps your Mac awake for the set duration after each wake. When the timer expires, the Mac can sleep; the timer restarts when you wake the Mac.",
-        "Temp Timer and Persistent Keep Awake use separate durations and controls.",
-        "Arm Persistent Keep Awake with the switch in the header, dashboard, or menu bar.",
-        "Toggle the temp timer anytime with your shortcut or from the Status Bar menu."
+        "Use Mouse nudge if corporate screen-lock policies or Slack and Teams ignore standard sleep assertions.",
+        "Use Power assertion when you want zero cursor movement while preventing idle sleep.",
+        "The timer resets while you're actively working, like macOS display sleep. It ends after the chosen time without activity, and always lasts at least that long from the start.",
+        "After every wake keeps your Mac awake for the set time after each wake. When it ends, the Mac can sleep; it starts again when you wake the Mac.",
+        "The timer and After every wake use separate lengths and controls.",
+        "Turn on After every wake with the switch in the header, the Dashboard, or the menu bar.",
+        "Start or stop the timer anytime with your shortcut or from the Status Bar menu."
     ]
     let symbolName = "bolt.circle"
     let accentColor = Color.orange

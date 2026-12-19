@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Keep Awake**: simpler settings page: one Keep Awake button with its length up top, After every wake and a Method switch below, shortcut in its own section, timing details folded into Fine-tuning
 - **Window Switcher**: calmer settings page: trigger and Preview up top, the quick keys shown as key caps, four plain window filters, and excluded apps folded away with a count
 - **Finder Enhancer**: calmer settings page with General and Auto-Quit tabs: Finder keys first, an auto-quit card with a one-line summary, the toast and mouse button numbers in Fine-tuning, and quick wait-time chips
 - **Scroll Direction**: simpler settings page: pick the device to flip first, shortcut in its own section, test pad folded away
