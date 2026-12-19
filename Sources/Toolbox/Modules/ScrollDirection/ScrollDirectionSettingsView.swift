@@ -9,8 +9,14 @@ private final class ScrollPreviewState: ObservableObject {
     @Published var lastDirectionUp: Bool?
     @Published var eventCount: Int = 0
     @Published var isPadHovered = false
+    /// Whether the "Test your mouse and trackpad" disclosure is open.
+    @Published var showTestPad: Bool
 
     private var pulseClearTask: Task<Void, Never>?
+
+    init(showTestPad: Bool = false) {
+        self.showTestPad = showTestPad
+    }
 
     func recordScroll(deltaY: CGFloat, isContinuous: Bool) {
         let step = isContinuous ? deltaY : deltaY * 14
@@ -44,11 +50,21 @@ private final class ScrollPreviewState: ObservableObject {
     }
 }
 
+/// Scroll Direction settings: pick the device to flip, an optional on/off shortcut, and a
+/// collapsed test pad that shows which device class macOS reports.
 struct ScrollDirectionSettingsView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
     @ObservedObject var module: ScrollDirectionModule
-    @StateObject private var previewState = ScrollPreviewState()
+    @StateObject private var previewState: ScrollPreviewState
+
+    private typealias Copy = ScrollDirectionSettingsSummary
+
+    /// `showTestPad` opens the test pad disclosure (used by `SnapshotRunner`).
+    init(module: ScrollDirectionModule, showTestPad: Bool = false) {
+        self.module = module
+        _previewState = StateObject(wrappedValue: ScrollPreviewState(showTestPad: showTestPad))
+    }
 
     private var isEnabled: Bool {
         configManager.config.scrollDirection.enabled
@@ -59,113 +75,106 @@ struct ScrollDirectionSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            FeatureToggleShortcutCard(
-                accentColor: module.accentColor,
-                title: "Toggle Shortcut",
-                subtitle: "Optional. Press this shortcut to turn scroll inversion on or off from anywhere.",
-                highlightKey: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts)
-            ) {
-                ShortcutRecorderView(
+        VStack(alignment: .leading, spacing: 18) {
+            FeatureCardGridSection(Copy.deviceSectionTitle) {
+                ToolboxAdaptiveCardGrid(wideColumns: 2, narrowColumns: 1, wideMinWidth: 440, spacing: 12) {
+                    ForEach(ScrollTarget.allCases, id: \.self) { device in
+                        deviceCard(device)
+                    }
+                }
+
+                Text(Copy.caption(for: target))
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+
+            FeatureSection(Copy.shortcutSectionTitle) {
+                ToolboxShortcutRow(
+                    moduleID: module.id,
+                    title: Copy.shortcutTitle,
+                    subtitle: Copy.shortcutSubtitle,
                     shortcut: configManager.config.scrollDirection.shortcut,
                     defaultShortcut: ShortcutSpec.none,
                     sourceID: "scroll_direction",
                     registrationKey: module.hotKeyName,
-                    accentColor: module.accentColor
+                    accentColor: module.accentColor,
+                    showsHyperKeyTip: true
                 ) { newShortcut in
                     configManager.config.scrollDirection.shortcut = newShortcut
                 }
             }
 
-            FeatureCardGridSection(
-                "Device to Invert",
-                subtitle: "macOS uses one scroll direction for every pointing device. Pick which one to flip relative to System Settings."
+            ToolboxDisclosureCard(
+                title: Copy.testPadTitle,
+                summary: Copy.testPadSummary,
+                symbol: "hand.draw",
+                accentColor: module.accentColor,
+                isExpanded: $previewState.showTestPad
             ) {
-                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                    GridRow {
-                        SelectableOptionCard(
-                            title: "Mouse Wheel",
-                            subtitle: "Flips classic line-based mouse wheels while your trackpad keeps macOS System Settings direction.",
-                            symbolName: "computermouse",
-                            accentColor: module.accentColor,
-                            badge: target == .mouse ? (isEnabled ? "Inverted" : "Will Invert") : "macOS Default",
-                            isSelected: target == .mouse,
-                            isPulsing: previewState.pulsingDevice == .mouse
-                        ) {
-                            configManager.config.scrollDirection.target = .mouse
-                        }
+                testPadContent
+            }
+        }
+    }
 
-                        SelectableOptionCard(
-                            title: "Trackpad",
-                            subtitle: "Flips pixel-based touch gestures and high-resolution mice like the Magic Mouse.",
-                            symbolName: "rectangle.and.hand.point.up.left",
-                            accentColor: module.accentColor,
-                            badge: target == .trackpad ? (isEnabled ? "Inverted" : "Will Invert") : "macOS Default",
-                            isSelected: target == .trackpad,
-                            isPulsing: previewState.pulsingDevice == .trackpad
-                        ) {
-                            configManager.config.scrollDirection.target = .trackpad
-                        }
-                    }
-                }
+    private func deviceCard(_ device: ScrollTarget) -> some View {
+        SelectableOptionCard(
+            title: Copy.cardTitle(for: device),
+            subtitle: Copy.cardSubtitle(for: device),
+            symbolName: Copy.cardSymbol(for: device),
+            accentColor: module.accentColor,
+            isSelected: target == device,
+            isCompact: true,
+            isPulsing: previewState.pulsingDevice == device
+        ) {
+            configManager.config.scrollDirection.target = device
+        }
+    }
+
+    // MARK: - Test pad
+
+    @ViewBuilder
+    private var testPadContent: some View {
+        interactiveScrollPad
+
+        HStack(spacing: 10) {
+            Text(Copy.testStatus(
+                isEnabled: isEnabled,
+                accessibilityGranted: permissions.isAccessibilityGranted,
+                target: target,
+                observed: module.lastObservedClass
+            ))
+            .toolboxFont(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 8)
+
+            if let observed = module.lastObservedClass {
+                StatusBadge(
+                    text: observed.label,
+                    color: observed == target ? .green : .secondary
+                )
             }
 
-            FeatureSection(
-                "Interactive Scroll Test",
-                subtitle: "Hover and scroll with your mouse or trackpad to verify which device class macOS reports."
-            ) {
-                interactiveScrollPad
-
-                Divider()
-
-                HStack(spacing: 10) {
-                    Text(statsSubtitle)
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Spacer(minLength: 8)
-
-                    if let observed = module.lastObservedClass {
-                        let isMatched = observed == target
-                        StatusBadge(
-                            text: observed.label,
-                            color: isMatched ? .green : .secondary
-                        )
-                    }
-
-                    if isEnabled {
-                        Text("Inverted: \(module.eventsInverted)")
-                            .toolboxFont(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                    }
-                }
+            if isEnabled {
+                Text("Flipped: \(module.eventsInverted)")
+                    .toolboxFont(.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
             }
         }
     }
 
     private var interactiveScrollPad: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    padTitleLabel
-                    Spacer(minLength: 8)
-                    padStatusControls
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        padTitleLabel
-                        Spacer(minLength: 8)
-                        if previewState.eventCount > 0 {
-                            resetPadButton
-                        }
-                    }
-                    padStatusLabel
-                }
+            HStack(spacing: 8) {
+                padStatusLabel
+                Spacer(minLength: 8)
+                resetPadButton
             }
 
             RoundedRectangle(cornerRadius: 9)
@@ -173,7 +182,7 @@ struct ScrollDirectionSettingsView: View {
                 .frame(height: 112)
                 .overlay(alignment: .top) {
                     // Endless tiled preview rows driven directly by scroll events on the pad.
-                    // Each row is 32 pt tall; starting at idx -6 places Sample Line 1 flush at top when offset == 0.
+                    // Each row is 32 pt tall; starting at idx -6 places sample line 1 flush at top when offset == 0.
                     VStack(spacing: 0) {
                         ForEach(-6..<12, id: \.self) { idx in
                             let rowNumber = ((idx % 6) + 6) % 6 + 1
@@ -181,7 +190,7 @@ struct ScrollDirectionSettingsView: View {
                                 RoundedRectangle(cornerRadius: 3)
                                     .fill(rowNumber % 2 == 0 ? Color.pink.opacity(0.55) : Color.accentColor.opacity(0.45))
                                     .frame(width: 4, height: 14)
-                                Text("Sample Line \(rowNumber)")
+                                Text("Sample line \(rowNumber)")
                                     .toolboxFont(.caption.monospaced())
                                     .foregroundStyle(.primary.opacity(0.82))
                                 Spacer()
@@ -201,6 +210,8 @@ struct ScrollDirectionSettingsView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 9))
                 .overlay {
+                    // Swallows scroll events (never forwards them), so scrolling on the pad
+                    // never scrolls the page.
                     ScrollWheelCaptureRepresentable { deltaY, isContinuous in
                         previewState.recordScroll(deltaY: deltaY, isContinuous: isContinuous)
                     }
@@ -214,23 +225,7 @@ struct ScrollDirectionSettingsView: View {
                         .allowsHitTesting(false)
                 )
                 .onHover { previewState.isPadHovered = $0 }
-        }
-    }
-
-    private var padTitleLabel: some View {
-        Label("Interactive Scroll Test Pad", systemImage: "hand.draw")
-            .toolboxFont(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: true, vertical: false)
-    }
-
-    @ViewBuilder
-    private var padStatusControls: some View {
-        HStack(spacing: 8) {
-            padStatusLabel
-            if previewState.eventCount > 0 {
-                resetPadButton
-            }
+                .accessibilityLabel("Scroll test pad")
         }
     }
 
@@ -240,45 +235,32 @@ struct ScrollDirectionSettingsView: View {
             let matchingTarget = isEnabled && module.isTapInstalled && last == target
             let movingUp = previewState.lastDirectionUp ?? true
             HStack(spacing: 4) {
-                Text("Detected: \(last.label) (\(last == .mouse ? "Line" : "Pixel")) ·")
+                Text("\(Copy.detectedDevice(last)) ·")
                 Image(systemName: movingUp ? "arrow.up" : "arrow.down")
                     .toolboxFont(.caption2.weight(.semibold))
-                Text(movingUp ? "Moving Up" : "Moving Down")
+                Text(Copy.direction(movingUp: movingUp))
             }
-            .toolboxFont(.caption2)
+            .toolboxFont(.caption)
             .foregroundStyle(matchingTarget ? ToolboxTheme.readableAccentText(for: .pink) : .secondary)
             .lineLimit(1)
         } else {
-            Text("Hover here and scroll with mouse or trackpad")
-                .toolboxFont(.caption2)
+            Text(Copy.padIdleHint)
+                .toolboxFont(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
     }
 
+    /// Always visible; disabled until the pad has seen a scroll (G8: show, don't hide).
     private var resetPadButton: some View {
         Button("Reset") {
             previewState.reset()
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.toolboxSecondary)
         .controlSize(.small)
-        .pointerCursor()
-    }
-
-    private var statsSubtitle: String {
-        if !isEnabled {
-            if !permissions.isAccessibilityGranted {
-                return "Grant Accessibility permission and turn inversion on to invert \(target.label.lowercased()) scrolling."
-            }
-            return "Turn inversion on, then scroll with your \(target.label.lowercased()) to confirm."
-        }
-        guard let observed = module.lastObservedClass else {
-            return "Waiting for the first scroll event from your mouse or trackpad."
-        }
-        if observed == target {
-            return "Inverting \(observed.label.lowercased()) scroll events as intended."
-        }
-        return "Receiving \(observed.label.lowercased()) style events right now (\(module.eventsInverted) inverted). Switch the target above if your device reports as \(observed.label)."
+        .disabled(previewState.eventCount == 0)
+        .help(previewState.eventCount == 0 ? "Scroll on the pad first" : "Clear the test pad")
+        .pointerCursor(previewState.eventCount > 0)
     }
 }
 

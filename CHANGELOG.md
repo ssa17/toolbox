@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Scroll Direction**: simpler settings page: pick the device to flip first, shortcut in its own section, test pad folded away
 - **Dock Click to Minimize**: simpler settings page: click action first as compact cards, excluded apps folded away, shortcut at the end, modifier keys in Fine-tuning
 - **Screen OCR**: simpler settings page: Capture Now and the shortcut in one card, reading options next, the latest 3 captures with Show all, and the toast setting under Fine-tuning
 - **Keyboard Lock**: calmer settings page: lock button, duration chips and mouse switch in one section, a visible safety line, and the other ways to unlock folded away
