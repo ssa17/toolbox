@@ -3,20 +3,29 @@ import SwiftUI
 
 @MainActor
 extension SnapshotRunner {
-    /// Dock settings page.
+    /// Dock settings page: first screen, minimum width, and the full page with the excluded
+    /// apps and Fine-tuning open.
     static func snapshotDockPage(outURL: URL) {
-        let navModule = NavigationState()
-        navModule.selection = .module("dock_minimize")
-        navModule.isSidebarVisible = true
-        saveViewSnapshot(
-            MainWindowController.makeRootView(navState: navModule),
-            size: NSSize(width: 940, height: 820),
-            to: outURL.appendingPathComponent("module_dock.png")
+        let configManager = ConfigManager.shared
+        let module = ModuleRegistry.shared.dockMinimize
+
+        saveFeaturePageSnapshot(moduleID: module.id, file: "module_dock", outURL: outURL)
+        saveFeaturePageSnapshot(
+            moduleID: module.id,
+            file: "module_dock_minwidth",
+            outURL: outURL,
+            size: NSSize(width: 820, height: 900)
         )
-        saveViewSnapshot(
-            MainWindowController.makeRootView(navState: navModule),
-            size: NSSize(width: 820, height: 900),
-            to: outURL.appendingPathComponent("module_dock_minwidth.png")
+
+        let previous = configManager.config.dockMinimize
+        configManager.config.dockMinimize.excludedBundleIDs = ["com.apple.finder", "com.apple.Terminal"]
+        configManager.config.dockMinimize.actionMode = .minimizeFrontWindow
+        configManager.config.dockMinimize.clickMode = .doubleClick
+        saveFullHeightSnapshot(
+            DockMinimizeSettingsView(module: module, showExcludedApps: true, showFineTuning: true),
+            file: "module_dock_full",
+            outURL: outURL
         )
+        configManager.config.dockMinimize = previous
     }
 }
