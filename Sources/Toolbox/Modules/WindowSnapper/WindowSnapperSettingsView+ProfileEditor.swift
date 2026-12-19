@@ -498,6 +498,7 @@ extension WindowSnapperSettingsView {
                         sourceID: "window_snapper.profile.\(draft.id)",
                         registrationKey: "window_snapper.profile.\(draft.id)",
                         accentColor: module.accentColor,
+                        editsDraft: true,
                         prefersCompactLayout: true
                     ) { newShortcut in
                         uiState.editingProfileDraft?.shortcut = newShortcut

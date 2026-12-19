@@ -433,7 +433,8 @@ struct DeveloperHotKeysAndConfigView: View {
                 ) {
                     ShortcutRecorderView(
                         shortcut: uiState.testShortcut,
-                        showConflictWarnings: false
+                        showConflictWarnings: false,
+                        checksConflicts: false
                     ) { next in
                         uiState.testShortcut = next
                     }

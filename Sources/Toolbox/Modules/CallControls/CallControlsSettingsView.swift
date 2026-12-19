@@ -820,7 +820,8 @@ struct CallControlsSettingsView: View {
                 shortcut: uiState.customMicShortcut,
                 accentColor: module.accentColor,
                 allowsChordKeyPicker: false,
-                showConflictWarnings: false
+                showConflictWarnings: false,
+                checksConflicts: false
             ) { newVal in
                 uiState.customMicShortcut = newVal
             }
@@ -836,7 +837,8 @@ struct CallControlsSettingsView: View {
                 shortcut: uiState.customVideoShortcut,
                 accentColor: module.accentColor,
                 allowsChordKeyPicker: false,
-                showConflictWarnings: false
+                showConflictWarnings: false,
+                checksConflicts: false
             ) { newVal in
                 uiState.customVideoShortcut = newVal
             }

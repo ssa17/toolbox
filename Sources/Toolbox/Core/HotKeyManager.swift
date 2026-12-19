@@ -406,25 +406,57 @@ final class HotKeyManager: ObservableObject {
 
     /// Checks whether `shortcut` collides with a Toolbox main-menu shortcut or an active macOS system shortcut.
     func systemOrMenuConflictDescription(for shortcut: ShortcutSpec) -> String? {
+        switch systemOrMenuShortcutOwner(for: shortcut) {
+        case .menuItem(let title):
+            return "Used by Toolbox menu item “\(title)”."
+        case .reservedByMacOS(let description):
+            return "Reserved by macOS (\(description))."
+        case .macOSShortcut(let name?):
+            return "Active macOS system shortcut (\(name))."
+        case .macOSShortcut(nil):
+            return "Active macOS system shortcut (System Settings → Keyboard Shortcuts)."
+        case nil:
+            return nil
+        }
+    }
+
+    /// Short owner label for recorder prompts ("Used by …"), e.g. `macOS (Spotlight Search)`.
+    func systemOrMenuConflictOwner(for shortcut: ShortcutSpec) -> String? {
+        switch systemOrMenuShortcutOwner(for: shortcut) {
+        case .menuItem(let title):
+            return "Toolbox menu item “\(title)”"
+        case .reservedByMacOS(let description), .macOSShortcut(let description?):
+            return "macOS (\(description))"
+        case .macOSShortcut(nil):
+            return "a macOS shortcut"
+        case nil:
+            return nil
+        }
+    }
+
+    private enum SystemOrMenuShortcutOwner {
+        case menuItem(String)
+        case reservedByMacOS(String)
+        case macOSShortcut(String?)
+    }
+
+    private func systemOrMenuShortcutOwner(for shortcut: ShortcutSpec) -> SystemOrMenuShortcutOwner? {
         guard !shortcut.isEmpty else { return nil }
 
         if let menuTitle = matchingMainMenuItemTitle(for: shortcut) {
-            return "Used by Toolbox menu item “\(menuTitle)”."
+            return .menuItem(menuTitle)
         }
 
         if Self.alwaysReservedSystemShortcuts.contains(shortcut),
            let description = Self.wellKnownSystemShortcuts[shortcut] {
-            return "Reserved by macOS (\(description))."
+            return .reservedByMacOS(description)
         }
 
         if isEnabledSymbolicHotKey(shortcut) {
             // Prefer the name of the System Settings entry that actually owns the combo (it may have
             // been remapped), then the well-known default for that combo.
             let ownerName = enabledUserSymbolicHotKeyID(for: shortcut).flatMap { Self.symbolicHotKeyNames[$0] }
-            if let description = ownerName ?? Self.wellKnownSystemShortcuts[shortcut] {
-                return "Active macOS system shortcut (\(description))."
-            }
-            return "Active macOS system shortcut (System Settings → Keyboard Shortcuts)."
+            return .macOSShortcut(ownerName ?? Self.wellKnownSystemShortcuts[shortcut])
         }
 
         return nil

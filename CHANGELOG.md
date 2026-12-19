@@ -9,6 +9,13 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Keyboard Shortcuts**: shortcut fields across Toolbox now use the key-cap recorder with the floating recording HUD, and shortcut displays use the same key-cap styling
+- **Keyboard Shortcuts**: a combo that another Toolbox shortcut, a menu item, or macOS already uses now asks first. Press it again (or click it again in **Pick**) to use it; if another Toolbox shortcut had it, that one is cleared, except from a new Custom Command or a workspace profile you haven't saved yet. Custom Commands follow the same rule, and Window Switcher's trigger is still refused
+
+### Fixed
+- **Shortcut recording**: pressing ⌃⌥⌘⌫ while recording now explains that macOS reserves it for Universal Control (and, with Hyper Key on, to hold Caps Lock + ⌫ instead) rather than doing nothing
+
 ## [1.6.17] - 2026-12-19
 
 ### Fixed

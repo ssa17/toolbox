@@ -918,24 +918,9 @@ struct ShortcutPill: View {
             .map(String.init)
     }
 
+    /// Delegates to the shared key-cap row so every display site renders the same key caps.
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
-                Text(token)
-                    .toolboxFont(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.primary.opacity(0.88))
-                    .lineLimit(1)
-                    .frame(minWidth: 18, minHeight: 20)
-                    .padding(.horizontal, token.count > 1 ? 5 : 2.5)
-                    .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
-                    )
-                    .shadow(color: .black.opacity(0.32), radius: 0.5, x: 0, y: 1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-        }
+        KeyCapRow(tokens: tokens, size: .small)
     }
 }
 

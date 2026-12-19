@@ -375,7 +375,24 @@ enum ShortcutCatalog {
         in config: ToolboxConfig,
         descriptors: [ShortcutDescriptor]? = nil
     ) -> String? {
-        guard !shortcut.isEmpty else { return nil }
+        let matches = inAppConflictOwners(
+            for: shortcut,
+            excludingSourceID: excludingSourceID,
+            in: config,
+            descriptors: descriptors
+        )
+        guard !matches.isEmpty else { return nil }
+        return "Conflicts with \(matches.joined(separator: ", ")) (\(shortcut.displayString))."
+    }
+
+    /// Display labels of the other active Toolbox shortcuts bound to `shortcut`.
+    static func inAppConflictOwners(
+        for shortcut: ShortcutSpec,
+        excludingSourceID: String?,
+        in config: ToolboxConfig,
+        descriptors: [ShortcutDescriptor]? = nil
+    ) -> [String] {
+        guard !shortcut.isEmpty else { return [] }
         var matches: [String] = []
         for descriptor in descriptors ?? Self.descriptors(in: config) {
             guard descriptor.id != excludingSourceID,
@@ -387,8 +404,7 @@ enum ShortcutCatalog {
                 matches.append(descriptor.conflictDisplayLabel)
             }
         }
-        guard !matches.isEmpty else { return nil }
-        return "Conflicts with \(matches.joined(separator: ", ")) (\(shortcut.displayString))."
+        return matches
     }
 
     /// Names a Toolbox feature that intercepts `shortcut` in its own event tap instead of through a
