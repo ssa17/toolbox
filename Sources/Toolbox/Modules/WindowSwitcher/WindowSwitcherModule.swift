@@ -14,13 +14,13 @@ private final class SwitcherHUDPanel: PointerCursorNSPanel {
 final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
     let id = "window_switcher"
     let name = "Window Switcher"
-    let tagline = "Switch directly between individual open and minimized windows with keyboard navigation and optional live thumbnails."
-    let aboutSummary = "macOS ⌘ Tab only switches between applications and skips minimized windows. Window Switcher provides a keyboard-first, window-level HUD (⌥ Tab / ⌥ ⇧ Tab by default) ordered by recency, with optional live thumbnails, type-to-filter, and instant Close, Minimize, Hide, and Quit actions."
+    let tagline = "Switch between windows, not just apps."
+    let aboutSummary = "macOS ⌘ Tab only switches between applications and skips minimized windows. Window Switcher switches between individual open and minimized windows with a keyboard-first HUD (⌥ Tab / ⌥ ⇧ Tab by default) ordered by recency, with optional live thumbnails, type-to-filter, and instant Close, Minimize, Hide, and Quit actions."
     let featureTips = [
         "Hold ⌥ Option and press Tab (or ⇧ Tab) to cycle through individual windows; release ⌥ to focus the selected window.",
         "Use arrow keys to navigate rows or grid cards, press / to pin the HUD open and filter by title or app name, or press Esc to cancel.",
-        "With Quick Actions enabled, press W to close, M to minimize/restore, H to hide, or Q to quit the highlighted window's app.",
-        "Enable Live Window Thumbnails in Appearance when Screen Recording is granted; without Screen Recording, cards fall back to crisp app icons with zero unexpected prompts."
+        "With Quick keys while open turned on, press W to close, M to minimize/restore, H to hide, or Q to quit the highlighted window's app.",
+        "Turn on Live thumbnails under Look when Screen Recording is granted; without Screen Recording, cards fall back to crisp app icons with zero unexpected prompts."
     ]
     let symbolName = "rectangle.stack"
     let accentColor = Color.indigo

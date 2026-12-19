@@ -3,34 +3,58 @@ import SwiftUI
 
 @MainActor
 extension SnapshotRunner {
-    /// Window Switcher settings page.
+    /// Window Switcher settings page: first screen, full height with excluded apps open,
+    /// minimum width, and the optional Screen Recording line from the container.
     static func snapshotWindowSwitcherPage(outURL: URL) {
         let configManager = ConfigManager.shared
-        let registry = ModuleRegistry.shared
+        let permissions = PermissionsManager.shared
+        let module = ModuleRegistry.shared.windowSwitcher
 
         let prevWindowSwitcher = configManager.config.windowSwitcher
-        let prevSimAXSwitcher = PermissionsManager.shared.simulatedAccessibilityGranted
-        PermissionsManager.shared.setSimulatedAccessibilityGranted(true)
-        registry.windowSwitcher.setScreenRecordingGrantedForTesting(true)
-        configManager.config.windowSwitcher.enabled = true
-        configManager.config.windowSwitcher.showThumbnails = true
-        configManager.config.windowSwitcher.includeMinimized = true
-        configManager.config.windowSwitcher.includeHiddenApps = true
-        let navWindowSwitcher = NavigationState()
-        navWindowSwitcher.selection = .module("window_switcher")
-        navWindowSwitcher.isSidebarVisible = true
-        saveViewSnapshot(
-            MainWindowController.makeRootView(navState: navWindowSwitcher),
-            size: NSSize(width: 940, height: 1080),
-            to: outURL.appendingPathComponent("module_window_switcher.png")
+        let prevSimAX = permissions.simulatedAccessibilityGranted
+        permissions.setSimulatedAccessibilityGranted(true)
+        module.setScreenRecordingGrantedForTesting(true)
+        var cfg = WindowSwitcherConfig()
+        cfg.enabled = true
+        configManager.config.windowSwitcher = cfg
+
+        // First screen (the acceptance image) and minimum width.
+        saveFeaturePageSnapshot(moduleID: module.id, file: "module_window_switcher", outURL: outURL)
+        saveFeaturePageSnapshot(
+            moduleID: module.id,
+            file: "module_window_switcher_minwidth",
+            outURL: outURL,
+            size: NSSize(width: 820, height: 1160)
         )
-        saveViewSnapshot(
-            MainWindowController.makeRootView(navState: navWindowSwitcher),
-            size: NSSize(width: 820, height: 1160),
-            to: outURL.appendingPathComponent("module_window_switcher_minwidth.png")
+
+        // Full page, page content only, with a few excluded apps listed.
+        configManager.config.windowSwitcher.excludedBundleIDs = ["com.apple.Safari", "com.apple.Notes", "com.example.NotInstalled"]
+        saveFullHeightSnapshot(
+            WindowSwitcherSettingsView(module: module, showExcludedApps: true),
+            file: "module_window_switcher_full",
+            outURL: outURL
         )
+
+        // ⌘ Command trigger, compact list, quick keys off (dimmed key caps).
+        configManager.config.windowSwitcher.triggerModifier = .command
+        configManager.config.windowSwitcher.layoutStyle = .list
+        configManager.config.windowSwitcher.enableQuickActions = false
+        saveSettingsTabSnapshot(
+            WindowSwitcherSettingsView(module: module),
+            file: "module_window_switcher_command",
+            outURL: outURL,
+            height: 560
+        )
+
+        // Without Screen Recording: the container's optional thumbnails line.
+        configManager.config.windowSwitcher = cfg
+        module.setScreenRecordingGrantedForTesting(false)
+        saveFeaturePageSnapshot(moduleID: module.id, file: "module_window_switcher_no_screen", outURL: outURL)
+
         configManager.config.windowSwitcher = prevWindowSwitcher
-        PermissionsManager.shared.setSimulatedAccessibilityGranted(prevSimAXSwitcher)
+        permissions.setSimulatedAccessibilityGranted(prevSimAX)
+        // Later snapshots expect Screen Recording granted, as this runner always left it.
+        module.setScreenRecordingGrantedForTesting(true)
     }
 
     /// Window Switcher on-screen panels.
