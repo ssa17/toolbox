@@ -9,14 +9,6 @@ struct CapsLockHyperKeySectionView: View {
         $configManager.config.hyperKey
     }
 
-    private var missingAccessibility: Bool {
-        !permissions.isAccessibilityGranted
-    }
-
-    private var missingInputMonitoring: Bool {
-        !permissions.isInputMonitoringGranted
-    }
-
     var body: some View {
         let isEnabled = configManager.config.hyperKey.enabled
         FeatureSection(
@@ -41,8 +33,8 @@ struct CapsLockHyperKeySectionView: View {
                 if isEnabled {
                     Divider()
 
-                    if missingAccessibility || missingInputMonitoring {
-                        permissionsCheckBanner
+                    if ModulePermissionBanner.isVisible(for: hyperKey, in: configManager.config) {
+                        ModulePermissionBanner(module: hyperKey, style: .embedded)
                         Divider()
                     }
 
@@ -92,83 +84,6 @@ struct CapsLockHyperKeySectionView: View {
             }
         }
         .animation(.easeInOut(duration: 0.18), value: isEnabled)
-    }
-
-    private var permissionsCheckBanner: some View {
-        let isWaiting = missingAccessibility
-            ? permissions.isAwaitingAccessibilityGrant
-            : permissions.isAwaitingInputMonitoringGrant
-        let heading = missingAccessibility
-            ? "Accessibility Permission Required"
-            : "Input Monitoring Permission Required"
-        let detail = missingAccessibility
-            ? "Grant Accessibility permission so Caps Lock Hyper Key can remap Caps Lock and dispatch chords."
-            : "macOS requires Input Monitoring permission on this system to remap Caps Lock in-process."
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "lock.shield.fill")
-                    .toolboxFont(.title3.weight(.semibold))
-                    .foregroundStyle(.orange)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(heading)
-                            .toolboxFont(.callout.weight(.semibold))
-                        if isWaiting {
-                            StatusBadge(text: "Waiting…", color: .orange)
-                        }
-                    }
-                    Text(detail)
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            HStack(spacing: 8) {
-                if missingAccessibility {
-                    if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
-                        Button(permissions.isResettingAccessibility ? "Resetting…" : "Reset Accessibility") {
-                            permissions.resetAndRegrantAccessibility()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(permissions.isResettingAccessibility)
-                        .pointerCursor(!permissions.isResettingAccessibility)
-                    }
-                    Button(permissions.isAwaitingAccessibilityGrant ? "Open Accessibility…" : "Grant Accessibility…") {
-                        permissions.promptAndOpenSettings()
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.small)
-                    .pointerCursor()
-                } else if missingInputMonitoring {
-                    if permissions.isAdHocSigned || permissions.hasAttemptedInputMonitoringGrantWithoutSuccess {
-                        Button(permissions.isResettingInputMonitoring ? "Resetting…" : "Reset Input Monitoring") {
-                            permissions.resetAndRegrantInputMonitoring()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(permissions.isResettingInputMonitoring)
-                        .pointerCursor(!permissions.isResettingInputMonitoring)
-                    }
-                    Button(permissions.isAwaitingInputMonitoringGrant ? "Open Input Monitoring…" : "Grant Input Monitoring…") {
-                        permissions.requestInputMonitoringAccess()
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.small)
-                    .pointerCursor()
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(12)
-        .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(Color.orange.opacity(0.28), lineWidth: 0.75)
-        )
     }
 
     private func externalWarningBanner(_ message: String) -> some View {

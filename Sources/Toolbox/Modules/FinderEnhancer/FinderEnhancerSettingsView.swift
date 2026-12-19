@@ -48,14 +48,6 @@ struct FinderEnhancerSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if permissions.isAccessibilityGranted, let err = module.lastError {
-                SectionCard(accentTint: .orange) {
-                    Label(err, systemImage: "exclamationmark.triangle.fill")
-                        .toolboxFont(.callout)
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-                }
-            }
-
             FeatureSection(
                 "Finder Cut & Paste",
                 subtitle: "Move files in Finder with familiar ⌘ X and ⌘ V shortcuts."

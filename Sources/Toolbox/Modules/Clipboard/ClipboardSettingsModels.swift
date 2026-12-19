@@ -1,7 +1,7 @@
 import Foundation
 
 /// Clipboard History settings tabs: the overview first, then what gets saved, then the dropdown.
-enum ClipboardSettingsTab: String, CaseIterable, Identifiable {
+enum ClipboardSettingsTab: String, ToolboxSettingsTab {
     case general = "general"
     case history = "history"
     case images = "images"
@@ -9,7 +9,7 @@ enum ClipboardSettingsTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var label: String {
+    var title: String {
         switch self {
         case .general: return "General"
         case .history: return "History"

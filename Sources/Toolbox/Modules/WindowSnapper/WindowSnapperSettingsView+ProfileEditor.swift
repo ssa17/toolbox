@@ -842,62 +842,22 @@ extension WindowSnapperSettingsView {
         variantCount: Int,
         role: ProfileDisplayRole
     ) {
-        let panel = NSOpenPanel()
-        panel.title = "Choose App for \(zone.name)"
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        if panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let bid = bundle.bundleIdentifier {
-            let appName = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-                ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-                ?? url.deletingPathExtension().lastPathComponent
-            assignAppToDraftSquare(
-                bundleIdentifier: bid,
-                appName: appName,
-                zone: zone,
-                variantCount: variantCount,
-                role: role
-            )
-        }
+        guard let app = ToolboxAppPickerMenu.chooseApplicationInFinder(title: "Choose App for \(zone.name)") else { return }
+        assignAppToDraftSquare(
+            bundleIdentifier: app.bundleIdentifier,
+            appName: app.name,
+            zone: zone,
+            variantCount: variantCount,
+            role: role
+        )
     }
 
     func loadInstalledAppsAsync() {
-        let selfBundleID = Bundle.main.bundleIdentifier?.lowercased()
+        let selfBundleID = Bundle.main.bundleIdentifier
         Task.detached(priority: .utility) {
-            let searchDirs = [
-                URL(fileURLWithPath: "/Applications"),
-                URL(fileURLWithPath: "/Applications/Utilities"),
-                URL(fileURLWithPath: "/System/Applications")
-            ]
-            var seen = Set<String>()
-            var candidates: [InstalledAppCandidate] = []
-            let fm = FileManager.default
-
-            for dir in searchDirs {
-                guard let urls = try? fm.contentsOfDirectory(
-                    at: dir,
-                    includingPropertiesForKeys: nil,
-                    options: [.skipsHiddenFiles]
-                ) else { continue }
-
-                for url in urls where url.pathExtension.caseInsensitiveCompare("app") == .orderedSame {
-                    guard let bundle = Bundle(url: url),
-                          let bid = bundle.bundleIdentifier,
-                          bid.lowercased() != selfBundleID,
-                          seen.insert(bid.lowercased()).inserted else { continue }
-                    let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-                        ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-                        ?? url.deletingPathExtension().lastPathComponent
-                    candidates.append(InstalledAppCandidate(name: name, bundleIdentifier: bid, appURL: url))
-                }
-            }
-
-            let sorted = candidates.sorted {
-                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-            }
+            let scanned = ToolboxAppCandidate.scanInstalledApps(excluding: selfBundleID)
             await MainActor.run {
-                uiState.installedApps = sorted
+                uiState.installedApps = scanned
             }
         }
     }

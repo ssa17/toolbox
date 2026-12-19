@@ -37,21 +37,9 @@ struct WindowSwitcherSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if permissions.isAccessibilityGranted, let err = module.lastError {
-                SectionCard(accentTint: .orange) {
-                    Label(err, systemImage: "exclamationmark.triangle.fill")
-                        .toolboxFont(.callout)
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-                }
-            }
-
             shortcutAndTriggerSection
             appearanceAndActionsSection
             windowsShownSection
-        }
-        .onAppear {
-            module.refreshScreenPermission()
-            module.probeLiveScreenPermission()
         }
     }
 
@@ -163,39 +151,6 @@ struct WindowSwitcherSettingsView: View {
                     .labelsHidden()
                     .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
                     .pointerCursor()
-            }
-
-            if cfg.showThumbnails && !module.screenRecordingGranted {
-                Divider()
-
-                SettingRow(
-                    "Screen Recording Permission",
-                    subtitle: "Optional for thumbnails only. Toolbox never prompts unexpectedly while cycling windows."
-                ) {
-                    HStack(spacing: 8) {
-                        StatusBadge(
-                            text: module.isAwaitingScreenPermission ? "Waiting…" : "Not Granted",
-                            color: .orange
-                        )
-
-                        Button("Grant Access…") {
-                            module.requestScreenAccess()
-                        }
-                        .buttonStyle(.toolboxProminent(.orange))
-                        .controlSize(.regular)
-                        .focusEffectDisabled()
-                        .pointerCursor()
-
-                        Button("Open Settings") {
-                            module.openScreenSettings()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .focusEffectDisabled()
-                        .pointerCursor()
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                }
             }
 
             Divider()

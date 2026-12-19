@@ -30,14 +30,6 @@ struct DockMinimizeSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if permissions.isAccessibilityGranted, let err = module.lastError {
-                SectionCard(accentTint: .orange) {
-                    Label(err, systemImage: "exclamationmark.triangle.fill")
-                        .toolboxFont(.callout)
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-                }
-            }
-
             FeatureToggleShortcutCard(
                 accentColor: module.accentColor,
                 title: "Toggle Shortcut",

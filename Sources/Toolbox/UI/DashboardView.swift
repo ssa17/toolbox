@@ -593,14 +593,8 @@ private struct DashboardModuleCard: View {
     }
 
     private var badgeColor: Color {
-        let isEnabled = module.isEnabled(in: config)
-        let missingScreenPermission = (module as? ScreenOCRModule).map { config.screenOCR.enabled && !$0.screenRecordingGranted }
-            ?? (module as? QuickScreenshotModule).map { config.quickScreenshot.enabled && !$0.screenRecordingGranted }
-            ?? false
-        if !isEnabled { return .secondary }
-        if !config.general.appEnabled { return .orange }
-        if module.requiresAccessibility && !accessibilityGranted { return .orange }
-        if missingScreenPermission { return .orange }
+        if !module.isEnabled(in: config) { return .secondary }
+        if module.needsAttention(in: config) { return .orange }
         if !module.supportsEnableToggle {
             if module is CleanLockModule {
                 return module.isRunning ? .red : .blue

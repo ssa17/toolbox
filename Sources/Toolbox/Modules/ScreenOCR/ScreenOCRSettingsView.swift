@@ -3,7 +3,6 @@ import SwiftUI
 
 @MainActor
 private final class ScreenOCRSettingsUIState: ObservableObject {
-    @Published var permissionPollTask: Task<Void, Never>?
     @Published var copiedCaptureID: String?
     @Published var expandedCaptureID: String?
 
@@ -33,27 +32,6 @@ struct ScreenOCRSettingsView: View {
             captureAndShortcutSection
             recognitionOptionsSection
             recentCapturesSection
-        }
-        .onAppear {
-            module.refreshScreenPermission()
-            startPermissionPolling()
-        }
-        .onDisappear {
-            uiState.permissionPollTask?.cancel()
-            uiState.permissionPollTask = nil
-        }
-    }
-
-    /// Re-checks the Screen Recording grant a few times after open so the badge flips
-    /// promptly when the user approves the permission (macOS applies it asynchronously).
-    private func startPermissionPolling() {
-        uiState.permissionPollTask?.cancel()
-        uiState.permissionPollTask = Task { @MainActor in
-            for _ in 0..<8 {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if Task.isCancelled { return }
-                module.refreshScreenPermission()
-            }
         }
     }
 
@@ -128,39 +106,6 @@ struct ScreenOCRSettingsView: View {
             )
 
             HyperKeyHintStrip()
-
-            Divider()
-
-            SettingRow(
-                "Screen Recording Permission",
-                subtitle: "macOS must allow Toolbox to capture your selected region. Recognition runs on-device."
-            ) {
-                HStack(spacing: 8) {
-                    StatusBadge(
-                        text: module.screenRecordingGranted ? "Granted" : "Not Granted",
-                        color: module.screenRecordingGranted ? .green : .orange
-                    )
-
-                    if !module.screenRecordingGranted {
-                        Button("Grant Access…") {
-                            module.requestScreenAccess()
-                        }
-                        .buttonStyle(.toolboxProminent(.orange))
-                        .controlSize(.regular)
-                        .focusEffectDisabled()
-                        .pointerCursor()
-                    }
-
-                    Button("Open Settings") {
-                        module.openScreenSettings()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .focusEffectDisabled()
-                    .pointerCursor()
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
         }
         .id(ModuleFocusAnchor.shortcuts.rawValue)
     }

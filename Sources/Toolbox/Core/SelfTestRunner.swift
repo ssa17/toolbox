@@ -113,7 +113,26 @@ enum SelfTestRunner {
         ("testImageCompressorFileOpsAndOverwrite", testImageCompressorFileOpsAndOverwrite),
         ("testImageCompressorBatchRunnerAndModuleLifecycle", testImageCompressorBatchRunnerAndModuleLifecycle),
         ("testDashboardStackGuard", testDashboardStackGuard),
-        ("testAuditRegressionFixes", testAuditRegressionFixes)
+        ("testAuditRegressionFixes", testAuditRegressionFixes),
+        ("testScrollDirectionSettingsLayout", testScrollDirectionSettingsLayout),
+        ("testKeyboardLockSettingsLayout", testKeyboardLockSettingsLayout),
+        ("testDockSettingsLayout", testDockSettingsLayout),
+        ("testScreenOCRSettingsLayout", testScreenOCRSettingsLayout),
+        ("testKeepAwakeSettingsLayout", testKeepAwakeSettingsLayout),
+        ("testFinderEnhancerSettingsLayout", testFinderEnhancerSettingsLayout),
+        ("testWindowSwitcherSettingsLayout", testWindowSwitcherSettingsLayout),
+        ("testCustomCommandsSettingsLayout", testCustomCommandsSettingsLayout),
+        ("testPortKillerSettingsLayout", testPortKillerSettingsLayout),
+        ("testImageStudioSettingsLayout", testImageStudioSettingsLayout),
+        ("testQuickScreenshotSettingsLayout", testQuickScreenshotSettingsLayout),
+        ("testCallControlsSettingsLayout", testCallControlsSettingsLayout),
+        ("testHyperKeySettingsLayout", testHyperKeySettingsLayout),
+        ("testFeaturePageBuildingBlocks", testFeaturePageBuildingBlocks),
+        ("testHyperKeyTipDismissal", testHyperKeyTipDismissal),
+        ("testAppListBundleIDs", testAppListBundleIDs),
+        ("testModulePermissionNeeds", testModulePermissionNeeds),
+        ("testModulePermissionBannerAndBadge", testModulePermissionBannerAndBadge),
+        ("testSharedScreenRecordingSource", testSharedScreenRecordingSource)
     ]
 
     static func listSuites() {

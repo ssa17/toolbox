@@ -190,6 +190,9 @@ struct GeneralConfig: Codable, Equatable, Sendable {
     var showQuickCommandsInMenuBar: Bool = true
     var showModuleCardDetails: Bool = true
     var textSize: AppTextSize = .standard
+    /// The Caps Lock Hyper Key tip on feature pages was dismissed. UI-only: ignored by
+    /// `ToolboxConfig.runtimeBehaviorEquals`, so dismissing it never restarts features.
+    var hyperKeyTipDismissed: Bool = false
 
     init() {}
 
@@ -219,6 +222,7 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         showQuickCommandsInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showQuickCommandsInMenuBar) ?? true
         showModuleCardDetails = try c.decodeIfPresent(Bool.self, forKey: .showModuleCardDetails) ?? true
         textSize = try c.decodeIfPresent(AppTextSize.self, forKey: .textSize) ?? .standard
+        hyperKeyTipDismissed = try c.decodeIfPresent(Bool.self, forKey: .hyperKeyTipDismissed) ?? false
     }
 
     func normalizedMenuBarModuleOrder(allModuleIDs: [String] = GeneralConfig.defaultMenuBarModuleOrder) -> [String] {

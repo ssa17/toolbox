@@ -11,6 +11,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Changed
 - **Keyboard Shortcuts**: shortcut fields across Toolbox now use the key-cap recorder with the floating recording HUD, and shortcut displays use the same key-cap styling
+- **Feature pages**: each page now asks for macOS permissions in one place at the top. Missing required access shows **Grant Access…** and **Open Settings**, with **Reset Permission** behind "Not working?"; optional access, like Screen Recording for Window Switcher thumbnails or Window Snapper previews, is a slim line with **Allow…** and no longer turns the status badge orange
+- **Feature pages**: a paused Toolbox now shows a calm "Toolbox is paused" notice with **Resume**, and a feature's error shows as one short line instead of an orange card
+- **Hyper Key tip**: the Caps Lock tip on feature pages is shorter, opens setup with **Set Up**, and can be hidden for good with ✕
 - **Keyboard Shortcuts**: a combo that another Toolbox shortcut, a menu item, or macOS already uses now asks first. Press it again (or click it again in **Pick**) to use it; if another Toolbox shortcut had it, that one is cleared, except from a new Custom Command or a workspace profile you haven't saved yet. Custom Commands follow the same rule, and Window Switcher's trigger is still refused
 
 ### Fixed

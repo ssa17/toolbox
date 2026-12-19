@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreGraphics
 import Darwin
 import Foundation
@@ -28,8 +29,9 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     @Published private(set) var config: QuickScreenshotConfig = QuickScreenshotConfig()
     @Published private(set) var isRunning = false
     @Published private(set) var isCapturing = false
-    @Published private(set) var screenRecordingGranted: Bool = false
-    @Published private(set) var isAwaitingScreenPermission: Bool = false
+    @Published internal(set) var isAwaitingScreenPermission: Bool = false
+    /// Follows the shared Screen Recording grant (see `+Permissions.swift`).
+    var screenPermissionCancellables = Set<AnyCancellable>()
     @Published private(set) var openEditorCount: Int = 0
     @Published private(set) var pinnedWindowCount: Int = 0
 
@@ -52,19 +54,19 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     private var previewPanel: NSPanel?
     private var previewDismissTask: Task<Void, Never>?
 
-    private var awaitingScreenGrantDeadline: Date?
-    private var recentScreenGrantUntil: Date = .distantPast
-    private var screenPermissionPollTask: Task<Void, Never>?
-    private var sheetWaitTask: Task<Void, Never>?
-    private var hasPromptedScreenThisSession: Bool = false
+    var awaitingScreenGrantDeadline: Date?
+    var recentScreenGrantUntil: Date = .distantPast
+    var screenPermissionPollTask: Task<Void, Never>?
+    var sheetWaitTask: Task<Void, Never>?
+    var hasPromptedScreenThisSession: Bool = false
     /// The Screen Recording request started in the Dashboard; only then does a grant bring it back.
-    private var screenRequestFromDashboard = false
-    private var isScreenRequestInFlight: Bool = false
+    var screenRequestFromDashboard = false
+    var isScreenRequestInFlight: Bool = false
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
     override init() {
         super.init()
-        screenRecordingGranted = ScreenCapturePermission.isGranted
+        observeSharedScreenRecording()
         activeObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
@@ -525,160 +527,6 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
         }
     }
 
-    // MARK: - Screen Recording Permission (Reuses ScreenCapturePermission)
-
-    func refreshScreenPermission() {
-        applyScreenPermission(ScreenCapturePermission.isGranted)
-    }
-
-    func probeLiveScreenPermission() {
-        ScreenCapturePermission.probeUncachedAsync { [weak self] granted in
-            self?.applyScreenPermission(granted)
-        }
-    }
-
-    private func applyScreenPermission(_ granted: Bool) {
-        let wasGranted = screenRecordingGranted
-        if granted != screenRecordingGranted {
-            screenRecordingGranted = granted
-        }
-        if granted {
-            let awaiting = awaitingScreenGrantDeadline.map { Date() <= $0 } ?? false
-            stopAwaitingScreenGrant()
-            if awaiting && !wasGranted && !PermissionsManager.isRunningInDiagnosticMode {
-                recentScreenGrantUntil = Date().addingTimeInterval(60)
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: ScreenOCRModule.pendingReopenToastKey)
-                UserDefaults.standard.set(screenRequestFromDashboard, forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
-                waitForSystemSettingsSheetAndReturnToApp()
-            }
-        } else if let deadline = awaitingScreenGrantDeadline, Date() > deadline {
-            stopAwaitingScreenGrant()
-        }
-    }
-
-    private func waitForSystemSettingsSheetAndReturnToApp() {
-        sheetWaitTask?.cancel()
-        sheetWaitTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            if Task.isCancelled { return }
-
-            let deadline = Date().addingTimeInterval(30)
-            while !Task.isCancelled && Date() <= deadline {
-                let hasSheet = PermissionsManager.hasSystemSettingsAlertSheet()
-                    || PermissionsManager.hasSystemPermissionPromptWindow()
-                if !hasSheet {
-                    break
-                }
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
-            if Task.isCancelled { return }
-            guard let self, self.screenRecordingGranted else { return }
-            UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenToastKey)
-            UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
-            // From a capture shortcut or the menu bar, just the toast: the Dashboard opens only when
-            // the request started there.
-            if self.screenRequestFromDashboard {
-                MainWindowController.shared.show(destination: nil)
-            }
-            HUDToast.shared.show(
-                title: "Screen Recording granted — Quick Screenshot is ready",
-                symbol: "checkmark.shield.fill",
-                tint: .green
-            )
-        }
-    }
-
-    func requestScreenAccess() {
-        refreshScreenPermission()
-        guard !screenRecordingGranted else { return }
-        guard !isScreenRequestInFlight else { return }
-
-        screenRequestFromDashboard = MainWindowController.shared.isDashboardFocused
-        beginAwaitingScreenGrant()
-        guard !PermissionsManager.isRunningInDiagnosticMode else { return }
-
-        if hasPromptedScreenThisSession {
-            openScreenSettingsForPendingRequest()
-            return
-        }
-
-        hasPromptedScreenThisSession = true
-        isScreenRequestInFlight = true
-        if PermissionsManager.hasSystemPermissionPromptWindow() {
-            isScreenRequestInFlight = false
-            return
-        }
-        _ = ScreenCapturePermission.requestAccess()
-
-        let appearDeadline = Date().addingTimeInterval(1.1)
-        func checkPromptAppearance() {
-            MainActor.assumeIsolated {
-                self.probeLiveScreenPermission()
-                if self.screenRecordingGranted || PermissionsManager.hasSystemPermissionPromptWindow() {
-                    self.isScreenRequestInFlight = false
-                    return
-                }
-                if Date() >= appearDeadline {
-                    self.isScreenRequestInFlight = false
-                    self.openScreenSettingsForPendingRequest()
-                } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        checkPromptAppearance()
-                    }
-                }
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            checkPromptAppearance()
-        }
-    }
-
-    /// "Open Settings" buttons: a new request, so remember whether it came from the Dashboard.
-    func openScreenSettings() {
-        screenRequestFromDashboard = MainWindowController.shared.isDashboardFocused
-        openScreenSettingsForPendingRequest()
-    }
-
-    /// Falls back to System Settings for a request `requestScreenAccess()` already started (and
-    /// already recorded the origin for).
-    private func openScreenSettingsForPendingRequest() {
-        beginAwaitingScreenGrant()
-        ScreenCapturePermission.openSystemSettings()
-    }
-
-    private func beginAwaitingScreenGrant() {
-        isAwaitingScreenPermission = true
-        awaitingScreenGrantDeadline = Date().addingTimeInterval(120)
-        screenPermissionPollTask?.cancel()
-        screenPermissionPollTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 450_000_000)
-                if Task.isCancelled { return }
-                guard let self,
-                      let deadline = self.awaitingScreenGrantDeadline,
-                      Date() <= deadline else {
-                    self?.stopAwaitingScreenGrant()
-                    return
-                }
-                self.probeLiveScreenPermission()
-                if self.screenRecordingGranted {
-                    return
-                }
-            }
-        }
-    }
-
-    private func stopAwaitingScreenGrant() {
-        isAwaitingScreenPermission = false
-        awaitingScreenGrantDeadline = nil
-        screenPermissionPollTask?.cancel()
-        screenPermissionPollTask = nil
-    }
-
-    /// Test hook to force the Screen Recording permission UI state.
-    func setScreenRecordingGrantedForTesting(_ granted: Bool) {
-        screenRecordingGranted = granted
-    }
 }
 
 private struct QuickScreenshotCornerPreviewView: View {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Carbon
 import CoreGraphics
 import Foundation
@@ -33,8 +34,9 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
     @Published private(set) var isTapInstalled = false
     @Published private(set) var isHUDVisible = false
     @Published private(set) var switchesCompletedCount: Int = 0
-    @Published private(set) var screenRecordingGranted: Bool = false
-    @Published private(set) var isAwaitingScreenPermission: Bool = false
+    @Published internal(set) var isAwaitingScreenPermission: Bool = false
+    /// Follows the shared Screen Recording grant (see `+Permissions.swift`).
+    var screenPermissionCancellables = Set<AnyCancellable>()
     @Published private(set) var lastError: String? = nil
 
     let hudStore = WindowSwitcherHUDStore()
@@ -58,11 +60,11 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
     private var isHoldSession = false
     private var hudOpenedAt: Date = .distantPast
 
-    private var hasPromptedScreenThisSession = false
-    private var isScreenRequestInFlight = false
-    private var awaitingScreenGrantDeadline: Date?
-    private var recentScreenGrantUntil: Date = .distantPast
-    private var screenPermissionPollTask: Task<Void, Never>?
+    var hasPromptedScreenThisSession = false
+    var isScreenRequestInFlight = false
+    var awaitingScreenGrantDeadline: Date?
+    var recentScreenGrantUntil: Date = .distantPast
+    var screenPermissionPollTask: Task<Void, Never>?
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
     /// True while awaiting or right after granting Screen Recording so macOS System Settings'
@@ -77,7 +79,7 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
 
     override init() {
         super.init()
-        screenRecordingGranted = ScreenCapturePermission.isGranted
+        observeSharedScreenRecording()
         wireCallbacks()
         activeObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
@@ -169,122 +171,6 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
 
     func makeSettingsView() -> AnyView {
         AnyView(WindowSwitcherSettingsView(module: self))
-    }
-
-    // MARK: - Screen Recording Permission (Optional Thumbnails)
-
-    func refreshScreenPermission() {
-        applyScreenPermission(ScreenCapturePermission.isGranted)
-    }
-
-    func probeLiveScreenPermission() {
-        ScreenCapturePermission.probeUncachedAsync { [weak self] granted in
-            self?.applyScreenPermission(granted)
-        }
-    }
-
-    private func applyScreenPermission(_ granted: Bool) {
-        let wasGranted = screenRecordingGranted
-        if granted != screenRecordingGranted {
-            screenRecordingGranted = granted
-        }
-        if granted {
-            let awaiting = awaitingScreenGrantDeadline.map { Date() <= $0 } ?? false
-            stopAwaitingScreenGrant()
-            if awaiting && !wasGranted && !PermissionsManager.isRunningInDiagnosticMode {
-                recentScreenGrantUntil = Date().addingTimeInterval(60)
-                HUDToast.shared.show(
-                    title: "Screen Recording granted — Window Switcher thumbnails ready",
-                    symbol: "checkmark.shield.fill",
-                    tint: .green
-                )
-            }
-        } else if let deadline = awaitingScreenGrantDeadline, Date() > deadline {
-            stopAwaitingScreenGrant()
-        }
-    }
-
-    func requestScreenAccess() {
-        refreshScreenPermission()
-        guard !screenRecordingGranted else { return }
-        guard !isScreenRequestInFlight else { return }
-
-        beginAwaitingScreenGrant()
-
-        guard !PermissionsManager.isRunningInDiagnosticMode else { return }
-
-        if hasPromptedScreenThisSession {
-            openScreenSettings()
-            return
-        }
-
-        hasPromptedScreenThisSession = true
-        isScreenRequestInFlight = true
-        if PermissionsManager.hasSystemPermissionPromptWindow() {
-            isScreenRequestInFlight = false
-            return
-        }
-        _ = ScreenCapturePermission.requestAccess()
-
-        let appearDeadline = Date().addingTimeInterval(1.1)
-        func checkPromptAppearance() {
-            MainActor.assumeIsolated {
-                self.probeLiveScreenPermission()
-                if self.screenRecordingGranted || PermissionsManager.hasSystemPermissionPromptWindow() {
-                    self.isScreenRequestInFlight = false
-                    return
-                }
-                if Date() >= appearDeadline {
-                    self.isScreenRequestInFlight = false
-                    self.openScreenSettings()
-                } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        checkPromptAppearance()
-                    }
-                }
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            checkPromptAppearance()
-        }
-    }
-
-    func openScreenSettings() {
-        beginAwaitingScreenGrant()
-        ScreenCapturePermission.openSystemSettings()
-    }
-
-    private func beginAwaitingScreenGrant() {
-        isAwaitingScreenPermission = true
-        awaitingScreenGrantDeadline = Date().addingTimeInterval(120)
-        screenPermissionPollTask?.cancel()
-        screenPermissionPollTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 450_000_000)
-                if Task.isCancelled { return }
-                guard let self,
-                      let deadline = self.awaitingScreenGrantDeadline,
-                      Date() <= deadline else {
-                    self?.stopAwaitingScreenGrant()
-                    return
-                }
-                self.probeLiveScreenPermission()
-                if self.screenRecordingGranted {
-                    return
-                }
-            }
-        }
-    }
-
-    private func stopAwaitingScreenGrant() {
-        isAwaitingScreenPermission = false
-        awaitingScreenGrantDeadline = nil
-        screenPermissionPollTask?.cancel()
-        screenPermissionPollTask = nil
-    }
-
-    func setScreenRecordingGrantedForTesting(_ granted: Bool) {
-        screenRecordingGranted = granted
     }
 
     // MARK: - Public Actions & Preview
@@ -493,7 +379,7 @@ final class WindowSwitcherModule: NSObject, ToolboxModule, ObservableObject {
         let selfPID = ProcessInfo.processInfo.processIdentifier
         let showThumbs = activeConfig.showThumbnails
         let screenGranted = ScreenCapturePermission.isGranted
-        screenRecordingGranted = screenGranted
+        PermissionsManager.shared.applyScreenRecordingCheck(screenGranted)
 
         isOpeningSession = true
         pendingCycleDelta = 0

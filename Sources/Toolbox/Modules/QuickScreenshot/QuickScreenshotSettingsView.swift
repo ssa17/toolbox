@@ -1,41 +1,15 @@
 import AppKit
 import SwiftUI
 
-@MainActor
-private final class QuickScreenshotSettingsUIState: ObservableObject {
-    @Published var permissionPollTask: Task<Void, Never>?
-}
-
 struct QuickScreenshotSettingsView: View {
     @ObservedObject var module: QuickScreenshotModule
     @ObservedObject private var configManager = ConfigManager.shared
-
-    @StateObject private var uiState = QuickScreenshotSettingsUIState()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             captureAndShortcutSection
             toolDefaultsSection
             editorAndExportSection
-        }
-        .onAppear {
-            module.refreshScreenPermission()
-            startPermissionPolling()
-        }
-        .onDisappear {
-            uiState.permissionPollTask?.cancel()
-            uiState.permissionPollTask = nil
-        }
-    }
-
-    private func startPermissionPolling() {
-        uiState.permissionPollTask?.cancel()
-        uiState.permissionPollTask = Task { @MainActor in
-            for _ in 0..<8 {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if Task.isCancelled { return }
-                module.refreshScreenPermission()
-            }
         }
     }
 
@@ -110,39 +84,6 @@ struct QuickScreenshotSettingsView: View {
             )
 
             HyperKeyHintStrip()
-
-            Divider()
-
-            SettingRow(
-                "Screen Recording Permission",
-                subtitle: "macOS must allow Toolbox to capture your screen. Redaction and OCR run locally."
-            ) {
-                HStack(spacing: 8) {
-                    StatusBadge(
-                        text: module.screenRecordingGranted ? "Granted" : "Not Granted",
-                        color: module.screenRecordingGranted ? .green : .orange
-                    )
-
-                    if !module.screenRecordingGranted {
-                        Button("Grant Access…") {
-                            module.requestScreenAccess()
-                        }
-                        .buttonStyle(.toolboxProminent(.orange))
-                        .controlSize(.regular)
-                        .focusEffectDisabled()
-                        .pointerCursor()
-                    }
-
-                    Button("Open Settings") {
-                        module.openScreenSettings()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .focusEffectDisabled()
-                    .pointerCursor()
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
 
             Divider()
 

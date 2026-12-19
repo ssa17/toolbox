@@ -32,15 +32,8 @@ struct CallControlsSettingsView: View {
     @StateObject private var uiState = CallControlsSettingsUIState()
 
     var body: some View {
-        let cfg = configManager.config.callControls
-        let showAccessibilityBanner = module.needsAccessibilityForConfiguredFeatures(cfg) && !permissions.isAccessibilityGranted
-
         VStack(alignment: .leading, spacing: 20) {
             liveStatusSection
-
-            if showAccessibilityBanner {
-                accessibilityInlineBanner
-            }
 
             unifiedCallKeybindsSection
             overrideScopeSection
@@ -242,52 +235,6 @@ struct CallControlsSettingsView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-        }
-    }
-
-    // MARK: - Inline Accessibility Banner
-
-    private var accessibilityInlineBanner: some View {
-        SectionCard(accentTint: .orange) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "lock.shield")
-                        .toolboxFont(.title2)
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Accessibility Required for Keybind Override & Typing Guard")
-                            .toolboxFont(.headline)
-                        Text(module.accessibilityReason)
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .textSelection(.enabled)
-
-                    Spacer(minLength: 0)
-                }
-
-                HStack(spacing: 8) {
-                    if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
-                        Button(permissions.isResettingAccessibility ? "Resetting…" : "Reset Permission") {
-                            permissions.resetAndRegrantAccessibility()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .disabled(permissions.isResettingAccessibility)
-                        .pointerCursor(!permissions.isResettingAccessibility)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    Button(permissions.isAwaitingAccessibilityGrant ? "Open Settings…" : "Grant Access…") {
-                        permissions.promptAndOpenSettings()
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.regular)
-                    .pointerCursor()
-                }
-            }
         }
     }
 

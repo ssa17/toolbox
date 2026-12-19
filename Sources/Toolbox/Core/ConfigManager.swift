@@ -90,7 +90,8 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
     }
 
     /// Returns `true` when two configs are identical for all runtime module and
-    /// app-presence behaviors (ignoring purely visual Dashboard layout preferences).
+    /// app-presence behaviors (ignoring purely visual preferences: Dashboard layout,
+    /// text size, and dismissed tips).
     func runtimeBehaviorEquals(_ other: ToolboxConfig) -> Bool {
         var lhs = self
         var rhs = other
@@ -98,6 +99,8 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         rhs.general.showModuleCardDetails = true
         lhs.general.textSize = .standard
         rhs.general.textSize = .standard
+        lhs.general.hyperKeyTipDismissed = false
+        rhs.general.hyperKeyTipDismissed = false
         return lhs == rhs
     }
 }

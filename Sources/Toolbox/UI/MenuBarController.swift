@@ -1690,12 +1690,8 @@ struct MenuBarPopoverView: View {
     private func moduleRow(_ module: any ToolboxModule, pillProgress: CGFloat) -> some View {
         let isEnabled = module.isEnabled(in: configManager.config)
         let isAppEnabled = configManager.config.general.appEnabled
-        let needsAccessibility = isEnabled && isAppEnabled && module.requiresAccessibility && !permissions.isAccessibilityGranted
-        let needsScreenAccess = isAppEnabled && (
-            (module.id == "screen_ocr" && configManager.config.screenOCR.enabled && !screenOCR.screenRecordingGranted)
-            || (module.id == "quick_screenshot" && configManager.config.quickScreenshot.enabled && !quickScreenshot.screenRecordingGranted)
-        )
-        let needsAttention = needsAccessibility || needsScreenAccess
+        let needsAttention = isEnabled && isAppEnabled
+            && module.isMissingRequiredPermission(in: configManager.config)
         let status = module.statusText(in: configManager.config, accessibilityGranted: permissions.isAccessibilityGranted)
 
         return HStack(spacing: 9) {
