@@ -12,9 +12,11 @@ extension ScreenOCRModule {
 
     /// Screen Recording is required while the capture shortcut is on.
     func permissionNeeds(in config: ToolboxConfig) -> [ModulePermissionNeed] {
+        // Shortcut on: required (badge turns orange). Shortcut off: Capture Now still needs it,
+        // so it stays asked for as an optional, slim line without an orange badge.
         config.screenOCR.enabled
             ? [.required(.screenRecording, reason: "Screen OCR needs it to read the area you select.")]
-            : []
+            : [.optional(.screenRecording, reason: "Capture Now needs Screen Recording.")]
     }
 
     func requestPermission(_ kind: ModulePermissionNeed.Kind) {

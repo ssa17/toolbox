@@ -12,9 +12,11 @@ extension QuickScreenshotModule {
 
     /// Screen Recording is required while the capture shortcut is on.
     func permissionNeeds(in config: ToolboxConfig) -> [ModulePermissionNeed] {
+        // Shortcut on: required. Shortcut off: Capture Now still needs it, so it stays
+        // asked for as an optional, slim line without an orange badge.
         config.quickScreenshot.enabled
             ? [.required(.screenRecording, reason: "Quick Screenshot needs it to capture your screen.")]
-            : []
+            : [.optional(.screenRecording, reason: "Capture Now needs Screen Recording.")]
     }
 
     func requestPermission(_ kind: ModulePermissionNeed.Kind) {

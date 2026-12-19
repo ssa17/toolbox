@@ -74,7 +74,7 @@ extension SnapshotRunner {
         permissions.setSimulatedScreenRecordingGranted(false)
         saveFeaturePageSnapshot(moduleID: "screen_ocr", file: "module_screen_ocr_denied", outURL: outURL)
 
-        // Denied with the shortcut off: no banner, so the capture card asks instead.
+        // Denied with the shortcut off: the container shows the slim optional line.
         configManager.config.screenOCR.enabled = false
         saveFeaturePageSnapshot(moduleID: "screen_ocr", file: "module_screen_ocr_denied_shortcut_off", outURL: outURL)
 

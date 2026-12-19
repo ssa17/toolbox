@@ -52,13 +52,6 @@ enum ScreenOCRSettingsSummary {
         cfg.enabled && !cfg.shortcut.isEmpty
     }
 
-    /// The container's permission banner only asks for Screen Recording while the shortcut
-    /// is on (`permissionNeeds`). With the shortcut off, the capture card asks instead, so
-    /// "Capture Now" never ends up disabled with nowhere to grant access.
-    static func showsOnDemandPermissionRow(_ cfg: ScreenOCRConfig, screenRecordingGranted: Bool) -> Bool {
-        !cfg.enabled && !screenRecordingGranted
-    }
-
     /// Summary line of the collapsed Fine-tuning card.
     static func fineTuning(_ cfg: ScreenOCRConfig) -> String {
         cfg.showToast ? "Confirmation toast on." : "Confirmation toast off."

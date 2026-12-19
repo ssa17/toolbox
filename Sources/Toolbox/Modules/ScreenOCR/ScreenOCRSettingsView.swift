@@ -78,9 +78,6 @@ struct ScreenOCRSettingsView: View {
         FeatureSection("Capture") {
             captureHeader
             shortcutQuickRow(cfg: cfg)
-            if ScreenOCRSettingsSummary.showsOnDemandPermissionRow(cfg, screenRecordingGranted: module.screenRecordingGranted) {
-                screenRecordingQuickRow
-            }
             HyperKeyHintStrip()
         }
     }
@@ -162,36 +159,6 @@ struct ScreenOCRSettingsView: View {
             if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
                 configManager.config.screenOCR.enabled = true
             }
-        }
-    }
-
-    /// Asks for Screen Recording while the shortcut is off, when the container banner
-    /// stays hidden (see `ScreenOCRSettingsSummary.showsOnDemandPermissionRow`).
-    private var screenRecordingQuickRow: some View {
-        let orange = ToolboxTheme.readableAccentText(for: .orange)
-        let isWaiting = module.isAwaitingScreenPermission
-
-        return ToolboxCardQuickRow(
-            title: "Screen Recording",
-            status: isWaiting ? "Waiting for access…" : "Capture Now needs it to read the screen.",
-            symbol: "lock.shield",
-            accentColor: module.accentColor,
-            isOn: false,
-            tone: .permission,
-            appearance: ToolboxCardQuickRowAppearance(
-                iconTint: orange,
-                iconFill: Color.orange.opacity(0.16),
-                border: Color.orange.opacity(0.30)
-            )
-        ) {
-            Button("Allow…") {
-                module.requestScreenAccess()
-            }
-            .buttonStyle(.toolboxSecondary(tint: .orange))
-            .controlSize(.small)
-            .focusEffectDisabled()
-            .help("Allow Screen Recording in System Settings")
-            .pointerCursor()
         }
     }
 

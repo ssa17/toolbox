@@ -105,16 +105,16 @@ extension SelfTestRunner {
         on.enabled = true
         let off = ScreenOCRConfig()
 
-        // The container banner covers "shortcut on"; the card row covers "shortcut off".
-        expect(!ScreenOCRSettingsSummary.showsOnDemandPermissionRow(on, screenRecordingGranted: false), "Shortcut on: the container banner asks, not the card")
-        expect(ScreenOCRSettingsSummary.showsOnDemandPermissionRow(off, screenRecordingGranted: false), "Shortcut off: the card asks so Capture Now can work")
-        expect(!ScreenOCRSettingsSummary.showsOnDemandPermissionRow(off, screenRecordingGranted: true), "Granted: no permission row")
+        // The container asks in both cases: required while the shortcut is on, optional while off.
+        var offConfig = ToolboxConfig()
+        offConfig.screenOCR = off
+        expectEqual(ModuleRegistry.shared.screenOCR.permissionNeeds(in: offConfig).map(\.importance), [.optional], "Shortcut off: Capture Now still asks, as an optional line")
 
         var config = ToolboxConfig()
         config.screenOCR = on
         expectEqual(ModuleRegistry.shared.screenOCR.permissionNeeds(in: config).map(\.kind), [.screenRecording], "Banner need while the shortcut is on")
         config.screenOCR = off
-        expect(ModuleRegistry.shared.screenOCR.permissionNeeds(in: config).isEmpty, "No banner need while the shortcut is off")
+        expect(!ModuleRegistry.shared.screenOCR.isMissingRequiredPermission(in: config), "Shortcut off: nothing required, so the badge stays calm")
 
         var quiet = ScreenOCRConfig()
         quiet.showToast = false

@@ -51,7 +51,7 @@ extension SelfTestRunner {
 
         var ocrOff = ToolboxConfig()
         ocrOff.screenOCR.enabled = false
-        expectEqual(kinds(registry.screenOCR, ocrOff), [], "Screen OCR asks nothing while its shortcut is off")
+        expectEqual(kinds(registry.screenOCR, ocrOff), ["screenRecording.optional"], "Screen OCR: shortcut off keeps Screen Recording as an optional ask for Capture Now")
         var ocrOn = ToolboxConfig()
         ocrOn.screenOCR.enabled = true
         expectEqual(kinds(registry.screenOCR, ocrOn), ["screenRecording.required"], "Screen OCR needs Screen Recording")
@@ -61,7 +61,7 @@ extension SelfTestRunner {
         expectEqual(kinds(registry.quickScreenshot, shotOn), ["screenRecording.required"], "Quick Screenshot needs Screen Recording")
         var shotOff = ToolboxConfig()
         shotOff.quickScreenshot.enabled = false
-        expectEqual(kinds(registry.quickScreenshot, shotOff), [], "Quick Screenshot asks nothing while off")
+        expectEqual(kinds(registry.quickScreenshot, shotOff), ["screenRecording.optional"], "Quick Screenshot: shortcut off keeps Screen Recording as an optional ask for Capture Now")
 
         var thumbs = ToolboxConfig()
         thumbs.windowSwitcher.showThumbnails = true
