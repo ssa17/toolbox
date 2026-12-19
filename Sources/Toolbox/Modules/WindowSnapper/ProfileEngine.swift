@@ -62,7 +62,9 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
     var unminimizedElements: [AXElementBox]
     var unhiddenBundleIDs: Set<String>
     var newlyLaunchedBundleIDs: Set<String>
-    let wasToolboxMainWindowVisible: Bool
+    /// The Dashboard was the window you were in when the profile applied (not merely open
+    /// somewhere), so restoring the workspace may bring it back to the front.
+    let wasDashboardFocused: Bool
     let previouslyFrontmostBundleID: String?
 
     init(
@@ -77,7 +79,7 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
         unminimizedElements: [AXElementBox],
         unhiddenBundleIDs: Set<String>,
         newlyLaunchedBundleIDs: Set<String>,
-        wasToolboxMainWindowVisible: Bool,
+        wasDashboardFocused: Bool,
         previouslyFrontmostBundleID: String?
     ) {
         self.profileID = profileID
@@ -91,7 +93,7 @@ struct WorkspaceProfileRestoreSnapshot: Sendable {
         self.unminimizedElements = unminimizedElements
         self.unhiddenBundleIDs = unhiddenBundleIDs
         self.newlyLaunchedBundleIDs = newlyLaunchedBundleIDs
-        self.wasToolboxMainWindowVisible = wasToolboxMainWindowVisible
+        self.wasDashboardFocused = wasDashboardFocused
         self.previouslyFrontmostBundleID = previouslyFrontmostBundleID
     }
 }
@@ -729,7 +731,7 @@ final class ProfileEngine: ObservableObject {
                 let wasToolboxFrontmost = prevFrontLower == selfID
 
                 if !PermissionsManager.isRunningInDiagnosticMode,
-                   wasToolboxFrontmost && snapshot.wasToolboxMainWindowVisible,
+                   wasToolboxFrontmost && snapshot.wasDashboardFocused,
                    let mainWin = MainWindowController.shared.currentWindow {
                     if mainWin.isMiniaturized {
                         mainWin.deminiaturize(nil)
@@ -757,10 +759,15 @@ final class ProfileEngine: ObservableObject {
                         return (pid: item.pid, elementBox: box)
                     }
 
+                    // Toolbox was in front through a tool window (Image Studio, an editor): focus that
+                    // window explicitly, or activation could pick the Dashboard. Only while one is open.
+                    let toolWindowToFocus: NSWindow? = (prevFrontLower == selfID && !snapshot.wasDashboardFocused)
+                        ? MainWindowController.shared.stackGuard.frontmostToolWindow()
+                        : nil
                     let prevApp: NSRunningApplication? = {
                         guard let prevFrontLower else { return nil }
                         if prevFrontLower == selfID {
-                            return snapshot.wasToolboxMainWindowVisible ? NSRunningApplication.current : nil
+                            return (snapshot.wasDashboardFocused || toolWindowToFocus != nil) ? NSRunningApplication.current : nil
                         }
                         return NSWorkspace.shared.runningApplications.first(where: {
                             !$0.isTerminated && ($0.bundleIdentifier?.lowercased() == prevFrontLower)
@@ -771,7 +778,14 @@ final class ProfileEngine: ObservableObject {
                         self.axController.raiseWindowsAndFocusApp(
                             windowsBackToFront: windowsBackToFront,
                             primaryApp: prevApp,
-                            shouldActivateEachApp: true
+                            shouldActivateEachApp: true,
+                            completion: {
+                                // It may have closed or been minimized during the async AX pass.
+                                guard let window = toolWindowToFocus,
+                                      DashboardStackGuard.isToolWindow(window, dashboard: MainWindowController.shared.currentWindow)
+                                else { return }
+                                window.makeKeyAndOrderFront(nil)
+                            }
                         )
                     }
                 }
@@ -900,8 +914,11 @@ final class ProfileEngine: ObservableObject {
         let previousDisplayLayouts = initialCfg.displayLayouts
         let previouslyFrontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let selfID = Bundle.main.bundleIdentifier?.lowercased() ?? ""
-        let wasToolboxMainWindowVisible = !PermissionsManager.isRunningInDiagnosticMode
-            && (MainWindowController.shared.currentWindow?.isVisible == true)
+        let wasDashboardFocused = !PermissionsManager.isRunningInDiagnosticMode
+            && NSApp.isActive
+            && (MainWindowController.shared.currentWindow.map {
+                DashboardStackGuard.isFocused($0, keyWindow: NSApp.keyWindow)
+            } ?? false)
         let selfVisibleWindows = AXWindowController.standardSelfWindowsMainActor()
 
         let effectiveRules = profile.effectiveAppRules(forDisplayCount: displays.count)
@@ -977,7 +994,7 @@ final class ProfileEngine: ObservableObject {
                     unminimizedElements: [],
                     unhiddenBundleIDs: [],
                     newlyLaunchedBundleIDs: [],
-                    wasToolboxMainWindowVisible: wasToolboxMainWindowVisible,
+                    wasDashboardFocused: wasDashboardFocused,
                     previouslyFrontmostBundleID: previouslyFrontmostBundleID
                 )
 
@@ -2110,10 +2127,18 @@ final class ProfileEngine: ObservableObject {
                 ) { _ in }
             }
 
-            let windowsBackToFront = matched.reversed().map {
+            // Windows go back to their displays, but the Dashboard is never raised or focused here:
+            // it only comes to the front when you open it.
+            let dashboardNumber = MainWindowController.shared.currentWindow?.windowNumber
+            let raisable = matched.filter { !($0.win.pid == selfPID && $0.win.windowNumber == dashboardNumber) }
+            guard !raisable.isEmpty else {
+                self.captureLiveDisplayWindowSnapshotIfSteady()
+                return
+            }
+            let windowsBackToFront = raisable.reversed().map {
                 (pid: $0.win.pid, elementBox: $0.win.elementBox)
             }
-            let primaryPID = matched[0].win.pid
+            let primaryPID = raisable[0].win.pid
             let primaryApp: NSRunningApplication? = primaryPID == selfPID
                 ? NSRunningApplication.current
                 : runningByPID[primaryPID]

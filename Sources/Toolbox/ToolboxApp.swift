@@ -12,6 +12,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+    /// Whether launch should show the Dashboard. Debug (`--fast`) builds accept `--no-dashboard`
+    /// to override `openDashboardOnLaunch` and permission-reopen paths for that launch only.
+    /// Release builds ignore `--no-dashboard`.
+    static func shouldShowDashboardOnLaunch(
+        openDashboardOnLaunch: Bool,
+        didReopenAfterScreenGrant: Bool,
+        screenGrantFromDashboard: Bool,
+        didReopenAfterInputGrant: Bool,
+        arguments: [String] = CommandLine.arguments
+    ) -> Bool {
+#if DEBUG
+        if arguments.contains("--no-dashboard") {
+            return false
+        }
+#else
+        _ = arguments
+#endif
+        return openDashboardOnLaunch
+            || (didReopenAfterScreenGrant && screenGrantFromDashboard)
+            || didReopenAfterInputGrant
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -65,8 +87,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let didReopenAfterScreenGrant = pendingReopenAt > 0
             && (Date().timeIntervalSince1970 - pendingReopenAt) <= 30
             && registry.screenOCR.screenRecordingGranted
+        // After "Quit & Reopen", come back to the Dashboard only if the request started there.
+        // Both markers are written together when the grant lands, so they're consumed together.
+        var screenGrantFromDashboard = false
         if pendingReopenAt > 0 {
+            screenGrantFromDashboard = UserDefaults.standard.bool(forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
             UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenToastKey)
+            UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
         }
 
         let pendingInputReopenAt = UserDefaults.standard.double(forKey: PermissionsManager.pendingInputMonitoringReadyToastKey)
@@ -78,7 +105,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         SupportState.shared.syncDockIconBadge()
 
-        if configManager.config.general.openDashboardOnLaunch || didReopenAfterScreenGrant || didReopenAfterInputGrant {
+        let shouldShowDashboard = Self.shouldShowDashboardOnLaunch(
+            openDashboardOnLaunch: configManager.config.general.openDashboardOnLaunch,
+            didReopenAfterScreenGrant: didReopenAfterScreenGrant,
+            screenGrantFromDashboard: screenGrantFromDashboard,
+            didReopenAfterInputGrant: didReopenAfterInputGrant
+        )
+        if shouldShowDashboard {
             MainWindowController.shared.show(destination: didReopenAfterInputGrant ? .shortcuts : .dashboard)
             if !PermissionsManager.isRunningInDiagnosticMode,
                !configManager.config.general.hasSeenAccessibilityOnboarding,
@@ -98,11 +131,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     tint: .green
                 )
             }
+        } else {
+            if didReopenAfterScreenGrant && !PermissionsManager.isRunningInDiagnosticMode {
+                HUDToast.shared.show(
+                    title: "Screen Recording granted — Screen OCR is ready",
+                    symbol: "checkmark.shield.fill",
+                    tint: .green
+                )
+            }
+            if didReopenAfterInputGrant && !PermissionsManager.isRunningInDiagnosticMode {
+                HUDToast.shared.show(
+                    title: "Input Monitoring granted — Caps Lock Hyper Key is ready",
+                    symbol: "checkmark.shield.fill",
+                    tint: .green
+                )
+            }
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if flag || ConfigManager.shared.config.general.openDashboardOnDockClick {
+        if ConfigManager.shared.config.general.openDashboardOnDockClick {
+            MainWindowController.shared.show(destination: nil)
+        } else if let toolWindow = MainWindowController.shared.stackGuard.frontmostToolWindow() {
+            // "Open Dashboard on Dock click" is off: bring back the tool window you were using
+            // (Image Studio, a Screenshot Editor) rather than the Dashboard.
+            toolWindow.makeKeyAndOrderFront(nil)
+        } else if flag {
+            // Only the Dashboard is open, so the Dock click is asking for it.
             MainWindowController.shared.show(destination: nil)
         }
         return true

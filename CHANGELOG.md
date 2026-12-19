@@ -9,6 +9,12 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Fixed
+- **Dashboard**: it now comes to the front only when you open or switch to it. Opening, closing or minimizing Image Studio, the Screenshot Editor, the update dialog or Clipboard's **Save As…** from another app no longer brings it forward (including on another display), and closing them returns you to where you were
+- **Dock Minimize & Window Snapper**: hiding an app from its Dock icon, a display disconnecting, or restoring a workspace no longer switches to Toolbox and pulls up the Dashboard
+- **Permissions**: granting Accessibility or Screen Recording from a shortcut or the menu bar now confirms with a toast instead of opening the Dashboard
+- **Dock icon**: with **Open Dashboard on Dock click** off, clicking it brings back the open tool window instead of the Dashboard
+
 ## [1.6.16] - 2026-12-18
 
 ### Added

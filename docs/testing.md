@@ -30,7 +30,13 @@ Never let automated tests mutate live user configuration or focus/kill the user'
    - `--self-test` and `--snapshot-ui <dir>` automatically set `NSApp.setActivationPolicy(.prohibited)`, bypass the single-instance guard, disable file watching, and route `ConfigManager.shared` into a temporary directory under `NSTemporaryDirectory()`.
 2. **Manual isolated launch**:
    - Pass `TOOLBOX_CONFIG_DIR=/tmp/toolbox-dev` in the environment to test full app state changes without modifying `~/.config/toolbox/config.json`.
-3. **Avoid stale-binary confusion (build → verify → test → clean restart)**:
+3. **Debug launch without Dashboard (dev-only)**:
+   - Debug (`--fast`) builds accept `--no-dashboard`, which overrides `openDashboardOnLaunch` and permission-reopen launch focus for that launch only. Release builds ignore it. Launch in the background with:
+     ```bash
+     pkill -x Toolbox 2>/dev/null || true
+     open -g ./build/Toolbox.app --args --no-dashboard
+     ```
+4. **Avoid stale-binary confusion (build → verify → test → clean restart)**:
    - Because `build-app.sh` atomically swaps the bundle, any previously running `Toolbox` process stays mapped to the deleted `.Toolbox.app.old.*` inode until restarted. After building and passing `--self-test` / `--snapshot-ui`, restart cleanly and verify both the binary and running PID:
      ```bash
      codesign --verify --deep --strict ./build/Toolbox.app

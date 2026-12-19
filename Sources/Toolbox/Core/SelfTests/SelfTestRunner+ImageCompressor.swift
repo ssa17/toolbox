@@ -1066,64 +1066,16 @@ extension SelfTestRunner {
         expect(registeredDragTypes.contains(NSPasteboard.PasteboardType(UTType.heic.identifier)), "Drop host must register HEIC dragged type")
 
         expect(
-            !ImageCompressorModule.shouldRestoreFocusOnHide(
-                wasVisible: false,
-                openedFromDashboard: false,
-                restoreFocus: true,
-                isMainWindowKey: false,
-                isDiagnosticMode: false
-            ),
-            "Hidden Image Studio must never order back Dashboard or deactivate app"
+            !ImageCompressorModule.shouldHandOffFocusOnHide(wasVisible: false, restoreFocus: true),
+            "Hiding an Image Studio that isn't showing must not move focus"
         )
         expect(
-            !ImageCompressorModule.shouldRestoreFocusOnHide(
-                wasVisible: true,
-                openedFromDashboard: false,
-                restoreFocus: false,
-                isMainWindowKey: false,
-                isDiagnosticMode: false
-            ),
-            "restoreFocus=false must suppress focus restoration"
+            !ImageCompressorModule.shouldHandOffFocusOnHide(wasVisible: true, restoreFocus: false),
+            "restoreFocus=false must suppress the focus hand-off"
         )
         expect(
-            !ImageCompressorModule.shouldRestoreFocusOnHide(
-                wasVisible: true,
-                openedFromDashboard: true,
-                restoreFocus: true,
-                isMainWindowKey: false,
-                isDiagnosticMode: false
-            ),
-            "Image Studio opened from Dashboard must not order back Dashboard"
-        )
-        expect(
-            !ImageCompressorModule.shouldRestoreFocusOnHide(
-                wasVisible: true,
-                openedFromDashboard: false,
-                restoreFocus: true,
-                isMainWindowKey: true,
-                isDiagnosticMode: false
-            ),
-            "Active key Dashboard window must not be ordered back when hiding Image Studio"
-        )
-        expect(
-            !ImageCompressorModule.shouldRestoreFocusOnHide(
-                wasVisible: true,
-                openedFromDashboard: false,
-                restoreFocus: true,
-                isMainWindowKey: false,
-                isDiagnosticMode: true
-            ),
-            "Diagnostic mode must suppress focus restoration"
-        )
-        expect(
-            ImageCompressorModule.shouldRestoreFocusOnHide(
-                wasVisible: true,
-                openedFromDashboard: false,
-                restoreFocus: true,
-                isMainWindowKey: false,
-                isDiagnosticMode: false
-            ),
-            "Visible Image Studio opened from outside Dashboard must restore focus on hide"
+            ImageCompressorModule.shouldHandOffFocusOnHide(wasVisible: true, restoreFocus: true),
+            "Hiding a visible Image Studio must hand focus back (DashboardStackGuard decides where)"
         )
 
         mod.showPopover()

@@ -673,6 +673,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
     private var expectedBytes: UInt64 = 0
     private var receivedBytes: UInt64 = 0
     private var isProgrammaticClose = false
+    private var focusOrigin: DashboardStackGuard.FocusOrigin?
     var onWindowClosed: (() -> Void)?
 
     internal var currentTitleForTesting: String { model.title }
@@ -780,10 +781,19 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
     private func present() {
         NotificationCenter.default.post(name: .toolboxWillPresentUpdateWindow, object: nil)
         if !window.isVisible {
+            // Background checks can pop this up while you're in another app; remember where to go back.
+            focusOrigin = MainWindowController.shared.stackGuard.captureFocusOrigin()
             centerOverAppOrScreen()
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Hands focus back to where the dialog was opened from instead of letting AppKit raise the Dashboard.
+    private func handOffFocusBeforeClosing() {
+        guard let origin = focusOrigin else { return }
+        focusOrigin = nil
+        MainWindowController.shared.stackGuard.handOffFocus(hiding: window, origin: origin)
     }
 
     private func clearCallbacks() {
@@ -1053,6 +1063,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
 
     func dismiss() {
         clearCallbacks()
+        handOffFocusBeforeClosing()
         isProgrammaticClose = true
         window.orderOut(nil)
         isProgrammaticClose = false
@@ -1102,6 +1113,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if isProgrammaticClose { return }
+        handOffFocusBeforeClosing()
         if let cb = downloadCancel { clearCallbacks(); cb() }
         else if let cb = updateReply { clearCallbacks(); cb(.dismiss) }
         else if let cb = readyReply { clearCallbacks(); cb(.dismiss) }

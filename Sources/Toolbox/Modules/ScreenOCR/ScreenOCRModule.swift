@@ -187,6 +187,8 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
     let hotKeyName = "screen_ocr.capture"
 
     static let pendingReopenToastKey = "toolbox.pendingScreenRecordingReadyToastAt"
+    /// Whether that Screen Recording request started in the Dashboard (kept across "Quit & Reopen").
+    static let pendingReopenFromDashboardKey = "toolbox.pendingScreenRecordingFromDashboard"
 
     /// After this long, the "Recognizing…" loading toast upgrades to a slower-path note
     /// so the user knows the engine is working and not hung (first-run Vision model loads
@@ -210,6 +212,8 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
     private var screenPermissionPollTask: Task<Void, Never>?
     private var sheetWaitTask: Task<Void, Never>?
     private var hasPromptedScreenThisSession: Bool = false
+    /// The Screen Recording request started in the Dashboard; only then does a grant bring it back.
+    private var screenRequestFromDashboard = false
     private var isScreenRequestInFlight: Bool = false
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
@@ -681,6 +685,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             if awaiting && !wasGranted && !PermissionsManager.isRunningInDiagnosticMode {
                 recentScreenGrantUntil = Date().addingTimeInterval(60)
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.pendingReopenToastKey)
+                UserDefaults.standard.set(screenRequestFromDashboard, forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
                 waitForSystemSettingsSheetAndReturnToApp()
             }
         } else if let deadline = awaitingScreenGrantDeadline, Date() > deadline {
@@ -710,7 +715,12 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             if Task.isCancelled { return }
             guard let self, self.screenRecordingGranted else { return }
             UserDefaults.standard.removeObject(forKey: Self.pendingReopenToastKey)
-            MainWindowController.shared.show(destination: nil)
+            UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
+            // From a capture shortcut or the menu bar, just the toast: the Dashboard opens only when
+            // the request started there.
+            if self.screenRequestFromDashboard {
+                MainWindowController.shared.show(destination: nil)
+            }
             HUDToast.shared.show(
                 title: "Screen Recording granted — Screen OCR is ready",
                 symbol: "checkmark.shield.fill",
@@ -724,12 +734,13 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
         guard !screenRecordingGranted else { return }
         guard !isScreenRequestInFlight else { return }
 
+        screenRequestFromDashboard = MainWindowController.shared.isDashboardFocused
         beginAwaitingScreenGrant()
 
         guard !PermissionsManager.isRunningInDiagnosticMode else { return }
 
         if hasPromptedScreenThisSession {
-            openScreenSettings()
+            openScreenSettingsForPendingRequest()
             return
         }
 
@@ -751,7 +762,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                 }
                 if Date() >= appearDeadline {
                     self.isScreenRequestInFlight = false
-                    self.openScreenSettings()
+                    self.openScreenSettingsForPendingRequest()
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                         checkPromptAppearance()
@@ -764,7 +775,15 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
         }
     }
 
+    /// "Open Settings" buttons: a new request, so remember whether it came from the Dashboard.
     func openScreenSettings() {
+        screenRequestFromDashboard = MainWindowController.shared.isDashboardFocused
+        openScreenSettingsForPendingRequest()
+    }
+
+    /// Falls back to System Settings for a request `requestScreenAccess()` already started (and
+    /// already recorded the origin for).
+    private func openScreenSettingsForPendingRequest() {
         beginAwaitingScreenGrant()
         ScreenCapturePermission.openSystemSettings()
     }

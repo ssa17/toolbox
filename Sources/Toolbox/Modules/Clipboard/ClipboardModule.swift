@@ -159,6 +159,9 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
     private var localMouseMonitor: Any?
     private var localKeyMonitor: Any?
     private weak var previousApp: NSRunningApplication?
+    /// Where you were when the popover opened (read before it becomes key, which would hide that
+    /// the Dashboard was focused). Used to hand focus back after Save As.
+    private var popoverFocusOrigin: DashboardStackGuard.FocusOrigin?
     let popoverState = ClipboardPopoverUIState()
 
     private var pinnedStorageURL: URL {
@@ -406,6 +409,8 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
     }
 
     func hidePopover() {
+        // Save As reads it before hiding; never let a later caller reuse it.
+        popoverFocusOrigin = nil
         popoverState.cancelActiveDrag()
         popoverState.releaseInspectorImage()
         popoverState.hoveredEntryID = nil
@@ -747,6 +752,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
 
     func showPopover() {
         previousApp = NSWorkspace.shared.frontmostApplication
+        popoverFocusOrigin = MainWindowController.shared.stackGuard.captureFocusOrigin()
         popoverState.resetForOpen(entries: entries)
 
         let width = CGFloat(max(320, min(680, config.popoverWidth)))
@@ -1176,6 +1182,10 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
             return
         }
 
+        // Where you were when the popover opened: the popover itself is key now, and hiding it can
+        // let AppKit promote the Dashboard, so neither moment says where you started.
+        let stackGuard = MainWindowController.shared.stackGuard
+        let focusOrigin = popoverFocusOrigin ?? stackGuard.captureFocusOrigin()
         let savePanel = NSSavePanel()
         hidePopover()
         savePanel.allowedContentTypes = [.png]
@@ -1185,8 +1195,15 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
             : "Image \(metadata.pixelWidth) × \(metadata.pixelHeight)"
         let safeName = baseName.replacingOccurrences(of: "/", with: "-")
         savePanel.nameFieldStringValue = "\(safeName).png"
+        // The save panel closes inside AppKit, so hold the Dashboard back until we've handed
+        // focus back to the app you were in.
+        let hold = focusOrigin.fromDashboard ? nil : stackGuard.holdFocusPromotion()
         NSApp.activate()
         savePanel.begin { response in
+            defer {
+                stackGuard.handOffFocus(hiding: nil, origin: focusOrigin)
+                if let hold { stackGuard.releaseFocusPromotionHold(hold) }
+            }
             guard response == .OK, let destinationURL = savePanel.url else { return }
             do {
                 let data = try Data(contentsOf: sourceURL)

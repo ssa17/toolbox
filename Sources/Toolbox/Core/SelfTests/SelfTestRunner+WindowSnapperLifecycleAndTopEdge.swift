@@ -276,7 +276,7 @@ extension SelfTestRunner {
                 unminimizedElements: [],
                 unhiddenBundleIDs: [],
                 newlyLaunchedBundleIDs: [],
-                wasToolboxMainWindowVisible: false,
+                wasDashboardFocused: false,
                 previouslyFrontmostBundleID: nil
             )
         )
@@ -431,7 +431,7 @@ extension SelfTestRunner {
             unminimizedElements: [],
             unhiddenBundleIDs: ["com.apple.Notes"],
             newlyLaunchedBundleIDs: [],
-            wasToolboxMainWindowVisible: false,
+            wasDashboardFocused: false,
             previouslyFrontmostBundleID: "com.apple.Finder"
         )
         let incomingSameSnap = WorkspaceProfileRestoreSnapshot(
@@ -446,7 +446,7 @@ extension SelfTestRunner {
             unminimizedElements: [],
             unhiddenBundleIDs: ["com.tinyspeck.slackmacgap"],
             newlyLaunchedBundleIDs: [],
-            wasToolboxMainWindowVisible: true,
+            wasDashboardFocused: true,
             previouslyFrontmostBundleID: "com.google.Chrome"
         )
         let mergedSame = ProfileEngine.mergedRestoreSnapshot(existing: existingSnap, incoming: incomingSameSnap)
@@ -470,7 +470,7 @@ extension SelfTestRunner {
             unminimizedElements: [],
             unhiddenBundleIDs: [],
             newlyLaunchedBundleIDs: [],
-            wasToolboxMainWindowVisible: false,
+            wasDashboardFocused: false,
             previouslyFrontmostBundleID: "com.tinyspeck.slackmacgap"
         )
         let replacedOther = ProfileEngine.mergedRestoreSnapshot(existing: existingSnap, incoming: incomingOtherSnap)

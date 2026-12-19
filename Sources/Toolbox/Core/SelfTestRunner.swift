@@ -106,6 +106,7 @@ enum SelfTestRunner {
         ("testImageCompressorSmartStrategy", testImageCompressorSmartStrategy),
         ("testImageCompressorFileOpsAndOverwrite", testImageCompressorFileOpsAndOverwrite),
         ("testImageCompressorBatchRunnerAndModuleLifecycle", testImageCompressorBatchRunnerAndModuleLifecycle),
+        ("testDashboardStackGuard", testDashboardStackGuard),
         ("testAuditRegressionFixes", testAuditRegressionFixes)
     ]
 

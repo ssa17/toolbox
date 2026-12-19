@@ -22,6 +22,8 @@ final class QuickScreenshotEditorWindow: NSWindow {
 final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
     let session: ScreenshotEditorSession
     let previousFrontmostApp: NSRunningApplication?
+    /// The capture started while the Dashboard was focused, so closing goes back to it.
+    let openedFromDashboard: Bool
     private var config: QuickScreenshotConfig
     private let onClosed: (QuickScreenshotEditorWindowController) -> Void
 
@@ -38,6 +40,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
         image: CGImage,
         config: QuickScreenshotConfig,
         previousFrontmostApp: NSRunningApplication? = nil,
+        openedFromDashboard: Bool = false,
         onClosed: @escaping (QuickScreenshotEditorWindowController) -> Void
     ) {
         self.session = ScreenshotEditorSession(
@@ -45,6 +48,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             config: config
         )
         self.previousFrontmostApp = previousFrontmostApp
+        self.openedFromDashboard = openedFromDashboard
         self.config = config
         self.onClosed = onClosed
         super.init()
@@ -85,12 +89,9 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
         let win = ensureWindow()
         win.makeKeyAndOrderFront(nil)
         if previousFrontmostApp != nil {
-            // Activate without `.activateAllWindows` and push background Dashboard behind
-            // so capturing from another app opens ONLY the floating Screenshot Editor.
+            // Activate without `.activateAllWindows` so capturing from another app opens ONLY the
+            // Screenshot Editor; DashboardStackGuard keeps an open Dashboard where it was.
             NSApp.activate()
-            if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible, mainWin !== win {
-                mainWin.orderBack(nil)
-            }
             win.makeKeyAndOrderFront(nil)
         } else {
             NSApp.activate(ignoringOtherApps: true)
@@ -191,6 +192,8 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        // Runs while this editor is still key, before AppKit promotes another window in its place.
+        handOffFocusBeforeLeaving(notification.object as? NSWindow)
         PointerCursorNSView.activeDragCursor = nil
         tooltipController.hide()
         if let keyMonitor {
@@ -209,18 +212,21 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
         editorWindow?.contentView = nil
         editorWindow = nil
         onClosed(self)
+    }
 
-        if !PermissionsManager.isRunningInDiagnosticMode,
-           ModuleRegistry.shared.quickScreenshot.openEditorCount == 0,
-           !(MainWindowController.shared.currentWindow?.isKeyWindow ?? false),
-           let returnApp = previousFrontmostApp,
-           !returnApp.isTerminated {
-            if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible {
-                mainWin.orderBack(nil)
-            }
-            NSApp.yieldActivation(to: returnApp)
-            returnApp.activate()
-        }
+    func windowWillMiniaturize(_ notification: Notification) {
+        handOffFocusBeforeLeaving(notification.object as? NSWindow)
+    }
+
+    /// Keeps AppKit from raising the Dashboard when this editor closes or minimizes. Focus goes to
+    /// another open editor, else back to where the capture started (the Dashboard or another app).
+    private func handOffFocusBeforeLeaving(_ leavingWindow: NSWindow?) {
+        guard !PermissionsManager.isRunningInDiagnosticMode, let leavingWindow else { return }
+        let otherEditorVisible = ModuleRegistry.shared.quickScreenshot.hasVisibleEditor(excluding: self)
+        let origin = otherEditorVisible
+            ? DashboardStackGuard.FocusOrigin(fromDashboard: false, returnApp: nil)
+            : DashboardStackGuard.FocusOrigin(fromDashboard: openedFromDashboard, returnApp: previousFrontmostApp)
+        MainWindowController.shared.stackGuard.handOffFocus(hiding: leavingWindow, origin: origin)
     }
 
     private func presentUnsavedChangesAlert(for win: NSWindow) {

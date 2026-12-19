@@ -98,6 +98,60 @@ extension SelfTestRunner {
         expect(cfg.general.showModuleCardDetails, "Dashboard showModuleCardDetails should default to true")
         expect(cfg.general.textSize == .standard, "General textSize should default to .standard")
 
+        expect(
+            AppDelegate.shouldShowDashboardOnLaunch(
+                openDashboardOnLaunch: true,
+                didReopenAfterScreenGrant: false,
+                screenGrantFromDashboard: false,
+                didReopenAfterInputGrant: false,
+                arguments: ["Toolbox"]
+            ),
+            "openDashboardOnLaunch=true should show Dashboard on normal launch"
+        )
+        expect(
+            !AppDelegate.shouldShowDashboardOnLaunch(
+                openDashboardOnLaunch: false,
+                didReopenAfterScreenGrant: false,
+                screenGrantFromDashboard: false,
+                didReopenAfterInputGrant: false,
+                arguments: ["Toolbox"]
+            ),
+            "openDashboardOnLaunch=false should suppress Dashboard on normal launch"
+        )
+#if DEBUG
+        expect(
+            !AppDelegate.shouldShowDashboardOnLaunch(
+                openDashboardOnLaunch: true,
+                didReopenAfterScreenGrant: false,
+                screenGrantFromDashboard: false,
+                didReopenAfterInputGrant: false,
+                arguments: ["Toolbox", "--no-dashboard"]
+            ),
+            "--no-dashboard should override openDashboardOnLaunch in debug builds"
+        )
+        expect(
+            !AppDelegate.shouldShowDashboardOnLaunch(
+                openDashboardOnLaunch: false,
+                didReopenAfterScreenGrant: true,
+                screenGrantFromDashboard: true,
+                didReopenAfterInputGrant: false,
+                arguments: ["Toolbox", "--no-dashboard"]
+            ),
+            "--no-dashboard should override permission-reopen Dashboard focus in debug builds"
+        )
+#else
+        expect(
+            AppDelegate.shouldShowDashboardOnLaunch(
+                openDashboardOnLaunch: true,
+                didReopenAfterScreenGrant: false,
+                screenGrantFromDashboard: false,
+                didReopenAfterInputGrant: false,
+                arguments: ["Toolbox", "--no-dashboard"]
+            ),
+            "Release builds should ignore --no-dashboard"
+        )
+#endif
+
         if let legacyGeneral = try? JSONDecoder().decode(GeneralConfig.self, from: Data("{}".utf8)) {
             expect(legacyGeneral.showModuleCardDetails, "Decoding legacy GeneralConfig without showModuleCardDetails should default to true")
             expect(legacyGeneral.textSize == .standard, "Decoding legacy GeneralConfig without textSize should default to .standard")

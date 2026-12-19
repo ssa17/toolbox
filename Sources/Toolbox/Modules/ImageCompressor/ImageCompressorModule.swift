@@ -199,8 +199,10 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
     private var localScrollMonitor: Any?
     private var hasSyncedPopoverDefaults = false
     private var hasPositionedWindow = false
-    private var previousFrontmostApp: NSRunningApplication?
-    private var openedFromDashboard = false
+    /// Where Image Studio was opened from, so hiding it hands focus back there (see `DashboardStackGuard`).
+    private var focusOrigin: DashboardStackGuard.FocusOrigin?
+    /// `showPopover()` is bringing the window back from the Dock and already read the origin.
+    private var isDeminiaturizingFromShow = false
 
     // Crop keyboard nudge handler hooked by ImageCompressorCropView
     var cropNudgeHandler: ((CGFloat, CGFloat) -> Void)?
@@ -300,22 +302,12 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
     }
 
     func showPopover(returningTo explicitReturnApp: NSRunningApplication? = nil) {
-        if !isPopoverVisible {
-            let mainWin = MainWindowController.shared.currentWindow
-            let frontApp = NSWorkspace.shared.frontmostApplication
-            if let explicitReturnApp {
-                previousFrontmostApp = explicitReturnApp
-                openedFromDashboard = false
-            } else if frontApp?.bundleIdentifier != Bundle.main.bundleIdentifier {
-                previousFrontmostApp = frontApp
-                openedFromDashboard = false
-            } else {
-                previousFrontmostApp = nil
-                openedFromDashboard = (mainWin?.isVisible == true && mainWin?.isKeyWindow == true)
-            }
-        } else if let explicitReturnApp {
-            previousFrontmostApp = explicitReturnApp
-            openedFromDashboard = false
+        if let explicitReturnApp {
+            focusOrigin = DashboardStackGuard.FocusOrigin(fromDashboard: false, returnApp: explicitReturnApp)
+        } else if !isPopoverVisible || focusOrigin == nil || panel?.isVisible != true || panel?.isMiniaturized == true {
+            // Re-read on every real open, including bringing it back from the Dock, so an old
+            // return app from before a minimize is never reused.
+            focusOrigin = MainWindowController.shared.stackGuard.captureFocusOrigin()
         }
 
         if batchRunner.items.isEmpty {
@@ -358,6 +350,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
         }
 
         if win.isMiniaturized {
+            isDeminiaturizingFromShow = true
             win.deminiaturize(nil)
         }
 
@@ -367,13 +360,8 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
 
         win.makeKeyAndOrderFront(nil)
         if !PermissionsManager.isRunningInDiagnosticMode {
+            // DashboardStackGuard keeps an open Dashboard where it was while this activation lands.
             NSApp.activate()
-            if !openedFromDashboard,
-               let mainWin = MainWindowController.shared.currentWindow,
-               mainWin.isVisible,
-               mainWin !== win {
-                mainWin.orderBack(nil)
-            }
             win.makeKeyAndOrderFront(nil)
         }
 
@@ -386,30 +374,21 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
         }
     }
 
-    internal static func shouldRestoreFocusOnHide(
-        wasVisible: Bool,
-        openedFromDashboard: Bool,
-        restoreFocus: Bool,
-        isMainWindowKey: Bool,
-        isDiagnosticMode: Bool = PermissionsManager.isRunningInDiagnosticMode
-    ) -> Bool {
-        !isDiagnosticMode && wasVisible && restoreFocus && !openedFromDashboard && !isMainWindowKey
-    }
-
-    private static func restorePreviousAppFocus(returnApp: NSRunningApplication?) {
-        if let mainWin = MainWindowController.shared.currentWindow, mainWin.isVisible {
-            mainWin.orderBack(nil)
-        }
-        if let returnApp, !returnApp.isTerminated {
-            NSApp.yieldActivation(to: returnApp)
-            returnApp.activate()
-        } else if ModuleRegistry.shared.quickScreenshot.openEditorCount == 0 {
-            NSApp.deactivate()
-        }
+    /// Whether hiding Image Studio should hand focus back (the shared hand-off then decides where).
+    internal static func shouldHandOffFocusOnHide(wasVisible: Bool, restoreFocus: Bool) -> Bool {
+        wasVisible && restoreFocus
     }
 
     func hidePopover(restoreFocus: Bool = true) {
         let wasVisible = isPopoverVisible || (panel?.isVisible ?? false)
+        // Hand off before the window hides: AppKit would otherwise promote and raise the Dashboard.
+        if Self.shouldHandOffFocusOnHide(wasVisible: wasVisible, restoreFocus: restoreFocus),
+           let panel, panel.isVisible, !panel.isMiniaturized {
+            MainWindowController.shared.stackGuard.handOffFocus(
+                hiding: panel,
+                origin: focusOrigin ?? DashboardStackGuard.FocusOrigin(fromDashboard: false, returnApp: nil)
+            )
+        }
         tooltipState.setTooltip(nil)
         tooltipState.onPresent = nil
         hideTooltipPanel()
@@ -419,21 +398,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
         isPopoverVisible = false
         batchRunner.clearSession()
         popoverState.activeCropItemID = nil
-
-        let returnApp = previousFrontmostApp
-        let wasFromDashboard = openedFromDashboard
-        previousFrontmostApp = nil
-        openedFromDashboard = false
-
-        let isMainWindowKey = MainWindowController.shared.currentWindow?.isKeyWindow ?? false
-        if Self.shouldRestoreFocusOnHide(
-            wasVisible: wasVisible,
-            openedFromDashboard: wasFromDashboard,
-            restoreFocus: restoreFocus,
-            isMainWindowKey: isMainWindowKey
-        ) {
-            Self.restorePreviousAppFocus(returnApp: returnApp)
-        }
+        focusOrigin = nil
     }
 
     /// Hand-off entry point (Drop Shelf "Optimize Images" or external URLs).
@@ -558,17 +523,29 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
         return true
     }
 
-    func windowDidMiniaturize(_ notification: Notification) {
+    func windowWillMiniaturize(_ notification: Notification) {
         guard let win = notification.object as? NSWindow, win === panel else { return }
-        let isMainWindowKey = MainWindowController.shared.currentWindow?.isKeyWindow ?? false
-        if Self.shouldRestoreFocusOnHide(
-            wasVisible: true,
-            openedFromDashboard: openedFromDashboard,
-            restoreFocus: true,
-            isMainWindowKey: isMainWindowKey
-        ) {
-            Self.restorePreviousAppFocus(returnApp: previousFrontmostApp)
+        // Hand off before the window leaves: AppKit promotes the Dashboard to key during the minimize.
+        MainWindowController.shared.stackGuard.handOffFocus(
+            hiding: win,
+            origin: focusOrigin ?? DashboardStackGuard.FocusOrigin(fromDashboard: false, returnApp: nil)
+        )
+        // The shortcut brings it back through showPopover, which reads the origin afresh; a click
+        // on its Dock thumbnail doesn't, so windowDidDeminiaturize handles that case.
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow, win === panel else { return }
+        guard !isDeminiaturizingFromShow else {
+            isDeminiaturizingFromShow = false
+            return
         }
+        // Restored from its Dock thumbnail: a fresh open from the app you were just in, so closing
+        // goes back there rather than to the Dashboard it may have been opened from long ago.
+        focusOrigin = DashboardStackGuard.FocusOrigin(
+            fromDashboard: false,
+            returnApp: MainWindowController.shared.stackGuard.lastOutsideApp
+        )
     }
 
     // MARK: - Paste, Open Panel, & Output Actions

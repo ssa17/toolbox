@@ -46,6 +46,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     private var captureProcess: Process?
     private var captureGeneration: UInt64 = 0
     private var captureOriginApp: NSRunningApplication?
+    private var captureOriginFromDashboard = false
     private var editorControllers: [QuickScreenshotEditorWindowController] = []
     private var pinnedControllers: [PinnedScreenshotWindowController] = []
     private var previewPanel: NSPanel?
@@ -56,6 +57,8 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     private var screenPermissionPollTask: Task<Void, Never>?
     private var sheetWaitTask: Task<Void, Never>?
     private var hasPromptedScreenThisSession: Bool = false
+    /// The Screen Recording request started in the Dashboard; only then does a grant bring it back.
+    private var screenRequestFromDashboard = false
     private var isScreenRequestInFlight: Bool = false
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
@@ -189,12 +192,9 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
 
         captureGeneration &+= 1
         let generation = captureGeneration
-        if let frontApp = NSWorkspace.shared.frontmostApplication,
-           frontApp.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-            captureOriginApp = frontApp
-        } else {
-            captureOriginApp = nil
-        }
+        let origin = MainWindowController.shared.stackGuard.captureFocusOrigin()
+        captureOriginApp = origin.returnApp
+        captureOriginFromDashboard = origin.fromDashboard
 
         var args = ["-i", "-x"]
         if config.omitWindowShadow {
@@ -251,7 +251,9 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
         }
 
         let originApp = captureOriginApp
+        let originFromDashboard = captureOriginFromDashboard
         captureOriginApp = nil
+        captureOriginFromDashboard = false
         captureProcess = nil
         isCapturing = false
         ModuleRegistry.shared.notifyChanged()
@@ -323,7 +325,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
         )
 
         if config.openEditorAfterCapture {
-            openEditor(for: image, previousFrontmostApp: originApp)
+            openEditor(for: image, previousFrontmostApp: originApp, openedFromDashboard: originFromDashboard)
         } else {
             let copied = ScreenshotRenderer.copyToPasteboard(image)
             if copied && config.showToast {
@@ -333,13 +335,14 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                     tint: .red
                 )
             }
-            showQuickPreview(for: image, previousFrontmostApp: originApp)
+            showQuickPreview(for: image, previousFrontmostApp: originApp, openedFromDashboard: originFromDashboard)
         }
     }
 
     func cancelActiveCapture() {
         captureGeneration &+= 1
         captureOriginApp = nil
+        captureOriginFromDashboard = false
         captureProcess?.terminate()
         captureProcess = nil
         isCapturing = false
@@ -350,7 +353,8 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     @discardableResult
     func openEditor(
         for image: CGImage,
-        previousFrontmostApp: NSRunningApplication? = nil
+        previousFrontmostApp: NSRunningApplication? = nil,
+        openedFromDashboard: Bool = false
     ) -> QuickScreenshotEditorWindowController? {
         dismissQuickPreview()
 
@@ -373,6 +377,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             image: image,
             config: config,
             previousFrontmostApp: previousFrontmostApp,
+            openedFromDashboard: openedFromDashboard,
             onClosed: { [weak self] closed in
                 self?.removeEditorController(closed)
             }
@@ -384,6 +389,15 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             controller.presentEditor()
         }
         return controller
+    }
+
+    /// Another editor is on screen in this Space (not minimized) that can take focus when one closes.
+    func hasVisibleEditor(excluding excluded: QuickScreenshotEditorWindowController) -> Bool {
+        let dashboard = MainWindowController.shared.currentWindow
+        return editorControllers.contains { controller in
+            guard controller !== excluded, let window = controller.window else { return false }
+            return DashboardStackGuard.isToolWindow(window, dashboard: dashboard)
+        }
     }
 
     private func removeEditorController(_ controller: QuickScreenshotEditorWindowController) {
@@ -423,7 +437,8 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
 
     private func showQuickPreview(
         for image: CGImage,
-        previousFrontmostApp: NSRunningApplication? = nil
+        previousFrontmostApp: NSRunningApplication? = nil,
+        openedFromDashboard: Bool = false
     ) {
         dismissQuickPreview()
         guard !PermissionsManager.isRunningInDiagnosticMode else { return }
@@ -448,7 +463,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             image: image,
             onAnnotate: { [weak self] in
                 self?.dismissQuickPreview()
-                _ = self?.openEditor(for: image, previousFrontmostApp: previousFrontmostApp)
+                _ = self?.openEditor(for: image, previousFrontmostApp: previousFrontmostApp, openedFromDashboard: openedFromDashboard)
             },
             onDismiss: { [weak self] in
                 self?.dismissQuickPreview()
@@ -533,6 +548,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             if awaiting && !wasGranted && !PermissionsManager.isRunningInDiagnosticMode {
                 recentScreenGrantUntil = Date().addingTimeInterval(60)
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: ScreenOCRModule.pendingReopenToastKey)
+                UserDefaults.standard.set(screenRequestFromDashboard, forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
                 waitForSystemSettingsSheetAndReturnToApp()
             }
         } else if let deadline = awaitingScreenGrantDeadline, Date() > deadline {
@@ -558,7 +574,12 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             if Task.isCancelled { return }
             guard let self, self.screenRecordingGranted else { return }
             UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenToastKey)
-            MainWindowController.shared.show(destination: nil)
+            UserDefaults.standard.removeObject(forKey: ScreenOCRModule.pendingReopenFromDashboardKey)
+            // From a capture shortcut or the menu bar, just the toast: the Dashboard opens only when
+            // the request started there.
+            if self.screenRequestFromDashboard {
+                MainWindowController.shared.show(destination: nil)
+            }
             HUDToast.shared.show(
                 title: "Screen Recording granted — Quick Screenshot is ready",
                 symbol: "checkmark.shield.fill",
@@ -572,11 +593,12 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
         guard !screenRecordingGranted else { return }
         guard !isScreenRequestInFlight else { return }
 
+        screenRequestFromDashboard = MainWindowController.shared.isDashboardFocused
         beginAwaitingScreenGrant()
         guard !PermissionsManager.isRunningInDiagnosticMode else { return }
 
         if hasPromptedScreenThisSession {
-            openScreenSettings()
+            openScreenSettingsForPendingRequest()
             return
         }
 
@@ -598,7 +620,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                 }
                 if Date() >= appearDeadline {
                     self.isScreenRequestInFlight = false
-                    self.openScreenSettings()
+                    self.openScreenSettingsForPendingRequest()
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                         checkPromptAppearance()
@@ -611,7 +633,15 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
         }
     }
 
+    /// "Open Settings" buttons: a new request, so remember whether it came from the Dashboard.
     func openScreenSettings() {
+        screenRequestFromDashboard = MainWindowController.shared.isDashboardFocused
+        openScreenSettingsForPendingRequest()
+    }
+
+    /// Falls back to System Settings for a request `requestScreenAccess()` already started (and
+    /// already recorded the origin for).
+    private func openScreenSettingsForPendingRequest() {
         beginAwaitingScreenGrant()
         ScreenCapturePermission.openSystemSettings()
     }

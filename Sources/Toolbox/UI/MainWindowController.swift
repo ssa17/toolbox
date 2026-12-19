@@ -307,6 +307,12 @@ final class NavigationState: ObservableObject {
 internal final class ToolboxWindow: NSWindow {
     weak var navigationState: NavigationState?
     private var scrollCursorSyncWorkItem: DispatchWorkItem?
+    /// Set by `DashboardStackGuard` while a tool window hands focus back to another app, so AppKit
+    /// doesn't promote the Dashboard to key (which also raises it) in that window's place.
+    var refusesFocusPromotion = false
+
+    override var canBecomeKey: Bool { refusesFocusPromotion ? false : super.canBecomeKey }
+    override var canBecomeMain: Bool { refusesFocusPromotion ? false : super.canBecomeMain }
 
     static func navigationDirection(forOtherMouseButton buttonNumber: Int) -> WindowNavigationDirection? {
         switch buttonNumber {
@@ -376,6 +382,11 @@ internal final class ToolboxWindow: NSWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        // A deliberate click on the Dashboard always wins: it lifts any hand-off block and cancels
+        // a pending stack restore (cheap when there's nothing to cancel).
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            MainWindowController.shared.stackGuard.noteDeliberateClick()
+        }
         switch event.type {
         case .otherMouseDown:
             if let direction = Self.navigationDirection(forOtherMouseButton: event.buttonNumber),
@@ -494,6 +505,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     let navState = NavigationState()
     private var window: NSWindow?
     internal var currentWindow: NSWindow? { window }
+    /// Keeps the Dashboard from coming forward unless the user opens or switches to it.
+    let stackGuard = DashboardStackGuard()
 
     private override init() {
         super.init()
@@ -528,6 +541,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         win.minSize = NSSize(width: max(win.minSize.width, Self.minimumContentSize.width), height: max(win.minSize.height, Self.minimumContentSize.height + 28))
         win.center()
         self.window = win
+        stackGuard.install(for: win)
         return win
     }
 
@@ -573,8 +587,16 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         return targetScreen
     }
 
+    /// The Dashboard (or a sheet on it) is the window the user is in right now. Permission flows
+    /// use this to come back to the Dashboard only when that's where the request started.
+    var isDashboardFocused: Bool {
+        guard let window, NSApp.isActive else { return false }
+        return DashboardStackGuard.isFocused(window, keyWindow: NSApp.keyWindow)
+    }
+
     /// Opens or focuses the main window. Pass `nil` to preserve the user's current page.
     func show(destination: SidebarDestination? = nil) {
+        stackGuard.noteExplicitShow()
         if let destination {
             navState.navigate(to: destination)
         }

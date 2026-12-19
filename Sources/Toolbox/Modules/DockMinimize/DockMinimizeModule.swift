@@ -1581,15 +1581,19 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         onScreenLayerZeroPIDs().contains(pid)
     }
 
+    /// The app to focus after hiding or sending back `pid`. Never Toolbox itself: its Dashboard
+    /// may be sitting on another display, and focusing Toolbox would pull it forward.
     private func preferredUnderlyingApp(excludingPID pid: pid_t) -> NSRunningApplication? {
         if let target = topmostVisibleAppBehind(frontmostPID: pid) {
             return target
         }
 
+        let selfPID = ProcessInfo.processInfo.processIdentifier
         for candidate in recentApps where
             !candidate.isTerminated &&
             !candidate.isHidden &&
             candidate.processIdentifier != pid &&
+            candidate.processIdentifier != selfPID &&
             hasOpenNonMinimizedWindow(pid: candidate.processIdentifier) {
             if let hiddenAt = recentlyHiddenAt[candidate.processIdentifier],
                Date().timeIntervalSince(hiddenAt) < Self.hiddenUnderlyingSkipInterval {
@@ -1613,8 +1617,10 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     }
 
     private func topmostVisibleAppBehind(frontmostPID: pid_t) -> NSRunningApplication? {
+        let selfPID = ProcessInfo.processInfo.processIdentifier
         for ownerPID in onScreenLayerZeroPIDs() {
             guard ownerPID != frontmostPID,
+                  ownerPID != selfPID,
                   let app = NSRunningApplication(processIdentifier: ownerPID),
                   app.activationPolicy == .regular,
                   !app.isTerminated,

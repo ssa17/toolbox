@@ -98,6 +98,8 @@ final class PermissionsManager: ObservableObject {
     private var awaitingGrantDeadline: Date?
     private var isRequestInFlight: Bool = false
     private var didVisitSystemSettingsWhileAwaiting: Bool = false
+    /// The Accessibility request started in the Dashboard; only then does a grant bring it back.
+    private var accessibilityRequestFromDashboard = false
     private var awaitingInputMonitoringGrantDeadline: Date?
     private var recentInputMonitoringGrantUntil: Date = .distantPast
     private var isInputMonitoringRequestInFlight: Bool = false
@@ -474,6 +476,7 @@ final class PermissionsManager: ObservableObject {
     }
 
     private func beginAwaitingAccessibilityGrant() {
+        accessibilityRequestFromDashboard = MainWindowController.shared.isDashboardFocused
         isAwaitingAccessibilityGrant = true
         awaitingGrantDeadline = Date().addingTimeInterval(Self.awaitingGrantWindowSeconds)
         didVisitSystemSettingsWhileAwaiting = false
@@ -599,7 +602,11 @@ final class PermissionsManager: ObservableObject {
         let needsScreenOCR = ConfigManager.shared.config.screenOCR.enabled
             && !ModuleRegistry.shared.screenOCR.screenRecordingGranted
 
-        MainWindowController.shared.show(destination: nil)
+        // Requests from a shortcut or the menu bar just get the toast; the Dashboard opens only
+        // when the request started there.
+        if accessibilityRequestFromDashboard {
+            MainWindowController.shared.show(destination: nil)
+        }
         if needsScreenOCR {
             HUDToast.shared.show(
                 title: "Step 1 complete: Accessibility granted — enable Screen Recording next",
