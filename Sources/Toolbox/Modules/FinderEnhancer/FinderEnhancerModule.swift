@@ -6,13 +6,13 @@ import SwiftUI
 final class FinderEnhancerModule: ToolboxModule, ObservableObject {
     let id = "finder_enhancer"
     let name = "Finder Enhancer"
-    let tagline = "Add ⌘ X cut-and-paste, Return-to-open, and mouse back/forward in Finder, plus optional auto-quit when an app's last window closes."
+    let tagline = "Better Finder keys, plus auto-quit for apps."
     let aboutSummary = "macOS Finder normally requires copying with ⌘ C and moving with ⌥ ⌘ V, uses Return to rename instead of open, and leaves single-window apps sitting in the Dock after their last window closes. Finder Enhancer adds familiar ⌘ X → ⌘ V file moving, Return-to-open (and optional F2 rename), mouse back/forward buttons mapped to ⌘[ and ⌘], plus an allowlist-first Auto-Quit watcher, each guarded by Accessibility checks so typing, inline renaming, dialogs, and system apps are never interrupted."
     let featureTips = [
         "Pressing ⌘ X in Finder copies the selection and arms a one-shot move; pressing ⌘ V runs Finder's native Move Item Here (⌥ ⌘ V) so macOS handles permissions, volumes, and ⌘ Z undo.",
         "Pressing Esc, copying anything else in another app, or focusing a text field (inline rename, Search, Go to Folder) automatically disarms or passes keys straight through.",
-        "Mouse side/thumb buttons navigate Finder history via ⌘[ and ⌘]. Numbers are configurable in the advanced section; most mice use 3 (back) and 4 (forward).",
-        "Auto-Quit defaults to Allowlist Only (Preview, TextEdit, QuickTime Player, System Settings, Calculator, Font Book) and always uses graceful termination so unsaved-document prompts stay intact."
+        "Mouse side/thumb buttons navigate Finder history via ⌘[ and ⌘]. Button numbers are in Fine-tuning; most mice use 3 (back) and 4 (forward).",
+        "Auto-quit starts with Only these apps (Preview, TextEdit, QuickTime Player, System Settings, Calculator, Font Book) and always uses graceful termination so unsaved-document prompts stay intact."
     ]
     let symbolName = "folder.badge.gearshape"
     let accentColor = Color.blue
@@ -114,7 +114,7 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
             if self.config.showCutToast && !PermissionsManager.isRunningInDiagnosticMode {
                 let noun = itemCount == 1 ? "item" : "items"
                 HUDToast.shared.show(
-                    title: "Cut \(itemCount) \(noun) — press ⌘ V to move",
+                    title: "Cut \(itemCount) \(noun). Press ⌘ V to move.",
                     symbol: "scissors",
                     tint: .blue
                 )
