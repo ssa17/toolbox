@@ -8,6 +8,11 @@ import SwiftUI
 /// `SelfTestRunner+ModulePermissions.swift`.
 extension SelfTestRunner {
     static func testFeaturePageBuildingBlocks() {
+        // Shortcut quick row: "on" needs keys and (when it has a switch) the switch on.
+        expect(ToolboxShortcutQuickRow.isActive(shortcut: ShortcutSpec(key: "0", modifiers: [.command]), isOn: nil), "Quick row with keys and no switch must read as on")
+        expect(!ToolboxShortcutQuickRow.isActive(shortcut: ShortcutSpec(key: "0", modifiers: [.command]), isOn: false), "Quick row with its switch off must read as off")
+        expect(!ToolboxShortcutQuickRow.isActive(shortcut: .none, isOn: true), "Quick row without keys must read as off")
+
         // S6: tab bar thresholds match the Clipboard (4 tabs) and Window Snapper (5 tabs) bars.
         expectEqual(ToolboxSettingsTabBar<ClipboardSettingsTab>.defaultIconAndTitleMinWidth(tabCount: 4), 460, "4 tabs: icons + titles from 460 pt")
         expectEqual(ToolboxSettingsTabBar<ClipboardSettingsTab>.defaultTitleMinWidth(tabCount: 4), 320, "4 tabs: titles from 320 pt")

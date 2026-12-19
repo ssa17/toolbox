@@ -146,44 +146,23 @@ struct ScreenOCRSettingsView: View {
     }
 
     private func shortcutQuickRow(cfg: ScreenOCRConfig) -> some View {
-        let isActive = ScreenOCRSettingsSummary.isShortcutActive(cfg)
-
-        return ToolboxCardQuickRow(
+        ToolboxShortcutQuickRow(
             title: "Shortcut",
             status: ScreenOCRSettingsSummary.shortcutStatus(cfg),
-            symbol: "keyboard",
+            shortcut: cfg.shortcut,
+            defaultShortcut: Self.defaultShortcut,
+            sourceID: "screen_ocr",
+            registrationKey: module.hotKeyName,
             accentColor: module.accentColor,
-            isOn: isActive,
-            tone: isActive ? .normal : .muted
-        ) {
-            HStack(spacing: 10) {
-                ShortcutRecorderView(
-                    shortcut: cfg.shortcut,
-                    defaultShortcut: Self.defaultShortcut,
-                    sourceID: "screen_ocr",
-                    registrationKey: module.hotKeyName,
-                    accentColor: module.accentColor,
-                    prefersCompactLayout: true
-                ) { newShortcut in
-                    configManager.config.screenOCR.shortcut = newShortcut
-                    if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
-                        configManager.config.screenOCR.enabled = true
-                    }
-                }
-                ToolboxSwitch(
-                    "Capture shortcut",
-                    isOn: $configManager.config.screenOCR.enabled,
-                    accentColor: module.accentColor
-                )
-                .help(cfg.enabled ? "Turn off the shortcut" : "Turn on the shortcut")
+            isOn: $configManager.config.screenOCR.enabled,
+            switchLabel: "Capture shortcut",
+            focusModuleID: module.id
+        ) { newShortcut in
+            configManager.config.screenOCR.shortcut = newShortcut
+            if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
+                configManager.config.screenOCR.enabled = true
             }
         }
-        .toolboxRowAnchorHighlight(
-            key: ToolboxShortcutRow.highlightKey(moduleID: module.id),
-            color: module.accentColor,
-            cornerRadius: 9
-        )
-        .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
     /// Asks for Screen Recording while the shortcut is off, when the container banner

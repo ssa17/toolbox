@@ -90,9 +90,11 @@ struct ToolboxShortcutRow: View {
     }
 }
 
-/// Shortcut inside a `ToolboxFeatureCard`'s `extra` slot, styled as a `ToolboxCardQuickRow`
-/// with the compact recorder as its control. Not a deep-link anchor: pages keep their main
-/// `ToolboxShortcutRow` for that.
+/// Shortcut inside a card (a `ToolboxFeatureCard`'s `extra` slot or a launch card), styled as a
+/// `ToolboxCardQuickRow` with the compact recorder as its control.
+/// - `isOn`: optional switch after the recorder, for on-demand tools whose `enabled` flag means
+///   "global shortcut is on" (Screen OCR, Port Killer, Quick Screenshot, Image Studio).
+/// - `focusModuleID`: when set, the row is the page's `.shortcuts` deep-link anchor (id + flash).
 struct ToolboxShortcutQuickRow: View {
     let title: String
     let status: String
@@ -102,6 +104,9 @@ struct ToolboxShortcutQuickRow: View {
     var sourceID: String?
     var registrationKey: String?
     let accentColor: Color
+    var isOn: Binding<Bool>?
+    var switchLabel: String
+    var focusModuleID: String?
     let onChange: (ShortcutSpec) -> Void
 
     init(
@@ -113,8 +118,14 @@ struct ToolboxShortcutQuickRow: View {
         sourceID: String? = nil,
         registrationKey: String? = nil,
         accentColor: Color,
+        isOn: Binding<Bool>? = nil,
+        switchLabel: String = "Shortcut",
+        focusModuleID: String? = nil,
         onChange: @escaping (ShortcutSpec) -> Void
     ) {
+        self.isOn = isOn
+        self.switchLabel = switchLabel
+        self.focusModuleID = focusModuleID
         self.title = title
         self.status = status
         self.symbol = symbol
@@ -126,24 +137,49 @@ struct ToolboxShortcutQuickRow: View {
         self.onChange = onChange
     }
 
+    /// Row reads as "on" when it has keys and (if it has a switch) the switch is on.
+    static func isActive(shortcut: ShortcutSpec, isOn: Bool?) -> Bool {
+        !shortcut.isEmpty && (isOn ?? true)
+    }
+
     var body: some View {
-        ToolboxCardQuickRow(
+        let active = Self.isActive(shortcut: shortcut, isOn: isOn?.wrappedValue)
+        let row = ToolboxCardQuickRow(
             title: title,
             status: status,
             symbol: symbol,
             accentColor: accentColor,
-            isOn: !shortcut.isEmpty,
-            tone: shortcut.isEmpty ? .muted : .normal
+            isOn: active,
+            tone: active ? .normal : .muted
         ) {
-            ShortcutRecorderView(
-                shortcut: shortcut,
-                defaultShortcut: defaultShortcut,
-                sourceID: sourceID,
-                registrationKey: registrationKey,
-                accentColor: accentColor,
-                prefersCompactLayout: true,
-                onChange: onChange
-            )
+            HStack(spacing: 10) {
+                ShortcutRecorderView(
+                    shortcut: shortcut,
+                    defaultShortcut: defaultShortcut,
+                    sourceID: sourceID,
+                    registrationKey: registrationKey,
+                    accentColor: accentColor,
+                    prefersCompactLayout: true,
+                    onChange: onChange
+                )
+                if let isOn {
+                    ToolboxSwitch(switchLabel, isOn: isOn, accentColor: accentColor)
+                        .help(isOn.wrappedValue ? "Turn off the shortcut" : "Turn on the shortcut")
+                }
+            }
+        }
+        return Group {
+            if let focusModuleID {
+                row
+                    .toolboxRowAnchorHighlight(
+                        key: ToolboxShortcutRow.highlightKey(moduleID: focusModuleID),
+                        color: accentColor,
+                        cornerRadius: 9
+                    )
+                    .id(ModuleFocusAnchor.shortcuts.rawValue)
+            } else {
+                row
+            }
         }
     }
 }
