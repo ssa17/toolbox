@@ -2,11 +2,18 @@ import AppKit
 import SwiftUI
 
 @MainActor
-private final class ScreenOCRSettingsUIState: ObservableObject {
+final class ScreenOCRSettingsUIState: ObservableObject {
     @Published var copiedCaptureID: String?
     @Published var expandedCaptureID: String?
+    @Published var showAllRecent: Bool
+    @Published var showFineTuning: Bool
 
     private var copiedResetTask: Task<Void, Never>?
+
+    init(showAllRecent: Bool = false, showFineTuning: Bool = false) {
+        self.showAllRecent = showAllRecent
+        self.showFineTuning = showFineTuning
+    }
 
     func markCopied(_ id: String) {
         copiedCaptureID = id
@@ -21,282 +28,214 @@ private final class ScreenOCRSettingsUIState: ObservableObject {
     }
 }
 
+/// Screen OCR settings: a capture card (Capture Now plus the shortcut), the two reading
+/// switches, this session's recent captures, and Fine-tuning. Screen Recording, the paused
+/// notice and the header come from the module detail container.
 struct ScreenOCRSettingsView: View {
     @ObservedObject var module: ScreenOCRModule
-    @ObservedObject private var configManager = ConfigManager.shared
+    @ObservedObject var configManager = ConfigManager.shared
+    @ObservedObject var permissions = PermissionsManager.shared
+    @StateObject var uiState: ScreenOCRSettingsUIState
 
-    @StateObject private var uiState = ScreenOCRSettingsUIState()
+    static let defaultShortcut = ShortcutSpec(key: "0", modifiers: [.control, .option, .command])
+
+    init(module: ScreenOCRModule, showAllRecent: Bool = false, showFineTuning: Bool = false) {
+        self.module = module
+        _uiState = StateObject(
+            wrappedValue: ScreenOCRSettingsUIState(showAllRecent: showAllRecent, showFineTuning: showFineTuning)
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            captureAndShortcutSection
-            recognitionOptionsSection
-            recentCapturesSection
+        let cfg = configManager.config.screenOCR
+
+        VStack(alignment: .leading, spacing: 18) {
+            captureSection(cfg: cfg)
+            readingSection
+            recentSection(cfg: cfg)
+
+            ToolboxDisclosureCard(
+                title: "Fine-tuning",
+                summary: ScreenOCRSettingsSummary.fineTuning(cfg),
+                symbol: "slider.horizontal.3",
+                accentColor: module.accentColor,
+                isExpanded: $uiState.showFineTuning
+            ) {
+                SettingRow("Show a confirmation toast", subtitle: "A short note after each capture.") {
+                    ToolboxSwitch(
+                        "Show a confirmation toast",
+                        isOn: $configManager.config.screenOCR.showToast,
+                        accentColor: module.accentColor
+                    )
+                }
+            }
         }
     }
 
-    // MARK: - Capture & Shortcut
+    // MARK: - Capture
 
-    private var captureAndShortcutSection: some View {
-        let appEnabled = configManager.config.general.appEnabled
-
-        return FeatureSection(
-            "Capture & Shortcut",
-            subtitle: "Grab text or QR codes from anywhere on screen with a single crosshair selection."
-        ) {
-            SettingRow(
-                "On-Screen Text & QR Capture",
-                subtitle: appEnabled
-                    ? "Select any region on screen to copy recognized text or QR codes immediately."
-                    : "Resume Toolbox in the top bar before capturing on-screen text or QR codes."
-            ) {
-                Button {
-                    module.captureRegion()
-                } label: {
-                    HStack(spacing: 6) {
-                        if module.isCaptureInFlight {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Image(systemName: "text.viewfinder")
-                        }
-                        Text(module.isCapturing ? "Selecting region…" : module.isRecognizing ? "Recognizing…" : "Capture Region Now")
-                    }
-                }
-                .buttonStyle(.toolboxProminent(.teal))
-                .controlSize(.regular)
-                .disabled(!appEnabled || module.isCaptureInFlight)
-                .focusEffectDisabled()
-                .help(appEnabled ? "Capture a screen region now" : "Resume Toolbox first to capture")
-                .pointerCursor(appEnabled && !module.isCaptureInFlight)
+    private func captureSection(cfg: ScreenOCRConfig) -> some View {
+        FeatureSection("Capture") {
+            captureHeader
+            shortcutQuickRow(cfg: cfg)
+            if ScreenOCRSettingsSummary.showsOnDemandPermissionRow(cfg, screenRecordingGranted: module.screenRecordingGranted) {
+                screenRecordingQuickRow
             }
-
-            Divider()
-
-            SettingRow(
-                "Global Capture Shortcut",
-                subtitle: "Enable or disable the global shortcut; Screen OCR is always available on demand."
-            ) {
-                HStack(alignment: .top, spacing: 10) {
-                    ShortcutRecorderView(
-                        shortcut: configManager.config.screenOCR.shortcut,
-                        defaultShortcut: ShortcutSpec(key: "0", modifiers: [.control, .option, .command]),
-                        sourceID: "screen_ocr",
-                        registrationKey: module.hotKeyName,
-                        accentColor: module.accentColor
-                    ) { newShortcut in
-                        configManager.config.screenOCR.shortcut = newShortcut
-                        if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
-                            configManager.config.screenOCR.enabled = true
-                        }
-                    }
-
-                    Toggle("", isOn: $configManager.config.screenOCR.enabled)
-                        .labelsHidden()
-                        .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
-                        .frame(height: 28)
-                        .help(configManager.config.screenOCR.enabled ? "Disable global shortcut" : "Enable global shortcut")
-                        .pointerCursor()
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .toolboxRowAnchorHighlight(
-                key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                color: module.accentColor
-            )
-
             HyperKeyHintStrip()
         }
+    }
+
+    private var captureHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(module.accentColor.opacity(0.17))
+                    .frame(width: 32, height: 32)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(module.accentColor.opacity(0.28), lineWidth: 0.75)
+                    )
+                Image(systemName: "text.viewfinder")
+                    .toolboxFont(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: module.accentColor))
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Capture an area")
+                    .toolboxFont(.callout.weight(.semibold))
+                Text("Drag over text or a QR code to copy it. Runs on your Mac.")
+                    .toolboxFont(.system(size: 12))
+                    .foregroundStyle(Color.primary.opacity(0.66))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+
+            captureNowButton
+        }
+    }
+
+    private var captureNowButton: some View {
+        let availability = ScreenOCRSettingsSummary.captureAvailability(
+            appEnabled: configManager.config.general.appEnabled,
+            screenRecordingGranted: module.screenRecordingGranted,
+            isCaptureInFlight: module.isCaptureInFlight
+        )
+        let title = module.isCapturing ? "Selecting…" : module.isRecognizing ? "Recognizing…" : "Capture Now"
+
+        return Button {
+            module.captureRegion()
+        } label: {
+            HStack(spacing: 6) {
+                if module.isCapturing || module.isRecognizing {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "viewfinder")
+                }
+                Text(title)
+            }
+        }
+        .buttonStyle(.toolboxSecondary(tint: module.accentColor))
+        .controlSize(.regular)
+        .disabled(!availability.isEnabled)
+        .focusEffectDisabled()
+        .help(availability.help)
+        .pointerCursor(availability.isEnabled)
+        .fixedSize()
+    }
+
+    private func shortcutQuickRow(cfg: ScreenOCRConfig) -> some View {
+        let isActive = ScreenOCRSettingsSummary.isShortcutActive(cfg)
+
+        return ToolboxCardQuickRow(
+            title: "Shortcut",
+            status: ScreenOCRSettingsSummary.shortcutStatus(cfg),
+            symbol: "keyboard",
+            accentColor: module.accentColor,
+            isOn: isActive,
+            tone: isActive ? .normal : .muted
+        ) {
+            HStack(spacing: 10) {
+                ShortcutRecorderView(
+                    shortcut: cfg.shortcut,
+                    defaultShortcut: Self.defaultShortcut,
+                    sourceID: "screen_ocr",
+                    registrationKey: module.hotKeyName,
+                    accentColor: module.accentColor,
+                    prefersCompactLayout: true
+                ) { newShortcut in
+                    configManager.config.screenOCR.shortcut = newShortcut
+                    if !newShortcut.isEmpty && !configManager.config.screenOCR.enabled {
+                        configManager.config.screenOCR.enabled = true
+                    }
+                }
+                ToolboxSwitch(
+                    "Capture shortcut",
+                    isOn: $configManager.config.screenOCR.enabled,
+                    accentColor: module.accentColor
+                )
+                .help(cfg.enabled ? "Turn off the shortcut" : "Turn on the shortcut")
+            }
+        }
+        .toolboxRowAnchorHighlight(
+            key: ToolboxShortcutRow.highlightKey(moduleID: module.id),
+            color: module.accentColor,
+            cornerRadius: 9
+        )
         .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
-    // MARK: - Recognition Options
+    /// Asks for Screen Recording while the shortcut is off, when the container banner
+    /// stays hidden (see `ScreenOCRSettingsSummary.showsOnDemandPermissionRow`).
+    private var screenRecordingQuickRow: some View {
+        let orange = ToolboxTheme.readableAccentText(for: .orange)
+        let isWaiting = module.isAwaitingScreenPermission
 
-    private var recognitionOptionsSection: some View {
-        FeatureSection(
-            "Recognition Options",
-            subtitle: "Tune how Apple Vision reads selected regions."
+        return ToolboxCardQuickRow(
+            title: "Screen Recording",
+            status: isWaiting ? "Waiting for access…" : "Capture Now needs it to read the screen.",
+            symbol: "lock.shield",
+            accentColor: module.accentColor,
+            isOn: false,
+            tone: .permission,
+            appearance: ToolboxCardQuickRowAppearance(
+                iconTint: orange,
+                iconFill: Color.orange.opacity(0.16),
+                border: Color.orange.opacity(0.30)
+            )
         ) {
-            SettingRow(
-                "Preserve Line Breaks",
-                subtitle: "Off joins wrapped lines with spaces instead of keeping newlines."
-            ) {
-                Toggle("", isOn: $configManager.config.screenOCR.preserveLineBreaks)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
+            Button("Allow…") {
+                module.requestScreenAccess()
             }
-
-            Divider()
-
-            SettingRow(
-                "Detect QR & Barcodes",
-                subtitle: "Decodes QR and barcode payloads in the same capture pass."
-            ) {
-                Toggle("", isOn: $configManager.config.screenOCR.detectQRCodes)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-            }
-
-            Divider()
-
-            SettingRow(
-                "Show Toast Notification",
-                subtitle: "Confirms each capture with a short status toast."
-            ) {
-                Toggle("", isOn: $configManager.config.screenOCR.showToast)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-            }
-        }
-    }
-
-    // MARK: - Recent Captures (Session Only)
-
-    private var recentCapturesSection: some View {
-        FeatureSection(
-            "Recent Captures",
-            subtitle: "Session only: kept in memory for this Toolbox session and never written to disk."
-        ) {
-            if module.recentCaptures.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "text.viewfinder")
-                        .toolboxFont(.title2)
-                        .foregroundStyle(.secondary)
-                    Text("No captures yet this session")
-                        .toolboxFont(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    if !configManager.config.screenOCR.shortcut.isEmpty {
-                        HStack(spacing: 6) {
-                            Text("Press")
-                                .toolboxFont(.caption)
-                                .foregroundStyle(.secondary)
-                            ShortcutPill(text: configManager.config.screenOCR.shortcut.displayString)
-                            Text("or Capture Region Now to grab text or a QR code.")
-                                .toolboxFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Text("Use Capture Region Now above to grab text or a QR code.")
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(module.recentCaptures) { capture in
-                        recentRow(capture)
-                    }
-                }
-
-                Divider()
-
-                HStack(spacing: 8) {
-                    Text("Text is processed locally by Apple Vision and the screenshot is deleted right after capture.")
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Spacer()
-                    Button("Clear Session", role: .destructive) {
-                        module.clearRecentCaptures()
-                    }
-                    .buttonStyle(.toolboxDestructive)
-                    .controlSize(.small)
-                    .focusEffectDisabled()
-                    .pointerCursor()
-                }
-            }
-        }
-    }
-
-    private func recentRow(_ capture: RecentOCRCapture) -> some View {
-        let accentText = ToolboxTheme.readableAccentText(for: module.accentColor)
-        let canExpand = capture.lineCount > 2 || capture.text.count > 110
-        let isExpanded = uiState.expandedCaptureID == capture.id
-        let isCopied = uiState.copiedCaptureID == capture.id
-
-        let rowContent = HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(module.accentColor.opacity(0.14))
-                    .frame(width: 30, height: 30)
-                Image(systemName: capture.isQR ? "qrcode" : "text.viewfinder")
-                    .toolboxFont(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(accentText)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(capture.text)
-                    .toolboxFont(.caption.monospaced())
-                    .lineLimit(isExpanded ? nil : 2)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: isExpanded)
-                    .textSelection(.enabled)
-
-                HStack(spacing: 6) {
-                    Text(capture.isQR ? "QR Code" : "\(capture.lineCount) \(capture.lineCount == 1 ? "line" : "lines")")
-                        .toolboxFont(.caption2.weight(.semibold))
-                        .foregroundStyle(accentText)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(module.accentColor.opacity(0.14), in: Capsule())
-                    Text("·")
-                        .foregroundStyle(.tertiary)
-                    Text(capture.createdAt.formatted(.relative(presentation: .named)))
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
-                    if canExpand {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
-                        Text(isExpanded ? "Show less" : "Show more")
-                            .toolboxFont(.caption2.weight(.medium))
-                            .foregroundStyle(accentText)
-                    }
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            Button {
-                module.copyRecent(capture)
-                uiState.markCopied(capture.id)
-            } label: {
-                if isCopied {
-                    Label("Copied", systemImage: "checkmark")
-                } else {
-                    Text("Copy")
-                }
-            }
-            .buttonStyle(.bordered)
+            .buttonStyle(.toolboxSecondary(tint: .orange))
             .controlSize(.small)
             .focusEffectDisabled()
+            .help("Allow Screen Recording in System Settings")
             .pointerCursor()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.75)
-        )
+    }
 
-        return Group {
-            if canExpand {
-                rowContent
-                    .contentShape(RoundedRectangle(cornerRadius: 8))
-                    .menuRowHover(cornerRadius: 8)
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            uiState.expandedCaptureID = isExpanded ? nil : capture.id
-                        }
-                    }
-                    .pointerCursor()
-            } else {
-                rowContent
+    // MARK: - Reading
+
+    private var readingSection: some View {
+        FeatureSection("Reading") {
+            SettingRow("Keep line breaks", subtitle: "Off joins wrapped lines with spaces.") {
+                ToolboxSwitch(
+                    "Keep line breaks",
+                    isOn: $configManager.config.screenOCR.preserveLineBreaks,
+                    accentColor: module.accentColor
+                )
+            }
+
+            Divider()
+
+            SettingRow("Read QR codes and barcodes", subtitle: "Copies what the code contains.") {
+                ToolboxSwitch(
+                    "Read QR codes and barcodes",
+                    isOn: $configManager.config.screenOCR.detectQRCodes,
+                    accentColor: module.accentColor
+                )
             }
         }
     }

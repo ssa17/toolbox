@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Screen OCR**: simpler settings page: Capture Now and the shortcut in one card, reading options next, the latest 3 captures with Show all, and the toast setting under Fine-tuning
 - **Keyboard Lock**: calmer settings page: lock button, duration chips and mouse switch in one section, a visible safety line, and the other ways to unlock folded away
 - **Keyboard Shortcuts**: shortcut fields across Toolbox now use the key-cap recorder with the floating recording HUD, and shortcut displays use the same key-cap styling
 - **Feature pages**: each page now asks for macOS permissions in one place at the top. Missing required access shows **Grant Access…** and **Open Settings**, with **Reset Permission** behind "Not working?"; optional access, like Screen Recording for Window Switcher thumbnails or Window Snapper previews, is a slim line with **Allow…** and no longer turns the status badge orange

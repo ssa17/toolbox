@@ -70,8 +70,8 @@ struct OCRPipelineReport: Equatable, Sendable {
 final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
     let id = "screen_ocr"
     let name = "Screen OCR"
-    let tagline = "Drag-select any area on screen to copy unselectable text or QR codes, completely offline."
-    let aboutSummary = "Invokes macOS's interactive crosshair region selector, then runs Apple's on-device Vision OCR and QR/barcode detection locally over the selection. Recognition never leaves your Mac, and the recent-captures list lives only in memory for the current Toolbox session."
+    let tagline = "Copy text or QR codes from anywhere on screen."
+    let aboutSummary = "Drag a box over any area, even text you can't select in videos, PDFs, or other apps, and the text or QR code lands on your clipboard. macOS's crosshair selector picks the area, then Apple's on-device Vision reads it completely offline, so nothing leaves your Mac. Recent captures live only in memory for the current Toolbox session."
     let featureTips = [
         "Press your shortcut (default ⌃ ⌥ ⌘ 0) and drag a box over any text, screenshot, or dialog to copy it.",
         "Works on unselectable text inside videos, PDFs, simulators, and other apps' windows, with no network involved.",
