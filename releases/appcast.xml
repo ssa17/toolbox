@@ -3,29 +3,28 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.18</title>
-            <pubDate>Sun, 20 Dec 2026 12:18:44 +0000</pubDate>
-            <sparkle:version>1.6.18</sparkle:version>
-            <sparkle:shortVersionString>1.6.18</sparkle:shortVersionString>
+            <title>1.7.0</title>
+            <pubDate>Sun, 20 Dec 2026 22:38:55 +0000</pubDate>
+            <sparkle:version>1.7.0</sparkle:version>
+            <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
 ### Added
-- **App icon & menu bar**: Fused Gear brand icon with TOYO Red for everyone; Supporters unlock 12 colorways, Red/Muted/Gold spanner inlays, and Auto Light/Dark matching in Settings → Appearance, plus a Gear & Spanner or Spanner-only status bar icon under Settings → Status Bar Menu
-- **Support**: a Supporter unlock sheet explains the perks and offers a shortcut to customize the app icon
+- **Permissions**: when System Settings opens on Accessibility, Input Monitoring, or Screen Recording, a small drag card appears under the app list to drag Toolbox in, and it shows a check once the permission is on
 
 ### Changed
-- **Feature settings pages**: calmer, tabbed settings across Call Controls, Hyper Key, Image Studio, Quick Screenshot, Port Killer, Custom Commands, Keep Awake, Window Switcher, Finder Enhancer, Scroll Direction, Dock Click to Minimize, Screen OCR, and Keyboard Lock, with shortcuts and key actions up front and advanced options under Fine-tuning
-- **Feature pages**: macOS permission requests now live in one place at the top, errors and paused states use calm notices, and controls include explanatory tooltips plus a shorter dismissible Hyper Key tip
-- **Keyboard Shortcuts**: shortcut fields use the key-cap recorder with a floating recording HUD, shortcut displays match that style, and reusing a combo another shortcut or macOS already owns asks first
-- **Branding**: Dashboard header, menu bar popover, update dialog, and DMG artwork now match the new icon; Supporters show the gold spanner inlay instead of the old Dock heart badge
-- **Smaller changes**: Hyper Key asks before resetting an allowed permission, Image Studio's default target size is 500 KB to match its Hard preset, app pickers only show apps that can be added, and permission, shortcut, and Keep Awake wording is plainer
+- **Settings**: App icon and menu bar icon share Appearance with visual pickers; Displayed features folds behind an Edit button; Dock options sit under Show in Dock; permissions are slim rows; and a new collapsible Toasts section offers style cards, position and fallback choices, a current-style preview, and cascading reveal
+- **Toasts**: Island is the default style with smooth notch and hover-card morphs, non-Island toasts open and close through a circle, and Rim light, Rim pulse, and Rim sweep are offered in Settings. Warnings and long messages stay up longer, and missing-permission toasts get a Turn on button and wait while you hover
+- **Displays**: an **All displays** switch (on by default) mirrors toasts across every connected screen, and displays without a notch can hang the Island from the top, float it under the menu bar, or use Glass
+- **Dashboard, Support, and navigation**: permission banners use slim rows, module cards cascade in, Support gets a fanned icon preview and perks panel, and pages fade in when switched
+- **Dialogs and colors**: first-run Accessibility, supporter thank-you, and update dialogs share one layout and entrance; orange now only marks missing permissions while warnings are yellow
 
 ### Fixed
-- **Shortcut recording**: pressing ⌃⌥⌘⌫ now explains that macOS reserves it for Universal Control instead of doing nothing
+- **Performance**: Settings and Dashboard open faster, and animations no longer stutter once a second while permissions are checked
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.18/Toolbox-1.6.18.zip" length="12391977" type="application/octet-stream" sparkle:edSignature="8zulOfU8zDhJ7T56PgYnHv/yKQpvrrVBYT1CcroY+BImua+g+q45qAYTr0HTnAhnqhffdxTSMxO5Yx22I4GhDQ=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.0/Toolbox-1.7.0.zip" length="13014372" type="application/octet-stream" sparkle:edSignature="jfsFFpYskg0uaav7r+OSqUvUTkuQQuKVGHs4PNqlI7CbKxp2V5tammEaGSpmV1mY+1e1qE4mIsnJmHdPH9RYDA=="/>
         </item>
     </channel>
 </rss>

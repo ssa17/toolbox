@@ -9,22 +9,17 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
 ### Added
-- **Permissions**: when System Settings opens on Accessibility, Input Monitoring, or Screen Recording, a small card appears under the app list; drag Toolbox from it into the list if it is missing, and it shows a check once the permission is on
+- **Permissions**: when System Settings opens on Accessibility, Input Monitoring, or Screen Recording, a small drag card appears under the app list to drag Toolbox in, and it shows a check once the permission is on
 
 ### Changed
-- **Settings**: App icon and menu bar icon now sit together under Appearance; the menu bar icon picker shows each icon, and the colorway picker opens with a smooth cascade
-- **Settings**: Displayed features folds away behind an Edit button, with bigger feature icons, menu position numbers, and one-line descriptions
-- **Settings**: Dock options sit under "Show in Dock" and only appear when it's on; permissions are slim rows showing which features use them; shorter, sentence-case wording throughout; the config file path now lives only on the JSON Config page
-- **Dashboard**: permission banners use the same slim rows, module cards have larger icons and cascade in on first open
-- **Support**: a redesigned supporter perks panel with a fanned icon preview and a shortcut to the icon picker
-- **Navigation**: pages fade in smoothly when you switch between them
-- **Dialogs**: the first-run Accessibility prompt and the supporter thank-you share one layout with shorter wording and rise gently into place; the update window now uses the app's colors and text size and opens the same way
-- **Colors**: orange status colors now only mean a missing permission; warnings like failed actions, shortcut conflicts, and a paused Toolbox are yellow
-- **Notifications**: non-Island toasts pop in as a small circle before widening into the pill or card, and contract back into a circle on dismissal; Island toasts grow out of the notch with tight wings, cross-morph smoothly into the hover card, and stay up longer for warnings and long messages; missing-permission toasts get a Turn on button and wait while you hover
-- **Settings**: a new Toasts section lets you pick how toasts look (glass, tinted, and more) and where they appear; it starts collapsed behind a Customize button with a current-style preview and toast-tone icons and closes again with Close; opening it cascades the options in; Rim pulse is now offered in Settings and Rim sweep runs a little faster; new installs get the Island style at the top of the screen. On displays without a notch the Island can hang from the top, float under the menu bar, or use Glass there
-- **Toasts**: an **All displays** switch in Settings › Toasts (on by default) shows each toast on every connected screen instead of only the display you're working on
-- **Toasts**: Rim light now grows outward from the top and bottom middles and joins at the sides before settling into its inner glow
+- **Settings**: App icon and menu bar icon share Appearance with visual pickers; Displayed features folds behind an Edit button; Dock options sit under Show in Dock; permissions are slim rows; and a new collapsible Toasts section offers style cards, position and fallback choices, a current-style preview, and cascading reveal
+- **Toasts**: Island is the default style with smooth notch and hover-card morphs, non-Island toasts open and close through a circle, and Rim light, Rim pulse, and Rim sweep are offered in Settings. Warnings and long messages stay up longer, and missing-permission toasts get a Turn on button and wait while you hover
+- **Displays**: an **All displays** switch (on by default) mirrors toasts across every connected screen, and displays without a notch can hang the Island from the top, float it under the menu bar, or use Glass
+- **Dashboard, Support, and navigation**: permission banners use slim rows, module cards cascade in, Support gets a fanned icon preview and perks panel, and pages fade in when switched
+- **Dialogs and colors**: first-run Accessibility, supporter thank-you, and update dialogs share one layout and entrance; orange now only marks missing permissions while warnings are yellow
 
 ### Fixed
 - **Performance**: Settings and Dashboard open faster, and animations no longer stutter once a second while permissions are checked
