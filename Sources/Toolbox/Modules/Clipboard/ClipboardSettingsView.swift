@@ -99,7 +99,7 @@ struct ClipboardSettingsView: View {
                     color: module.accentColor
                 )
 
-                HyperKeyHintStrip(message: "Use Caps Lock as a Hyper Key instead of holding ⌃ ⌥ ⌘.")
+                HyperKeyHintStrip()
             }
             .id(ModuleFocusAnchor.shortcuts.rawValue)
 

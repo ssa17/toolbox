@@ -66,8 +66,8 @@ extension SelfTestRunner {
         target.sizingMode = .targetSize
         target.targetSizeBytes = 1024 * 1024
         expectEqual(ImageStudioSettingsSummary.output(target), "AVIF · under 1 MB", "File size summary leaves out quality")
-        target.targetSizeBytes = 512 * 1024
-        expectEqual(ImageStudioSettingsSummary.size(target), "under 512 KB", "Default file size summary")
+        target.targetSizeBytes = ImageCompressorConfig().targetSizeBytes
+        expectEqual(ImageStudioSettingsSummary.size(target), "under 500 KB", "Default file size summary")
         target.targetSizeBytes = 1536 * 1024
         expectEqual(ImageStudioSettingsSummary.size(target), "under 1.5 MB", "Fractional MB summary")
 
@@ -218,8 +218,8 @@ extension SelfTestRunner {
         expectEqual(ImageStudioPresets.targetSizeKB(size.targetSizeBytes), 300, "Custom file size round-trips")
         let kbOptions = ImageStudioPresets.targetSizesKB.map { ToolboxChipOption("\($0)", value: $0) }
         expect(
-            ToolboxChipPicker<Int>.isCustomValue(ImageStudioPresets.targetSizeKB(ImageCompressorConfig().targetSizeBytes), options: kbOptions),
-            "The 512 KB default opens with Custom selected"
+            !ToolboxChipPicker<Int>.isCustomValue(ImageStudioPresets.targetSizeKB(ImageCompressorConfig().targetSizeBytes), options: kbOptions),
+            "The 500 KB default matches a preset chip"
         )
     }
 

@@ -88,7 +88,7 @@ extension WindowSnapperSettingsView {
                 }
             }
 
-            HyperKeyHintStrip(message: "Use Caps Lock as a Hyper Key instead of holding ⌃ ⌥ ⌘.")
+            HyperKeyHintStrip()
         }
     }
 

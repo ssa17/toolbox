@@ -145,6 +145,20 @@ enum HyperKeySettingsSummary {
         "Reset \(kind.title)"
     }
 
+    /// Resetting a permission that is still allowed turns Hyper Key off until it is
+    /// allowed again, so only that case asks first.
+    static func needsResetConfirmation(isGranted: Bool) -> Bool { isGranted }
+
+    static func resetConfirmTitle(_ kind: ModulePermissionNeed.Kind) -> String {
+        "Reset \(kind.title)?"
+    }
+
+    static func resetConfirmMessage(_ kind: ModulePermissionNeed.Kind) -> String {
+        "Hyper Key stops until you allow \(kind.title) again."
+    }
+
+    static let resetConfirmButton = "Reset"
+
     static let shiftTitle = "Shortcuts with Shift"
     static let shiftHint = "Advanced shortcuts use Caps Lock plus ⇧ Shift."
 
@@ -181,7 +195,7 @@ enum HyperKeySettingsSummary {
             tapSpeedTitle, customTapHelp, externalWarningTitle, tryItTitle, tryItIdle,
             tryItStatus(isRunning: true), tryItStatus(isRunning: false),
             troubleshootingTitle, modifierKeysTitle, modifierKeysHint, openKeyboardSettingsTitle,
-            permissionsTitle, permissionsMenuTitle, shiftTitle, shiftHint,
+            permissionsTitle, permissionsMenuTitle, resetConfirmButton, shiftTitle, shiftHint,
             hubSectionTitle, hubRowTitle, hubRowSubtitle, hubButtonTitle
         ]
     }

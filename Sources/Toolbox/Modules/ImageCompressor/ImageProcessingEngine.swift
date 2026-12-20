@@ -89,7 +89,7 @@ struct ImageCompressionOptions: Equatable, Hashable, Sendable {
     var exactHeightPixels: Int = 720
     var exactMaintainAspect: Bool = true
     var allowUpscale: Bool = false
-    var targetSizeBytes: Int = 512 * 1024
+    var targetSizeBytes: Int = 500 * 1024
     var stripMetadata: Bool = true
     var keepIPTCCopyright: Bool = false
     var jpegAlphaBackground: ImageOpaqueBackground = .white

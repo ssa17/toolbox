@@ -10,6 +10,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Hyper Key**: asks before resetting a permission that is still allowed
+- **Image Studio**: the default target size is 500 KB, so it matches a size chip and the popover's Hard preset
 - **Call Controls**: calmer settings page with General, Shortcuts, Call Apps and Audio tabs: live status and feature cards first, every shortcut on one tab, per-app keys you can edit, and headphones in stereo with the device lists on Audio
 - **Hyper Key**: calmer section on Keyboard Shortcuts: tap speed presets with Custom, a live "Try it" row, and a folded "Not working?" card with modifier-key and permission help
 - **Image Studio**: calmer settings page with General, Output and Saving tabs: open button and shortcut first, summary cards for output and saving, chips instead of menus and sliders, and options that don't apply greyed out with a reason

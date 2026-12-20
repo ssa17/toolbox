@@ -113,7 +113,7 @@ final class ImageCompressorPopoverUIState: ObservableObject {
     @Published var exactHeightPixels: Int = 720
     @Published var exactMaintainAspect: Bool = true
     @Published var allowUpscale: Bool = false
-    @Published var targetSizeBytes: Int = 512 * 1024
+    @Published var targetSizeBytes: Int = 500 * 1024
     @Published var stripMetadata: Bool = true
     @Published var keepIPTCCopyright: Bool = false
     @Published var jpegAlphaBackground: ImageOpaqueBackground = .white

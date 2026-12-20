@@ -7,8 +7,8 @@ enum ScreenOCRCaptureAvailability: Equatable {
     case busy
     /// Toolbox is paused (the container shows the paused notice).
     case paused
-    /// Screen Recording is missing (the container banner, or the capture card's
-    /// Screen Recording row while the shortcut is off, asks for it).
+    /// Screen Recording is missing (the container's permission banner, or its optional
+    /// permission line while the shortcut is off, asks for it).
     case needsScreenRecording
 
     var isEnabled: Bool { self == .ready }

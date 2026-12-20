@@ -4,6 +4,8 @@ import SwiftUI
 @MainActor
 final class CapsLockHyperKeySectionUIState: ObservableObject {
     @Published var showTroubleshooting: Bool
+    /// A reset of a permission that is still allowed, waiting for the user to confirm.
+    @Published var pendingPermissionReset: ModulePermissionNeed.Kind?
 
     init(showTroubleshooting: Bool = false) {
         self.showTroubleshooting = showTroubleshooting
@@ -78,6 +80,21 @@ struct CapsLockHyperKeySectionView: View {
             }
         }
         .animation(.easeInOut(duration: 0.18), value: cfg.hyperKey.enabled)
+        .alert(
+            uiState.pendingPermissionReset.map(Copy.resetConfirmTitle) ?? "",
+            isPresented: Binding(
+                get: { uiState.pendingPermissionReset != nil },
+                set: { if !$0 { uiState.pendingPermissionReset = nil } }
+            ),
+            presenting: uiState.pendingPermissionReset
+        ) { kind in
+            Button("Cancel", role: .cancel) {}
+            Button(Copy.resetConfirmButton, role: .destructive) {
+                hyperKey.resetPermission(kind)
+            }
+        } message: { kind in
+            Text(Copy.resetConfirmMessage(kind))
+        }
     }
 
     // MARK: - Rows
@@ -240,6 +257,7 @@ struct CapsLockHyperKeySectionView: View {
 
     private var permissionMenuItems: [ToolboxMenuItem] {
         let module = hyperKey
+        let uiState = uiState
         var items: [ToolboxMenuItem] = Copy.permissionKinds.map { kind in
             .action(title: Copy.openPermissionTitle(kind), symbolName: "gearshape") {
                 module.openPermissionSettings(kind)
@@ -252,7 +270,11 @@ struct CapsLockHyperKeySectionView: View {
                 symbolName: "arrow.counterclockwise",
                 isDisabled: PermissionsManager.shared.isResettingPermission(kind)
             ) {
-                module.resetPermission(kind)
+                if Copy.needsResetConfirmation(isGranted: module.isPermissionGranted(kind)) {
+                    uiState.pendingPermissionReset = kind
+                } else {
+                    module.resetPermission(kind)
+                }
             }
         }
         return items

@@ -136,11 +136,17 @@ extension SelfTestRunner {
         // UI state: snapshot flag opens the disclosure; default stays closed.
         expect(!CapsLockHyperKeySectionUIState().showTroubleshooting, "Not working? starts collapsed")
         expect(CapsLockHyperKeySectionUIState(showTroubleshooting: true).showTroubleshooting, "Snapshot flag opens Not working?")
+        expect(CapsLockHyperKeySectionUIState().pendingPermissionReset == nil, "No permission reset waits to be confirmed")
+
+        // Reset asks first only when the permission is still allowed.
+        expect(Copy.needsResetConfirmation(isGranted: true), "Resetting an allowed permission asks first")
+        expect(!Copy.needsResetConfirmation(isGranted: false), "Resetting a missing permission runs at once")
 
         // Copy rules: no em dashes, short lines, sentence-case titles.
         var allCopy = Copy.allStaticCopy
         allCopy += Copy.tapSpeedPresets.map(Copy.tapSpeedHelp)
         allCopy += Copy.permissionKinds.map(Copy.openPermissionTitle) + Copy.permissionKinds.map(Copy.resetPermissionTitle)
+        allCopy += Copy.permissionKinds.map(Copy.resetConfirmTitle) + Copy.permissionKinds.map(Copy.resetConfirmMessage)
         for text in allCopy {
             expect(!text.contains("—"), "No em dashes in Hyper Key copy: \(text)")
             let words = text.split(separator: " ").count

@@ -143,7 +143,7 @@ struct ImageCompressorConfig: Codable, Equatable, Sendable {
     var compressionQuality: Double = 0.78
     var sizingMode: ImageSizingMode = .noCap
     var maxDimensionPixels: Int = 2048
-    var targetSizeBytes: Int = 512 * 1024
+    var targetSizeBytes: Int = 500 * 1024
     var stripMetadata: Bool = true
     var keepIPTCCopyright: Bool = false
     var jpegAlphaBackground: ImageOpaqueBackground = .white

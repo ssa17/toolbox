@@ -7,7 +7,7 @@ private final class ImageCompressorPopoverLocalState: ObservableObject {
     @Published var customPercentText: String = "50"
     @Published var customExactWidthText: String = "1280"
     @Published var customExactHeightText: String = "720"
-    @Published var customTargetKBText: String = "512"
+    @Published var customTargetKBText: String = "500"
 }
 
 @MainActor
