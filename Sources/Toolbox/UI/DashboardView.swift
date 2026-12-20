@@ -26,7 +26,9 @@ struct DashboardView: View {
     @ObservedObject private var screenOCR = ModuleRegistry.shared.screenOCR
     @ObservedObject private var quickScreenshot = ModuleRegistry.shared.quickScreenshot
     @ObservedObject private var windowSnapper = ModuleRegistry.shared.windowSnapper
+    @ObservedObject private var supportState = SupportState.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     let onSelectModule: (String) -> Void
 
@@ -143,7 +145,15 @@ struct DashboardView: View {
 
     private var headerBanner: some View {
         let isAppEnabled = configManager.config.general.appEnabled
-        return SectionCard(accentTint: isAppEnabled ? ToolboxTheme.accentBlue : .orange) {
+        let bannerTint = isAppEnabled
+            ? ToolboxIconRenderer.headerAccentColor(
+                for: configManager.config.general.appIconPreset,
+                isSupporter: supportState.isSupporterUnlocked,
+                followsAppearance: configManager.config.general.appIconFollowsAppearance,
+                isDarkAppearance: colorScheme == .dark
+            )
+            : .orange
+        return SectionCard(accentTint: bannerTint) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
                     headerBannerIcon
@@ -168,22 +178,7 @@ struct DashboardView: View {
     }
 
     private var headerBannerIcon: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(red: 0.16, green: 0.18, blue: 0.22), Color(red: 0.08, green: 0.09, blue: 0.11)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .frame(width: 48, height: 48)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                )
-            ToolboxBentoMark(size: 26, primaryColor: .white, accentColor: Color(red: 0.29, green: 0.62, blue: 1.0))
-        }
+        ToolboxAppIconView(size: 48)
     }
 
     private func headerBannerText(isAppEnabled: Bool) -> some View {

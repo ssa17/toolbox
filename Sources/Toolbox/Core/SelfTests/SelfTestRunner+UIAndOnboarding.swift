@@ -526,19 +526,89 @@ extension SelfTestRunner {
         expect(reloaded.highFiveCount == 1, "SupportState must persist highFiveCount")
         expect(reloaded.isSupporterUnlocked, "SupportState must persist isSupporterUnlocked")
 
-        let sampleBase = NSImage(size: NSSize(width: 256, height: 256))
-        sampleBase.lockFocus()
-        NSColor(calibratedRed: 89/255.0, green: 176/255.0, blue: 1.0, alpha: 1.0).setFill()
-        NSRect(x: 0, y: 0, width: 256, height: 256).fill()
-        sampleBase.unlockFocus()
-        let badged = SupportState.makeSupporterDockIcon(from: sampleBase)
-        expect(badged.size == NSSize(width: 512, height: 512), "Supporter Dock icon must render at 512x512")
-        if let tiff = badged.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-           let center = rep.colorAt(x: 128, y: 128) {
-            expect(center.redComponent > center.blueComponent && center.greenComponent > center.blueComponent,
-                   "Supporter Dock icon must tint blue accent pixels toward warm gold (got r=\(center.redComponent), g=\(center.greenComponent), b=\(center.blueComponent))")
+        // Verify default icon vs Supporter gold-inlay icon & curated colorway gating
+        expect(
+            ToolboxIconRenderer.effectivePreset(requested: .cobalt, isSupporter: false) == .toyoRed,
+            "Non-supporter users must default to TOYO Red even if a Supporter colorway is stored"
+        )
+        expect(
+            ToolboxIconRenderer.effectivePreset(requested: .cobalt, isSupporter: true) == .cobalt,
+            "Supporters must unlock curated icon colorways"
+        )
+        expect(
+            ToolboxIconRenderer.effectivePreset(requested: .cobalt, isSupporter: true, followsAppearance: true, isDarkAppearance: false) == .paperLight,
+            "Auto Light/Dark mode must resolve to Paper in Light Mode"
+        )
+        expect(
+            ToolboxIconRenderer.effectivePreset(requested: .cobalt, isSupporter: true, followsAppearance: true, isDarkAppearance: true) == .graphiteDark,
+            "Auto Light/Dark mode must resolve to Graphite in Dark Mode"
+        )
+        expect(
+            ToolboxIconRenderer.effectivePreset(requested: .cobalt, isSupporter: false, followsAppearance: true, isDarkAppearance: true) == .toyoRed,
+            "Non-supporters must always receive TOYO Red even with followsAppearance enabled"
+        )
+        expect(
+            AppIconPreset.allCases.count == 12,
+            "Curated app icon picker must ship 12 balanced presets for the 6x2 grid"
+        )
+        expect(
+            ToolboxIconRenderer.effectiveInlayStyle(requested: .gold, isSupporter: true) == .gold,
+            "Supporters must unlock the gold inlay"
+        )
+        expect(
+            ToolboxIconRenderer.effectiveInlayStyle(requested: .muted, isSupporter: true) == .muted,
+            "Supporters must unlock the muted inlay"
+        )
+        expect(
+            ToolboxIconRenderer.effectiveInlayStyle(requested: .red, isSupporter: true) == .red,
+            "Supporters must be able to switch back to the red inlay"
+        )
+        expect(
+            ToolboxIconRenderer.effectiveInlayStyle(requested: .gold, isSupporter: false) == .red,
+            "Non-supporters must always receive the red inlay"
+        )
+
+        let mutedDefault = ToolboxIconRenderer.palette(for: .muted, isSupporter: true, inlayStyle: .muted)
+        let mutedInlay = mutedDefault.inlayTop.usingColorSpace(.sRGB)!
+        expect(
+            mutedDefault.isOpenCenter,
+            "Muted preset must use an open die-cut center matching the tile"
+        )
+        expect(
+            ToolboxIconRenderer.palette(for: .slate, isSupporter: true, inlayStyle: .muted).isOpenCenter,
+            "Slate preset must use an open die-cut center matching the tile"
+        )
+        expect(
+            !ToolboxIconRenderer.palette(for: .toyoRed, isSupporter: false, inlayStyle: .red).isOpenCenter,
+            "TOYO Red preset must keep its classic cream center well"
+        )
+        expect(
+            abs(mutedInlay.redComponent - mutedInlay.blueComponent) < 0.08,
+            "Muted inlay must be desaturated monochrome"
+        )
+
+        let graphitePalette = ToolboxIconRenderer.palette(for: .graphiteDark, isSupporter: true)
+        let paperPalette = ToolboxIconRenderer.palette(for: .paperLight, isSupporter: true)
+        let graphiteGearLum = (graphitePalette.gearTop.usingColorSpace(.sRGB)?.redComponent ?? 0)
+        let paperGearLum = (paperPalette.gearTop.usingColorSpace(.sRGB)?.redComponent ?? 1)
+        expect(graphiteGearLum > 0.85 && paperGearLum < 0.30,
+               "Graphite Dark must use light cream gear while Paper Light uses dark obsidian gear (graphite=\(graphiteGearLum), paper=\(paperGearLum))")
+
+        let standardIcon = ToolboxIconRenderer.renderAppIcon(preset: .toyoRed, isSupporter: false, pixelSize: 512)
+        let supporterIcon = SupportState.makeSupporterDockIcon(from: standardIcon)
+        expect(supporterIcon.size == NSSize(width: 512, height: 512), "Supporter Dock icon must render at 512x512")
+
+        // Sample the recessed spanner shaft inlay at (213, 299) in 512x512 y-down coordinates
+        if let stdTiff = standardIcon.tiffRepresentation, let stdRep = NSBitmapImageRep(data: stdTiff),
+           let stdInlay = stdRep.colorAt(x: 213, y: 299)?.usingColorSpace(.sRGB),
+           let supTiff = supporterIcon.tiffRepresentation, let supRep = NSBitmapImageRep(data: supTiff),
+           let supInlay = supRep.colorAt(x: 213, y: 299)?.usingColorSpace(.sRGB) {
+            expect(stdInlay.redComponent > 0.70 && stdInlay.greenComponent < 0.40,
+                   "Default app icon inlay must be TOYO red (got r=\(stdInlay.redComponent), g=\(stdInlay.greenComponent), b=\(stdInlay.blueComponent))")
+            expect(supInlay.redComponent > 0.75 && supInlay.greenComponent > 0.55 && supInlay.greenComponent > supInlay.blueComponent * 1.5,
+                   "Supporter app icon inlay must become metallic gold (got r=\(supInlay.redComponent), g=\(supInlay.greenComponent), b=\(supInlay.blueComponent))")
         } else {
-            failures.append("Supporter Dock icon must produce valid bitmap representation")
+            failures.append("App icon renderer must produce valid bitmap representations")
         }
     }
     static func testPermissionsFlowAndPointerCursorSheetDealloc() {

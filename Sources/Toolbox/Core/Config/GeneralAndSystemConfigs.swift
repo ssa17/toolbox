@@ -128,6 +128,79 @@ enum AppTextSize: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Selectable monochrome macOS status bar icon silhouette.
+enum MenuBarIconStyle: String, Codable, Equatable, CaseIterable, Sendable, Identifiable {
+    case gearSpanner = "gear_spanner"
+    case spannerOnly = "spanner_only"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .gearSpanner: return "Gear & Spanner"
+        case .spannerOnly: return "Spanner"
+        }
+    }
+}
+
+/// Selectable spanner shaft inlay finish (Supporter perk; normal users get TOYO Red).
+enum AppIconInlayStyle: String, Codable, Equatable, CaseIterable, Sendable, Identifiable {
+    case red = "red"
+    case muted = "muted"
+    case gold = "gold"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .red: return "Red"
+        case .muted: return "Muted"
+        case .gold: return "Gold"
+        }
+    }
+}
+
+/// Selectable curated colorways for the Toolbox app icon (Dock, Cmd+Tab, Dashboard, Settings).
+/// Normal users get the signature TOYO Red icon; Supporters unlock curated light, dark,
+/// muted minimalist, and studio colorways plus the Red / Muted / Gold inlay finishes.
+enum AppIconPreset: String, Codable, Equatable, CaseIterable, Sendable, Identifiable {
+    case toyoRed = "toyo_red"
+    case paperLight = "paper_light"
+    case graphiteDark = "graphite_dark"
+    case muted = "muted"
+    case slate = "slate"
+    case cobalt = "cobalt"
+    case teal = "teal"
+    case pine = "pine"
+    case olive = "olive"
+    case amber = "amber"
+    case copper = "copper"
+    case violet = "violet"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .toyoRed: return "TOYO Red"
+        case .paperLight: return "Paper"
+        case .graphiteDark: return "Graphite"
+        case .muted: return "Muted"
+        case .slate: return "Slate"
+        case .cobalt: return "Cobalt"
+        case .teal: return "Teal"
+        case .pine: return "Pine"
+        case .olive: return "Olive"
+        case .amber: return "Marigold"
+        case .copper: return "Copper"
+        case .violet: return "Violet"
+        }
+    }
+
+    var requiresSupporter: Bool {
+        self != .toyoRed
+    }
+}
+
 struct GeneralConfig: Codable, Equatable, Sendable {
     static let defaultMenuBarModuleOrder: [String] = [
         "dock_minimize",
@@ -190,6 +263,10 @@ struct GeneralConfig: Codable, Equatable, Sendable {
     var showQuickCommandsInMenuBar: Bool = true
     var showModuleCardDetails: Bool = true
     var textSize: AppTextSize = .standard
+    var appIconPreset: AppIconPreset = .toyoRed
+    var appIconInlayStyle: AppIconInlayStyle = .gold
+    var appIconFollowsAppearance: Bool = false
+    var menuBarIconStyle: MenuBarIconStyle = .gearSpanner
 
     init() {}
 
@@ -219,6 +296,25 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         showQuickCommandsInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showQuickCommandsInMenuBar) ?? true
         showModuleCardDetails = try c.decodeIfPresent(Bool.self, forKey: .showModuleCardDetails) ?? true
         textSize = try c.decodeIfPresent(AppTextSize.self, forKey: .textSize) ?? .standard
+        if let rawPreset = try c.decodeIfPresent(String.self, forKey: .appIconPreset),
+           let parsedPreset = AppIconPreset(rawValue: rawPreset) {
+            appIconPreset = parsedPreset
+        } else {
+            appIconPreset = .toyoRed
+        }
+        if let rawInlay = try c.decodeIfPresent(String.self, forKey: .appIconInlayStyle),
+           let parsedInlay = AppIconInlayStyle(rawValue: rawInlay) {
+            appIconInlayStyle = parsedInlay
+        } else {
+            appIconInlayStyle = .gold
+        }
+        appIconFollowsAppearance = try c.decodeIfPresent(Bool.self, forKey: .appIconFollowsAppearance) ?? false
+        if let rawMenuIcon = try c.decodeIfPresent(String.self, forKey: .menuBarIconStyle),
+           let parsedMenuIcon = MenuBarIconStyle(rawValue: rawMenuIcon) {
+            menuBarIconStyle = parsedMenuIcon
+        } else {
+            menuBarIconStyle = .gearSpanner
+        }
     }
 
     func normalizedMenuBarModuleOrder(allModuleIDs: [String] = GeneralConfig.defaultMenuBarModuleOrder) -> [String] {

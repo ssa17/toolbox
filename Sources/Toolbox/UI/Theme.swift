@@ -1859,40 +1859,6 @@ extension ButtonStyle where Self == ToolboxProminentButtonStyle {
     }
 }
 
-/// Bento Option C brand mark: 3 top squares over 1 wide bar.
-struct ToolboxBentoMark: View {
-    var size: CGFloat = 18
-    var primaryColor: Color = .primary
-    var accentColor: Color = .accentColor
-
-    var body: some View {
-        let sq = size * 0.255
-        let gx = size * 0.115
-        let gy = size * 0.125
-        let barH = size * 0.285
-        let totalW = sq * 3 + gx * 2
-        let r = sq * 0.26
-
-        VStack(spacing: gy) {
-            HStack(spacing: gx) {
-                RoundedRectangle(cornerRadius: r)
-                    .fill(primaryColor)
-                    .frame(width: sq, height: sq)
-                RoundedRectangle(cornerRadius: r)
-                    .fill(primaryColor)
-                    .frame(width: sq, height: sq)
-                RoundedRectangle(cornerRadius: r)
-                    .fill(accentColor)
-                    .frame(width: sq, height: sq)
-            }
-            RoundedRectangle(cornerRadius: r)
-                .fill(primaryColor)
-                .frame(width: totalW, height: barH)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
 extension NSWindow {
     /// Finds the first visible editable text field in `contentView`.
     @MainActor

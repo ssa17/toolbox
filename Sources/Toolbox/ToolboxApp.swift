@@ -54,9 +54,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyGeneralPreferences(configManager.config.general)
 
         configManager.onConfigChanged = { [weak self] newConfig in
-            if let prev = self?.lastAppliedConfig, prev.runtimeBehaviorEquals(newConfig) {
-                self?.lastAppliedConfig = newConfig
-                return
+            if let prev = self?.lastAppliedConfig {
+                let iconChanged = prev.general.appIconPreset != newConfig.general.appIconPreset
+                    || prev.general.appIconInlayStyle != newConfig.general.appIconInlayStyle
+                    || prev.general.appIconFollowsAppearance != newConfig.general.appIconFollowsAppearance
+                if iconChanged {
+                    SupportState.shared.syncDockIconBadge()
+                }
+                if prev.general.menuBarIconStyle != newConfig.general.menuBarIconStyle {
+                    self?.menuBarController?.updateAppearance(isActive: newConfig.general.appEnabled)
+                }
+                if prev.runtimeBehaviorEquals(newConfig) {
+                    self?.lastAppliedConfig = newConfig
+                    return
+                }
             }
             self?.lastAppliedConfig = newConfig
             self?.applyGeneralPreferences(newConfig.general)
@@ -104,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.removeObject(forKey: PermissionsManager.pendingInputMonitoringReadyToastKey)
         }
         SupportState.shared.syncDockIconBadge()
+        SupportState.shared.startObservingSystemAppearance()
 
         let shouldShowDashboard = Self.shouldShowDashboardOnLaunch(
             openDashboardOnLaunch: configManager.config.general.openDashboardOnLaunch,

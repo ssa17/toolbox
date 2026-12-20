@@ -180,6 +180,40 @@ extension SelfTestRunner {
             expect(cfg.runtimeBehaviorEquals(sizeCfg), "runtimeBehaviorEquals should ignore general.textSize=\(size.rawValue)")
         }
 
+        for preset in AppIconPreset.allCases {
+            var iconCfg = ToolboxConfig()
+            iconCfg.general.appIconPreset = preset
+            iconCfg.general.appIconInlayStyle = .muted
+            if let encoded = try? JSONEncoder().encode(iconCfg),
+               let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: encoded) {
+                expect(decoded.general.appIconPreset == preset, "appIconPreset=\(preset.rawValue) should round-trip through Codable")
+                expect(decoded.general.appIconInlayStyle == .muted, "appIconInlayStyle should round-trip through Codable")
+            } else {
+                failures.append("ToolboxConfig Codable round-trip for appIconPreset=\(preset.rawValue) failed")
+            }
+            expect(cfg.runtimeBehaviorEquals(iconCfg), "runtimeBehaviorEquals should ignore general.appIconPreset=\(preset.rawValue) and appIconInlayStyle")
+        }
+        if let unknownData = "{\"general\":{\"appIconPreset\":\"unknown_future_preset\"}}".data(using: .utf8),
+           let decodedUnknown = try? JSONDecoder().decode(ToolboxConfig.self, from: unknownData) {
+            expect(decodedUnknown.general.appIconPreset == .toyoRed, "Unknown appIconPreset raw value should fall back to .toyoRed")
+        } else {
+            failures.append("ToolboxConfig decoding should gracefully handle unknown appIconPreset values")
+        }
+
+        for menuIconStyle in MenuBarIconStyle.allCases {
+            var appearanceCfg = ToolboxConfig()
+            appearanceCfg.general.appIconFollowsAppearance = true
+            appearanceCfg.general.menuBarIconStyle = menuIconStyle
+            if let encoded = try? JSONEncoder().encode(appearanceCfg),
+               let decoded = try? JSONDecoder().decode(ToolboxConfig.self, from: encoded) {
+                expect(decoded.general.appIconFollowsAppearance, "appIconFollowsAppearance=true should round-trip through Codable")
+                expect(decoded.general.menuBarIconStyle == menuIconStyle, "menuBarIconStyle=\(menuIconStyle.rawValue) should round-trip through Codable")
+            } else {
+                failures.append("ToolboxConfig Codable round-trip for menuBarIconStyle=\(menuIconStyle.rawValue) failed")
+            }
+            expect(cfg.runtimeBehaviorEquals(appearanceCfg), "runtimeBehaviorEquals should ignore appIconFollowsAppearance and menuBarIconStyle")
+        }
+
         for base in [CGFloat(10), CGFloat(12), CGFloat(13), CGFloat(15)] {
             let small = AppTextSize.small.scaledPointSize(base)
             let standard = AppTextSize.standard.scaledPointSize(base)

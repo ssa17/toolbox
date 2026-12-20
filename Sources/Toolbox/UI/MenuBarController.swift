@@ -380,7 +380,10 @@ final class MenuBarController: NSObject {
 
     func updateAppearance(isActive: Bool) {
         guard let button = statusItem?.button else { return }
-        let icon = Self.makeStatusBarIcon(isActive: isActive)
+        let icon = Self.makeStatusBarIcon(
+            isActive: isActive,
+            style: ConfigManager.shared.config.general.menuBarIconStyle
+        )
         button.image = icon
         button.image?.isTemplate = true
         button.alphaValue = isActive ? 1.0 : 0.68
@@ -927,50 +930,11 @@ final class MenuBarController: NSObject {
         NSCursor.arrow.set()
     }
 
-    internal static func makeStatusBarIcon(isActive: Bool = true) -> NSImage {
-        let size = NSSize(width: 20, height: 18)
-        let image = NSImage(size: size, flipped: false) { _ in
-            // Monochrome Option C Bento emblem: 3 squares on top + 1 wide bottom bar.
-            // Uses full 1.0 alpha ink so template rendering matches native menu bar brightness.
-            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            let inkColor: NSColor = isDark ? .white : .black
-
-            let sq: CGFloat = 4.6
-            let gapX: CGFloat = 1.8
-            let gapY: CGFloat = 2.2
-            let barH: CGFloat = 5.0
-            let wideW: CGFloat = sq * 3 + gapX * 2
-            let leftX: CGFloat = (size.width - wideW) / 2
-            let bottomY: CGFloat = (size.height - (sq + gapY + barH)) / 2
-            let topY: CGFloat = bottomY + barH + gapY
-            let r: CGFloat = 1.25
-
-            let rects = [
-                NSRect(x: leftX, y: topY, width: sq, height: sq),
-                NSRect(x: leftX + sq + gapX, y: topY, width: sq, height: sq),
-                NSRect(x: leftX + (sq + gapX) * 2, y: topY, width: sq, height: sq),
-                NSRect(x: leftX, y: bottomY, width: wideW, height: barH)
-            ]
-
-            if isActive {
-                inkColor.setFill()
-                for rect in rects {
-                    NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
-                }
-            } else {
-                let lw: CGFloat = 1.35
-                inkColor.setStroke()
-                for rect in rects {
-                    let inset = rect.insetBy(dx: lw / 2, dy: lw / 2)
-                    let path = NSBezierPath(roundedRect: inset, xRadius: max(0.65, r - 0.3), yRadius: max(0.65, r - 0.3))
-                    path.lineWidth = lw
-                    path.stroke()
-                }
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
+    internal static func makeStatusBarIcon(
+        isActive: Bool = true,
+        style: MenuBarIconStyle = .gearSpanner
+    ) -> NSImage {
+        ToolboxIconRenderer.renderStatusBarIcon(isActive: isActive, style: style)
     }
 }
 
@@ -1052,7 +1016,7 @@ struct MenuBarPopoverView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 HStack(spacing: 8) {
-                    ToolboxBentoMark(size: 16, primaryColor: .primary, accentColor: .accentColor)
+                    ToolboxAppIconView(size: 18)
                     Text("Toolbox")
                         .toolboxFont(.headline)
                     Text(versionText)

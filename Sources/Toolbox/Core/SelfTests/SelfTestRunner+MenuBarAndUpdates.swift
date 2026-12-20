@@ -421,10 +421,16 @@ extension SelfTestRunner {
             expect(!mode.explanation.contains("\u{2014}"), "Em dash found in DockActionMode \(mode.rawValue)")
         }
 
-        let activeIcon = MenuBarController.makeStatusBarIcon(isActive: true)
-        let pausedIcon = MenuBarController.makeStatusBarIcon(isActive: false)
+        let activeIcon = MenuBarController.makeStatusBarIcon(isActive: true, style: .gearSpanner)
+        let pausedIcon = MenuBarController.makeStatusBarIcon(isActive: false, style: .gearSpanner)
         expect(activeIcon.isTemplate && pausedIcon.isTemplate, "Status bar icons must be template images")
         expect(activeIcon.tiffRepresentation != pausedIcon.tiffRepresentation, "Active (filled) and paused (outlined) icons must differ")
+
+        let activeSpanner = MenuBarController.makeStatusBarIcon(isActive: true, style: .spannerOnly)
+        let pausedSpanner = MenuBarController.makeStatusBarIcon(isActive: false, style: .spannerOnly)
+        expect(activeSpanner.isTemplate && pausedSpanner.isTemplate, "Spanner-only status bar icons must be template images")
+        expect(activeSpanner.tiffRepresentation != pausedSpanner.tiffRepresentation, "Active and paused spanner-only icons must differ")
+        expect(activeSpanner.tiffRepresentation != activeIcon.tiffRepresentation, "Spanner-only and Gear & Spanner icons must differ")
     }
     static func testUpdateManagerAndCustomDialog() {
         expect(UpdateManager.isNewerVersion("1.1", than: "1.0"), "1.1 should be newer than 1.0")

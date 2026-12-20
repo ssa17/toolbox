@@ -98,6 +98,14 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         rhs.general.showModuleCardDetails = true
         lhs.general.textSize = .standard
         rhs.general.textSize = .standard
+        lhs.general.appIconPreset = .toyoRed
+        rhs.general.appIconPreset = .toyoRed
+        lhs.general.appIconInlayStyle = .gold
+        rhs.general.appIconInlayStyle = .gold
+        lhs.general.appIconFollowsAppearance = false
+        rhs.general.appIconFollowsAppearance = false
+        lhs.general.menuBarIconStyle = .gearSpanner
+        rhs.general.menuBarIconStyle = .gearSpanner
         return lhs == rhs
     }
 }

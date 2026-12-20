@@ -1,6 +1,11 @@
 import ServiceManagement
 import SwiftUI
 
+@MainActor
+private final class SettingsIconPickerState: ObservableObject {
+    @Published var isExpanded = false
+}
+
 struct SettingsView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
@@ -11,6 +16,12 @@ struct SettingsView: View {
     @ObservedObject private var developerMode = DeveloperModeManager.shared
     @ObservedObject private var supportState = SupportState.shared
     @StateObject private var dragState = VerticalDragReorderState<String>()
+    @StateObject private var iconPickerState = SettingsIconPickerState()
+    private let iconPickerInitiallyExpanded: Bool
+
+    init(iconPickerInitiallyExpanded: Bool = false) {
+        self.iconPickerInitiallyExpanded = iconPickerInitiallyExpanded
+    }
 
     private var versionString: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -55,7 +66,12 @@ struct SettingsView: View {
                     }
                 }
 
-                FeatureSection("Appearance", subtitle: "Adjust text size across windows, popovers, and floating HUDs.") {
+                FeatureSection(
+                    "Appearance",
+                    subtitle: supportState.isSupporterUnlocked
+                        ? "Customize the app icon colorway and text size across windows, popovers, and HUDs."
+                        : "Adjust text size across windows, popovers, and floating HUDs."
+                ) {
                     SettingRow(
                         "Text size",
                         subtitle: configManager.config.general.textSize.summary
@@ -66,6 +82,12 @@ struct SettingsView: View {
                             accentColor: ToolboxTheme.accentBlue,
                             label: { $0.label }
                         )
+                    }
+
+                    if supportState.isSupporterUnlocked {
+                        Divider()
+
+                        appIconCustomizer
                     }
                 }
 
@@ -164,10 +186,35 @@ struct SettingsView: View {
 
                 FeatureSection(
                     "Status Bar Menu",
-                    subtitle: "Choose which features appear in the menu bar popover and reorder them.",
+                    subtitle: "Choose the menu bar icon and which features appear in the popover.",
                     highlightKey: AnchorHighlightState.settingsKey(StatusBarMenuAnchorID),
                     highlightColor: ToolboxTheme.accentBlue
                 ) {
+                    SettingRow(
+                        "Menu bar icon",
+                        subtitle: "Choose the monochrome silhouette shown in the macOS menu bar."
+                    ) {
+                        HStack(spacing: 10) {
+                            Image(nsImage: MenuBarController.makeStatusBarIcon(
+                                isActive: true,
+                                style: configManager.config.general.menuBarIconStyle
+                            ))
+                            .renderingMode(.template)
+                            .foregroundStyle(.primary)
+                            .frame(width: 22, height: 22)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+
+                            ToolboxSegmentedControl(
+                                options: MenuBarIconStyle.allCases,
+                                selection: $configManager.config.general.menuBarIconStyle,
+                                accentColor: ToolboxTheme.accentBlue,
+                                label: { $0.label }
+                            )
+                        }
+                    }
+
+                    Divider()
+
                     statusBarMenuCustomizer
                 }
                 .id(StatusBarMenuAnchorID)
@@ -215,25 +262,11 @@ struct SettingsView: View {
                         Button {
                             developerMode.registerAboutHeaderTap()
                         } label: {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(red: 0.16, green: 0.18, blue: 0.22), Color(red: 0.08, green: 0.09, blue: 0.11)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    .frame(width: 42, height: 42)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                                    )
-                                ToolboxBentoMark(size: 22, primaryColor: .white, accentColor: Color(red: 0.29, green: 0.62, blue: 1.0))
-                            }
+                            ToolboxAppIconView(size: 44)
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
+                        .pointerCursor()
 
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
@@ -293,6 +326,9 @@ struct SettingsView: View {
             .padding(22)
             .onAppear {
                 permissions.refresh()
+                if iconPickerInitiallyExpanded {
+                    iconPickerState.isExpanded = true
+                }
                 handlePendingSettingsAnchor(scrollProxy: scrollProxy)
             }
             .onChange(of: navState.pendingSettingsAnchor) { _, _ in
@@ -330,6 +366,183 @@ struct SettingsView: View {
                 if navState.pendingSettingsAnchor?.id == requestID {
                     navState.pendingSettingsAnchor = nil
                 }
+            }
+        }
+    }
+
+    private var appIconCustomizer: some View {
+        let followsAppearance = configManager.config.general.appIconFollowsAppearance
+        let activePreset = ToolboxIconRenderer.effectivePreset(
+            requested: configManager.config.general.appIconPreset,
+            isSupporter: true,
+            followsAppearance: followsAppearance
+        )
+        let activeInlay = ToolboxIconRenderer.effectiveInlayStyle(
+            requested: configManager.config.general.appIconInlayStyle,
+            isSupporter: true
+        )
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                ToolboxAppIconView(size: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text("App icon")
+                            .toolboxFont(.body.weight(.medium))
+
+                        Text(followsAppearance ? "Auto (Light/Dark)" : activePreset.label)
+                            .toolboxFont(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+
+                        if activeInlay == .gold {
+                            StatusBadge(text: "Gold Inlay", color: .orange)
+                        } else if activeInlay == .muted {
+                            StatusBadge(text: "Muted Inlay", color: .gray)
+                        }
+                    }
+
+                    Text(
+                        followsAppearance
+                            ? "Automatically uses Paper in Light Mode and Graphite in Dark Mode."
+                            : "Choose from 12 curated colorways and Red, Muted, or Gold spanner inlay."
+                    )
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        iconPickerState.isExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(iconPickerState.isExpanded ? "Hide" : "Customize")
+                            .toolboxFont(.caption.weight(.semibold))
+                        Image(systemName: iconPickerState.isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .pointerCursor()
+            }
+
+            if iconPickerState.isExpanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                        ForEach(AppIconPreset.allCases) { preset in
+                            let isSelected = !followsAppearance && activePreset == preset
+
+                            Button {
+                                configManager.config.general.appIconFollowsAppearance = false
+                                configManager.config.general.appIconPreset = preset
+                            } label: {
+                                VStack(spacing: 4) {
+                                    ZStack(alignment: .bottomTrailing) {
+                                        ToolboxAppIconView(
+                                            size: 40,
+                                            overridePreset: preset,
+                                            overrideSupporter: true,
+                                            overrideInlayStyle: configManager.config.general.appIconInlayStyle,
+                                            applySupporterGating: false
+                                        )
+                                        .padding(4)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(isSelected ? ToolboxTheme.accentBlue.opacity(0.14) : Color.primary.opacity(0.04))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .strokeBorder(
+                                                    isSelected ? ToolboxTheme.accentBlue : Color.primary.opacity(0.10),
+                                                    lineWidth: isSelected ? 2 : 1
+                                                )
+                                        )
+
+                                        if isSelected {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 8, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .padding(3.5)
+                                                .background(Circle().fill(ToolboxTheme.accentBlue))
+                                                .offset(x: 2, y: 2)
+                                        }
+                                    }
+
+                                    Text(preset.label)
+                                        .toolboxFont(.caption2.weight(isSelected ? .semibold : .regular))
+                                        .foregroundStyle(isSelected ? .primary : .secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .focusEffectDisabled()
+                            .help("Use \(preset.label) app icon colorway.")
+                            .pointerCursor()
+                        }
+                    }
+                    .opacity(followsAppearance ? 0.45 : 1.0)
+
+                    Divider()
+
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Match system appearance")
+                                .toolboxFont(.callout.weight(.medium))
+                            Text("Automatically switch between Paper (Light) and Graphite (Dark).")
+                                .toolboxFont(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Toggle("", isOn: $configManager.config.general.appIconFollowsAppearance)
+                            .labelsHidden()
+                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: ToolboxTheme.accentBlue))
+                            .pointerCursor()
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Spanner inlay")
+                                .toolboxFont(.callout.weight(.medium))
+                            Text("Switch between signature Red, understated Muted, or Supporter Gold.")
+                                .toolboxFont(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if !followsAppearance && configManager.config.general.appIconPreset != .toyoRed {
+                            Button("Reset Color") {
+                                configManager.config.general.appIconPreset = .toyoRed
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .focusEffectDisabled()
+                            .pointerCursor()
+                        }
+
+                        ToolboxSegmentedControl(
+                            options: AppIconInlayStyle.allCases,
+                            selection: $configManager.config.general.appIconInlayStyle,
+                            accentColor: activeInlay == .gold ? .orange : ToolboxTheme.accentBlue,
+                            label: { $0.label }
+                        )
+                    }
+                }
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }

@@ -108,6 +108,7 @@ private final class SupportViewUIState: ObservableObject {
     @Published var bursts: [ConfettiBurst] = []
     @Published var highFivePulse = false
     @Published var copiedShareLink = false
+    @Published var showUnlockSheet = false
 }
 
 @MainActor
@@ -117,6 +118,7 @@ private final class SupportCardHoverState: ObservableObject {
 
 struct SupportView: View {
     @ObservedObject private var supportState = SupportState.shared
+    @ObservedObject private var navState = MainWindowController.shared.navState
     @StateObject private var uiState = SupportViewUIState()
 
     var body: some View {
@@ -131,6 +133,17 @@ struct SupportView: View {
             }
 
             ConfettiBurstOverlay(bursts: uiState.bursts)
+        }
+        .sheet(isPresented: $uiState.showUnlockSheet) {
+            SupporterUnlockSheet(
+                onCustomize: {
+                    uiState.showUnlockSheet = false
+                    navState.selection = .settings
+                },
+                onDismiss: {
+                    uiState.showUnlockSheet = false
+                }
+            )
         }
     }
 
@@ -236,11 +249,7 @@ struct SupportView: View {
                             supportState.toggleSupporterBadge()
                             if willUnlock {
                                 launchConfetti(at: UnitPoint(x: 0.45, y: 0.26), count: 38)
-                                HUDToast.shared.show(
-                                    title: "Thank you for supporting Toolbox!",
-                                    symbol: "heart.fill",
-                                    tint: .pink
-                                )
+                                uiState.showUnlockSheet = true
                             }
                         } label: {
                             Label(
@@ -269,7 +278,7 @@ struct SupportView: View {
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
-                        .help("Honor-system supporter badge: unlocks a thank-you badge in the sidebar.")
+                        .help("Honor-system supporter badge: unlocks the gold spanner inlay, curated app icon colorways in Settings, and a thank-you badge in the sidebar.")
                         .pointerCursor()
 
                         Spacer(minLength: 0)
@@ -280,13 +289,86 @@ struct SupportView: View {
                             .toolboxFont(.caption)
                             .foregroundStyle(.secondary)
                     } else if supportState.isSupporterUnlocked {
-                        Text("Thank you for keeping Toolbox free & open-source!")
+                        Text("Thank you for keeping Toolbox free & open-source! Your gold spanner inlay and curated icon colorways are unlocked in Settings.")
                             .toolboxFont(.caption)
                             .foregroundStyle(.secondary)
                     }
+
+                    supporterIconTeaserStrip
                 }
             }
         }
+    }
+
+    private var supporterIconTeaserStrip: some View {
+        let unlocked = supportState.isSupporterUnlocked
+        let samplePresets: [AppIconPreset] = [.paperLight, .graphiteDark, .muted, .olive]
+
+        return HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                ToolboxAppIconView(
+                    size: 26,
+                    overridePreset: .toyoRed,
+                    overrideSupporter: false,
+                    overrideInlayStyle: .red,
+                    applySupporterGating: false
+                )
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                ToolboxAppIconView(
+                    size: 26,
+                    overridePreset: .toyoRed,
+                    overrideSupporter: true,
+                    overrideInlayStyle: .gold,
+                    applySupporterGating: false
+                )
+            }
+
+            Rectangle()
+                .fill(Color.primary.opacity(0.10))
+                .frame(width: 1, height: 22)
+
+            HStack(spacing: 5) {
+                ForEach(samplePresets) { preset in
+                    ToolboxAppIconView(
+                        size: 22,
+                        overridePreset: preset,
+                        overrideSupporter: true,
+                        overrideInlayStyle: .gold,
+                        applySupporterGating: false
+                    )
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(unlocked ? "Supporter icon perks active" : "Supporter icon perks")
+                    .toolboxFont(.caption.weight(.semibold))
+                Text(unlocked ? "Gold inlay, 12 colorways & Auto Light/Dark in Settings." : "Unlocks Gold inlay, 12 curated colorways & Auto Light/Dark.")
+                    .toolboxFont(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+
+            if unlocked {
+                Button("Customize") {
+                    navState.selection = .settings
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .pointerCursor()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .padding(.top, 4)
     }
 
     private var donateSection: some View {
@@ -537,5 +619,115 @@ private struct SupportActionCard: View {
             hoverState.isHovered = hovering
         }
         .pointerCursor()
+    }
+}
+
+struct SupporterUnlockSheet: View {
+    let onCustomize: () -> Void
+    let onDismiss: () -> Void
+
+    private let previewPresets: [AppIconPreset] = [.paperLight, .graphiteDark, .muted, .olive, .cobalt]
+
+    var body: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 12) {
+                ToolboxAppIconView(
+                    size: 64,
+                    overridePreset: .toyoRed,
+                    overrideSupporter: true,
+                    overrideInlayStyle: .gold,
+                    applySupporterGating: false
+                )
+
+                HStack(spacing: 8) {
+                    ForEach(previewPresets) { preset in
+                        ToolboxAppIconView(
+                            size: 28,
+                            overridePreset: preset,
+                            overrideSupporter: true,
+                            overrideInlayStyle: .gold,
+                            applySupporterGating: false
+                        )
+                    }
+                }
+            }
+
+            VStack(spacing: 6) {
+                Text("Thank You for Supporting Toolbox!")
+                    .toolboxFont(.title3.bold())
+                Text("Your honor-system Supporter perks are now unlocked.")
+                    .toolboxFont(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+
+            VStack(alignment: .leading, spacing: 10) {
+                perkRow(
+                    symbol: "sparkles",
+                    tint: .orange,
+                    title: "Metallic Gold Spanner Inlay",
+                    detail: "Active now on your Dock and Dashboard icon. Switch between Gold, Muted, or Red anytime."
+                )
+                perkRow(
+                    symbol: "paintpalette.fill",
+                    tint: ToolboxTheme.accentBlue,
+                    title: "12 Curated Colorways + Auto Light/Dark",
+                    detail: "Now unlocked in Settings → Appearance, including Paper, Graphite, Muted, and Olive."
+                )
+                perkRow(
+                    symbol: "heart.fill",
+                    tint: .pink,
+                    title: "Supporter Badge",
+                    detail: "Displayed in your sidebar and Settings → About Toolbox."
+                )
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button("Done") {
+                    onDismiss()
+                }
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
+                .focusEffectDisabled()
+                .pointerCursor()
+
+                Button("Customize App Icon") {
+                    onCustomize()
+                }
+                .buttonStyle(.toolboxProminent(.accent))
+                .keyboardShortcut(.defaultAction)
+                .focusEffectDisabled()
+                .pointerCursor()
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
+    }
+
+    private func perkRow(symbol: String, tint: Color, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .toolboxFont(.callout.weight(.semibold))
+                .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
+                .frame(width: 22, height: 22)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .toolboxFont(.callout.weight(.semibold))
+                Text(detail)
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

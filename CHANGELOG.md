@@ -9,6 +9,14 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **App icon**: a new Fused Gear icon (TOYO Red for everyone) with 12 curated colorways, Red/Muted/Gold spanner inlays, and auto Light/Dark matching unlocked by Supporters in Settings → Appearance
+- **Menu bar**: choose the Gear & Spanner or Spanner-only monochrome status bar icon in Settings → Status Bar Menu
+- **Support**: a Supporter unlock sheet explains the gold inlay, colorways, auto Light/Dark, and badge, with a shortcut to customize the app icon
+
+### Changed
+- **Branding**: refreshed the Dock icon, Dashboard header, menu bar popover, update dialog, and DMG artwork to the Fused Gear design; Supporters now show the gold spanner inlay instead of the old Dock heart badge overlay
+
 ## [1.6.17] - 2026-12-19
 
 ### Fixed

@@ -53,13 +53,13 @@ for (let y = 0; y < H; y++) {
     let g = 13 * (1 - vNorm) + 21 * vNorm;
     let b = 18 * (1 - vNorm) + 29 * vNorm;
 
-    // Subtle cool blue spotlight behind Toolbox.app
+    // Subtle warm TOYO coral-red spotlight behind Toolbox.app
     const dl = Math.hypot((x - LEFT_X) / 260, (y - ICON_Y) / 240);
     if (dl < 1) {
-      const gl = Math.pow(1 - dl, 2.2) * 0.12;
-      r += (74 - r) * gl;
-      g += (158 - g) * gl;
-      b += (255 - b) * gl;
+      const gl = Math.pow(1 - dl, 2.2) * 0.13;
+      r += (243 - r) * gl;
+      g += (77 - g) * gl;
+      b += (62 - b) * gl;
     }
 
     // Subtle slate spotlight behind Applications

@@ -317,7 +317,7 @@ private struct UpdateDialogView: View {
     let onOpenReleaseNotes: () -> Void
 
     private var appIcon: NSImage {
-        NSImage(named: NSImage.applicationIconName) ?? NSApp.applicationIconImage
+        NSApp.applicationIconImage ?? NSImage(named: NSImage.applicationIconName) ?? ToolboxIconRenderer.renderAppIcon(pixelSize: 256)
     }
 
     var body: some View {

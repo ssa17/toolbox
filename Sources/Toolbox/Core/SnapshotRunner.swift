@@ -1561,6 +1561,11 @@ enum SnapshotRunner {
             size: NSSize(width: 940, height: 840),
             to: outURL.appendingPathComponent("support.png")
         )
+        saveViewSnapshot(
+            SupporterUnlockSheet(onCustomize: {}, onDismiss: {}),
+            size: NSSize(width: 488, height: 560),
+            to: outURL.appendingPathComponent("supporter_unlock_sheet.png")
+        )
 
         if let icnsURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let baseIcon = NSImage(contentsOf: icnsURL) {
@@ -1600,6 +1605,11 @@ enum SnapshotRunner {
             MainWindowController.makeRootView(navState: navSettings),
             size: NSSize(width: 820, height: 1920),
             to: outURL.appendingPathComponent("settings_minwidth.png")
+        )
+        saveViewSnapshot(
+            SettingsView(iconPickerInitiallyExpanded: true),
+            size: NSSize(width: 940, height: 1000),
+            to: outURL.appendingPathComponent("settings_icon_picker.png")
         )
 
         UpdateManager.shared.configureStateForTesting(
@@ -2008,7 +2018,7 @@ enum SnapshotRunner {
     }
 
     private static func renderStatusBarPreview(to url: URL) {
-        let size = NSSize(width: 320, height: 110)
+        let size = NSSize(width: 520, height: 116)
         let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: Int(size.width),
@@ -2029,20 +2039,32 @@ enum SnapshotRunner {
         NSColor(calibratedRed: 0.14, green: 0.15, blue: 0.17, alpha: 1.0).setFill()
         NSRect(origin: .zero, size: size).fill()
 
-        let activeImg = MenuBarController.makeStatusBarIcon(isActive: true)
-        let pausedImg = MenuBarController.makeStatusBarIcon(isActive: false)
-
-        NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
-            activeImg.draw(in: NSRect(x: 56, y: 42, width: 44, height: 44), from: .zero, operation: .sourceOver, fraction: 1.0)
-            pausedImg.draw(in: NSRect(x: 206, y: 42, width: 44, height: 44), from: .zero, operation: .sourceOver, fraction: 0.55)
-        }
+        let specs: [(image: NSImage, label: String, alpha: CGFloat)] = [
+            (MenuBarController.makeStatusBarIcon(isActive: true, style: .gearSpanner), "Gear Active", 1.0),
+            (MenuBarController.makeStatusBarIcon(isActive: false, style: .gearSpanner), "Gear Paused", 0.55),
+            (MenuBarController.makeStatusBarIcon(isActive: true, style: .spannerOnly), "Spanner Active", 1.0),
+            (MenuBarController.makeStatusBarIcon(isActive: false, style: .spannerOnly), "Spanner Paused", 0.55)
+        ]
+        let centers: [CGFloat] = [64, 192, 320, 448]
 
         let attr: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
             .foregroundColor: NSColor(white: 0.9, alpha: 1.0)
         ]
-        NSAttributedString(string: "Active (Filled)", attributes: attr).draw(at: NSPoint(x: 34, y: 16))
-        NSAttributedString(string: "Paused (Outlined)", attributes: attr).draw(at: NSPoint(x: 174, y: 16))
+        for (index, spec) in specs.enumerated() {
+            let center = centers[index]
+            NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+                spec.image.draw(
+                    in: NSRect(x: center - 20, y: 46, width: 40, height: 40),
+                    from: .zero,
+                    operation: .sourceOver,
+                    fraction: spec.alpha
+                )
+            }
+            let label = NSAttributedString(string: spec.label, attributes: attr)
+            let labelSize = label.size()
+            label.draw(at: NSPoint(x: center - labelSize.width / 2, y: 20))
+        }
 
         NSGraphicsContext.restoreGraphicsState()
 
