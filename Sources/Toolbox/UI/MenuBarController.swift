@@ -1229,7 +1229,7 @@ struct MenuBarPopoverView: View {
                                 Image(systemName: tempActive ? "timer.circle.fill" : "timer")
                                     .toolboxFont(.caption.weight(.semibold))
                                     .foregroundStyle(tempActive ? .orange : .secondary)
-                                Text("Temp Timer")
+                                Text("Timer")
                                     .toolboxFont(.caption.weight(.medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
@@ -1260,7 +1260,7 @@ struct MenuBarPopoverView: View {
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
-                        .help(keepAwake.isTempSessionActive ? "Turn Temp Timer Off" : "Start Temp Timer")
+                        .help(keepAwake.isTempSessionActive ? "Stop the Keep Awake timer" : "Start the Keep Awake timer")
                         .pointerCursor(isAppEnabled && p.quickActions > 0.99)
                         .menuRowHover(cornerRadius: 8)
                     }
@@ -1654,12 +1654,8 @@ struct MenuBarPopoverView: View {
     private func moduleRow(_ module: any ToolboxModule, pillProgress: CGFloat) -> some View {
         let isEnabled = module.isEnabled(in: configManager.config)
         let isAppEnabled = configManager.config.general.appEnabled
-        let needsAccessibility = isEnabled && isAppEnabled && module.requiresAccessibility && !permissions.isAccessibilityGranted
-        let needsScreenAccess = isAppEnabled && (
-            (module.id == "screen_ocr" && configManager.config.screenOCR.enabled && !screenOCR.screenRecordingGranted)
-            || (module.id == "quick_screenshot" && configManager.config.quickScreenshot.enabled && !quickScreenshot.screenRecordingGranted)
-        )
-        let needsAttention = needsAccessibility || needsScreenAccess
+        let needsAttention = isEnabled && isAppEnabled
+            && module.isMissingRequiredPermission(in: configManager.config)
         let status = module.statusText(in: configManager.config, accessibilityGranted: permissions.isAccessibilityGranted)
 
         return HStack(spacing: 9) {

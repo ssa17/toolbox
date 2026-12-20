@@ -44,7 +44,7 @@ Students, writers, and developers frequently need to shrink oversized screenshot
 ### Module Metadata
 - `id`: `"image_compressor"`
 - `name`: `"Image Compressor"`
-- `tagline`: `"Compress, resize, strip EXIF/GPS metadata, and crop images 100% offline with zero permissions."`
+- `tagline`: `"Compress, resize, and convert images offline."`
 - `symbolName`: `"photo.badge.arrow.down"`
 - `accentColor`: `Color.teal`
 - `category`: `.productivity`
@@ -143,7 +143,7 @@ struct ImageCompressorConfig: Codable, Equatable, Sendable {
     var compressionQuality: Double = 0.78
     var sizingMode: ImageSizingMode = .noCap
     var maxDimensionPixels: Int = 2048
-    var targetSizeBytes: Int = 512 * 1024
+    var targetSizeBytes: Int = 500 * 1024
     var stripMetadata: Bool = true
     var keepIPTCCopyright: Bool = false
     var jpegAlphaBackground: ImageOpaqueBackground = .white

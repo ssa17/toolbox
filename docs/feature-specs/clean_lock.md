@@ -30,7 +30,7 @@ Wiping crumbs or dust off a MacBook keyboard or trackpad triggers random shortcu
 ### Module Metadata
 - `id`: `"clean_lock"`
 - `name`: `"Clean Lock"`
-- `tagline`: `"Lock your keyboard and trackpad for 1 minute with a large on-screen countdown for safe cleaning."`
+- `tagline`: `"Lock the keyboard and trackpad while you clean."`
 - `symbolName`: `"keyboard.badge.ellipsis"`
 - `accentColor`: `Color.red`
 - `category`: `.system`

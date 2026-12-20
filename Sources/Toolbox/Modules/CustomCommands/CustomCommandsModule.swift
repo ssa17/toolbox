@@ -20,10 +20,19 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
     let accessibilityReason = "Optional: only required if a 'Paste Text Snippet' command synthesizes ⌘ V."
 
     @Published private(set) var isRunning = false
-    @Published private(set) var lastOutput: String?
+    /// The most recent run started from a shortcut, the menu bar or the settings page.
+    @Published private(set) var lastRun: CustomCommandRun?
+
+    /// Output (or confirmation) of the most recent run.
+    var lastOutput: String? { lastRun?.output }
 
     func clearLastOutput() {
-        lastOutput = nil
+        lastRun = nil
+    }
+
+    /// Sets the last run directly (snapshots and self-tests).
+    func replaceLastRun(_ run: CustomCommandRun?) {
+        lastRun = run
     }
 
     private let hotKeyPrefix = "custom_command."
@@ -74,7 +83,11 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
                     let message = result.output.isEmpty
                         ? "Ran '\(name)' (exit \(result.exitCode))"
                         : result.output
-                    self.lastOutput = message
+                    self.lastRun = CustomCommandRun(
+                        commandName: name,
+                        output: message,
+                        exitCode: result.exitCode
+                    )
                     if notify || result.exitCode != 0 {
                         HUDToast.shared.show(
                             title: result.exitCode == 0 ? "\(name) done" : "\(name) failed (exit \(result.exitCode))",
@@ -88,7 +101,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
         case .openApp:
             let url = URL(fileURLWithPath: command.payload)
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-            lastOutput = "Opened \(url.lastPathComponent)"
+            lastRun = CustomCommandRun(commandName: command.name, output: "Opened \(url.lastPathComponent)")
             if command.showNotification {
                 HUDToast.shared.show(title: "Opened \(url.lastPathComponent)", symbol: "app.badge.checkmark", tint: .purple)
             }
@@ -96,12 +109,16 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
         case .openURL:
             if let url = URL(string: command.payload) {
                 NSWorkspace.shared.open(url)
-                lastOutput = "Opened \(command.payload)"
+                lastRun = CustomCommandRun(commandName: command.name, output: "Opened \(command.payload)")
                 if command.showNotification {
                     HUDToast.shared.show(title: "Opened \(url.host ?? command.name)", symbol: "safari", tint: .purple)
                 }
             } else {
-                lastOutput = "Invalid URL: \(command.payload)"
+                lastRun = CustomCommandRun(
+                    commandName: command.name,
+                    output: "Invalid URL: \(command.payload)",
+                    succeeded: false
+                )
                 HUDToast.shared.show(title: "Invalid URL", symbol: "exclamationmark.triangle.fill", tint: .red)
             }
 
@@ -122,7 +139,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
                     vUp?.post(tap: .cghidEventTap)
                 }
             }
-            lastOutput = "Copied snippet '\(command.name)'"
+            lastRun = CustomCommandRun(commandName: command.name, output: "Copied snippet '\(command.name)'")
             if command.showNotification {
                 HUDToast.shared.show(title: "Pasted '\(command.name)'", symbol: "text.insert", tint: .purple)
             }

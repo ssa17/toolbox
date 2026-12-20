@@ -64,7 +64,7 @@ extension WindowSnapperSettingsView {
                 "Cycle sizes",
                 subtitle: "Press a half shortcut again for ⅔ and then ⅓."
             ) {
-                settingsSwitch($configManager.config.windowSnapper.cycleRepeatedDirectionShortcuts)
+                ToolboxSwitch("Cycle sizes", isOn: $configManager.config.windowSnapper.cycleRepeatedDirectionShortcuts, accentColor: module.accentColor)
             }
 
             Divider()
@@ -88,7 +88,7 @@ extension WindowSnapperSettingsView {
                 }
             }
 
-            HyperKeyHintStrip(message: "Use Caps Lock as a Hyper Key instead of holding ⌃ ⌥ ⌘.")
+            HyperKeyHintStrip()
         }
     }
 
@@ -132,7 +132,7 @@ extension WindowSnapperSettingsView {
             "Press again to restore",
             subtitle: "Pressing a profile's shortcut again puts your windows back."
         ) {
-            settingsSwitch($configManager.config.windowSnapper.restorePreviousWorkspaceOnShortcutToggle)
+            ToolboxSwitch("Press again to restore", isOn: $configManager.config.windowSnapper.restorePreviousWorkspaceOnShortcutToggle, accentColor: module.accentColor)
         }
     }
 

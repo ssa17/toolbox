@@ -133,8 +133,8 @@ final class PortKillerPopoverUIState: ObservableObject {
 final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
     let id = "port_killer"
     let name = "Port Killer"
-    let tagline = "Inspect active listening TCP ports and kill stuck dev servers in one click."
-    let aboutSummary = "Surfaces all active listening TCP ports, including root and other-user services that plain lsof hides, in a searchable floating popover and live table. Stop or force-kill stuck servers in one click, with native macOS administrator authorization when targeting elevated processes."
+    let tagline = "See which ports are busy and stop stuck servers."
+    let aboutSummary = "Lists every listening TCP port, including root and other-user services that plain lsof hides, in a searchable popover and a live list on the Ports tab. Stop or force kill a stuck dev server in one click; elevated processes ask for macOS administrator authorization."
     let featureTips = [
         "Press your shortcut (default ⌃ ⌥ ⌘ P) anywhere to open the Port Killer popover near your cursor.",
         "Use ↑ / ↓ and Return to stop the selected port, ⌥ Return to force kill (SIGKILL), or Esc to dismiss.",

@@ -127,6 +127,7 @@ extension SelfTestRunner {
         module.reload(with: moduleCfg)
         expect(module.statusText(in: moduleCfg, accessibilityGranted: true) == "Active", "Running module with permission must report Active")
         module.stop()
+        PermissionsManager.shared.setSimulatedScreenRecordingGranted(nil)
 
         // shortcutText formatting
         expect(

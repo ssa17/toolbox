@@ -213,20 +213,20 @@ struct CallSimulationState: Equatable, Sendable {
 final class CallControlsModule: ToolboxModule, ObservableObject {
     let id = "call_controls"
     let name = "Call Controls"
-    let tagline = "Use one custom mic and video shortcut across Teams, Zoom, Slack & Meet, switch audio devices, and auto-mute while typing."
-    let aboutSummary = "Set one custom Mic and Video keybind that works across apps: mutes your macOS microphone globally and relays your shortcuts into FaceTime (mic), Microsoft Teams, Zoom, Slack, Google Meet, and Discord. Includes a draggable Mic & Camera floating pill, audio output cycling, and Auto-Mute While Typing. Note: macOS has no global OS camera mute and FaceTime has no camera shortcut, so camera toggling works inside call apps that expose a native video shortcut."
+    let tagline = "One mute and camera shortcut for every call app."
+    let aboutSummary = "Set one mute and one camera shortcut that work across apps: they mute your Mac's microphone and send each call app its own shortcut in FaceTime (mic), Microsoft Teams, Zoom, Slack, Google Meet, and Discord. Also includes a draggable mic and camera floating pill, audio device switching with favorite outputs, mute while typing, and keeping Bluetooth headphones in stereo by using your Mac's mic. Note: macOS has no global camera mute and FaceTime has no camera shortcut, so the camera shortcut works inside call apps that have one."
     let featureTips = [
-        "Set My Mic Keybind once: under Everywhere scope it toggles your macOS mic in any app and relays into active or running calls like FaceTime, Teams, Zoom, Slack, or Meet.",
-        "Video toggling relays to apps with a native camera shortcut (Teams, Zoom, Google Meet, or any app you assign a Native Video key for); macOS sandboxes cameras per app and FaceTime exposes no video-off shortcut.",
-        "If you prefer your shortcut not to intercept outside calls (e.g. Cmd+Shift+Space in code editors), switch Override Scope to Active or background call apps or Active call app only.",
+        "Set Mute mic once: with Everywhere it mutes your Mac's mic in any app and also mutes calls in FaceTime, Teams, Zoom, Slack, or Meet.",
+        "The camera shortcut works in apps with their own camera shortcut (Teams, Zoom, Google Meet, or any app you give camera keys on the Call Apps tab); FaceTime has no camera shortcut.",
+        "If your shortcut should leave other apps alone (e.g. Cmd+Shift+Space in code editors), set Where they work to Open call apps or Focused call app.",
         "Star your favorite speakers and headphones to switch between them in one click or shortcut.",
-        "Auto-Mute While Typing never overrides a manual mute: if you muted yourself, typing will never unmute your mic."
+        "Mute while typing never overrides a manual mute: if you muted yourself, typing will never unmute your mic."
     ]
     let symbolName = "mic.slash"
     let accentColor = Color.green
     let category: ModuleCategory = .system
     let requiresAccessibility = false
-    let accessibilityReason = "Needed to translate your unified Mic/Video call keybinds and detect keystrokes for Auto-Mute While Typing. Hardware mic mute, camera status indicator, and audio device switching work without Accessibility."
+    let accessibilityReason = "Needed to send your mute and camera shortcuts to call apps and to notice typing for mute while typing. Hardware mic mute, camera status, and audio device switching work without Accessibility."
 
     let osMuteHotKeyName = "call_controls.os_mute"
     let cycleOutputHotKeyName = "call_controls.cycle_output"

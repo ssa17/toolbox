@@ -139,32 +139,23 @@ extension WindowSnapperSettingsView {
             subtitle: "After a snap, fill the empty cells with your open windows."
         ) {
             SettingRow("Show app cards", subtitle: "Pick a window for each empty cell.") {
-                settingsSwitch($configManager.config.windowSnapper.topEdgePanel.showAppCards)
+                ToolboxSwitch("Show app cards", isOn: $configManager.config.windowSnapper.topEdgePanel.showAppCards, accentColor: module.accentColor)
             }
 
             Divider()
 
-            let wantsThumbnails = panelCfg.showAppCards && panelCfg.showWindowThumbnails
+            // Screen Recording for previews is requested from the page's permission banner.
             SettingRow(
                 "Window previews",
-                subtitle: screenOCR.screenRecordingGranted
-                    ? "Show a live thumbnail on each card."
-                    : "Needs Screen Recording. Without it, cards show app icons."
+                subtitle: panelCfg.showAppCards
+                    ? (permissions.isScreenRecordingGranted
+                        ? "Show a live thumbnail on each card."
+                        : "Without Screen Recording, cards show app icons.")
+                    : "Turn on Show app cards first."
             ) {
-                if wantsThumbnails && !screenOCR.screenRecordingGranted {
-                    Button("Allow…") {
-                        ScreenCapturePermission.openSystemSettings()
-                    }
-                    .buttonStyle(.toolboxSecondary(tint: module.accentColor))
-                    .controlSize(.small)
-                    .help("Open Screen Recording settings")
-                    .pointerCursor()
-                }
-                Toggle("", isOn: $configManager.config.windowSnapper.topEdgePanel.showWindowThumbnails)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
+                ToolboxSwitch("Window previews", isOn: $configManager.config.windowSnapper.topEdgePanel.showWindowThumbnails, accentColor: module.accentColor)
                     .disabled(!panelCfg.showAppCards)
-                    .pointerCursor(panelCfg.showAppCards)
+                    .help(panelCfg.showAppCards ? "Show a live thumbnail on each card" : "Turn on Show app cards first")
             }
         }
 

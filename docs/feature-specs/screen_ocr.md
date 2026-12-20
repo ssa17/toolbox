@@ -25,7 +25,7 @@ Often you need text locked inside a screenshot, YouTube tutorial, PDF scan, simu
 ### Module Metadata
 - `id`: `"screen_ocr"`
 - `name`: `"Screen OCR"`
-- `tagline`: `"Drag-select any area on screen to copy unselectable text or QR codes completely offline."`
+- `tagline`: `"Copy text or QR codes from anywhere on screen."`
 - `symbolName`: `"text.viewfinder"`
 - `accentColor`: `Color.mint`
 - `category`: `.developer`

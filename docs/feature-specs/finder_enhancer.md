@@ -39,7 +39,7 @@ Finder and macOS window lifecycles surprise users—especially Windows switchers
 ### Module Metadata
 - `id`: `"finder_enhancer"`
 - `name`: `"Finder Enhancer"`
-- `tagline`: `"Add ⌘ X cut-and-paste and Return-to-open in Finder, plus optional auto-quit when an app's last window closes."`
+- `tagline`: `"Better Finder keys, plus auto-quit for apps."`
 - `symbolName`: `"folder.badge.gearshape"`
 - `accentColor`: `Color.blue`
 - `category`: `.system`

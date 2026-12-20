@@ -16,6 +16,31 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Changed
 - **Branding**: refreshed the Dock icon, Dashboard header, menu bar popover, update dialog, and DMG artwork to the Fused Gear design; Supporters now show the gold spanner inlay instead of the old Dock heart badge overlay
+- **Settings**: remaining permission actions, Hyper Key help buttons, Keep Awake's launch switch, app list buttons and Window Snapper previews now have explanatory tooltips
+- **Hyper Key**: asks before resetting a permission that is still allowed
+- **Image Studio**: the default target size is 500 KB, so it matches a size chip and the popover's Hard preset
+- **Call Controls**: calmer settings page with General, Shortcuts, Call Apps and Audio tabs: live status and feature cards first, every shortcut on one tab, per-app keys you can edit, and headphones in stereo with the device lists on Audio
+- **Hyper Key**: calmer section on Keyboard Shortcuts: tap speed presets with Custom, a live "Try it" row, and a folded "Not working?" card with modifier-key and permission help
+- **Image Studio**: calmer settings page with General, Output and Saving tabs: open button and shortcut first, summary cards for output and saving, chips instead of menus and sliders, and options that don't apply greyed out with a reason
+- **Quick Screenshot**: calmer settings page with General, Editor and Saving tabs: Capture Now and the shortcut up front, a simple after-capture choice, editor styles and saving on their own tabs, and JPEG quality as preset chips
+- **Port Killer**: simpler settings page with General and Ports tabs: open button and shortcut first, a two-way choice for what clicking a port does, favorites and the live list on Ports (refreshing only while that tab is open), and refresh and popover size in Fine-tuning
+- **Custom Commands**: calmer settings page: compact shortcut keys in each row, an Add menu with templates, the app picker for Open app, last output folded away with its status, and the menu bar option in Fine-tuning
+- **Settings**: app pickers only offer apps that can be added, and permission toasts, shortcut hints and the Keep Awake timer use plainer wording
+- **Keep Awake**: simpler settings page: one Keep Awake button with its length up top, After every wake and a Method switch below, shortcut in its own section, timing details folded into Fine-tuning
+- **Window Switcher**: calmer settings page: trigger and Preview up top, the quick keys shown as key caps, four plain window filters, and excluded apps folded away with a count
+- **Finder Enhancer**: calmer settings page with General and Auto-Quit tabs: Finder keys first, an auto-quit card with a one-line summary, the toast and mouse button numbers in Fine-tuning, and quick wait-time chips
+- **Scroll Direction**: simpler settings page: pick the device to flip first, shortcut in its own section, test pad folded away
+- **Dock Click to Minimize**: simpler settings page: click action first as compact cards, excluded apps folded away, shortcut at the end, modifier keys in Fine-tuning
+- **Screen OCR**: simpler settings page: Capture Now and the shortcut in one card, reading options next, the latest 3 captures with Show all, and the toast setting under Fine-tuning
+- **Keyboard Lock**: calmer settings page: lock button, duration chips and mouse switch in one section, a visible safety line, and the other ways to unlock folded away
+- **Keyboard Shortcuts**: shortcut fields across Toolbox now use the key-cap recorder with the floating recording HUD, and shortcut displays use the same key-cap styling
+- **Feature pages**: each page now asks for macOS permissions in one place at the top. Missing required access shows **Grant Access…** and **Open Settings**, with **Reset Permission** behind "Not working?"; optional access, like Screen Recording for Window Switcher thumbnails or Window Snapper previews, is a slim line with **Allow…** and no longer turns the status badge orange
+- **Feature pages**: a paused Toolbox now shows a calm "Toolbox is paused" notice with **Resume**, and a feature's error shows as one short line instead of an orange card
+- **Hyper Key tip**: the Caps Lock tip on feature pages is shorter, opens setup with **Set Up**, and can be hidden for good with ✕
+- **Keyboard Shortcuts**: a combo that another Toolbox shortcut, a menu item, or macOS already uses now asks first. Press it again (or click it again in **Pick**) to use it; if another Toolbox shortcut had it, that one is cleared, except from a new Custom Command or a workspace profile you haven't saved yet. Custom Commands follow the same rule, and Window Switcher's trigger is still refused
+
+### Fixed
+- **Shortcut recording**: pressing ⌃⌥⌘⌫ while recording now explains that macOS reserves it for Universal Control (and, with Hyper Key on, to hold Caps Lock + ⌫ instead) rather than doing nothing
 
 ## [1.6.17] - 2026-12-19
 

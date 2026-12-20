@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Window Snapper settings tabs, ordered the way people move windows:
 /// the overview first, then each snapping method, then saved profiles.
-enum WindowSnapperSettingsTab: String, CaseIterable, Identifiable {
+enum WindowSnapperSettingsTab: String, ToolboxSettingsTab {
     case general = "general"
     case topEdgePanel = "top_edge_panel"
     case zones = "zones"
@@ -13,7 +13,7 @@ enum WindowSnapperSettingsTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var label: String {
+    var title: String {
         switch self {
         case .general: return "General"
         case .topEdgePanel: return "Top Panel"
@@ -146,12 +146,7 @@ enum ProfileTemplateFilterCount: String, CaseIterable, Identifiable {
     }
 }
 
-struct InstalledAppCandidate: Identifiable, Hashable, Sendable {
-    var id: String { bundleIdentifier }
-    let name: String
-    let bundleIdentifier: String
-    let appURL: URL
-}
+typealias InstalledAppCandidate = ToolboxAppCandidate
 
 @MainActor
 final class WindowAnimationPreviewState: ObservableObject {
@@ -263,8 +258,6 @@ struct WindowSnapperSettingsView: View {
     @ObservedObject var permissions = PermissionsManager.shared
     @ObservedObject var displayRegistry = DisplayRegistry.shared
     @ObservedObject var overlayController = ZoneOverlayController.shared
-    @ObservedObject var screenOCR = ModuleRegistry.shared.screenOCR
-    @ObservedObject var navState = MainWindowController.shared.navState
     @ObservedObject var module: WindowSnapperModule
     @ObservedObject var profileEngine: ProfileEngine
     @StateObject var uiState: WindowSnapperSettingsUIState
@@ -295,20 +288,16 @@ struct WindowSnapperSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        ToolboxTabbedSettingsPage(
+            moduleID: module.id,
+            accentColor: module.accentColor,
+            selection: $uiState.selectedTab
+        ) {
             if module.sequoiaConflictStatus.shouldWarn(for: configManager.config.windowSnapper) {
                 MacOSTilingTipBanner(module: module)
             }
-
-            ViewThatFits(in: .horizontal) {
-                settingsTabBar(.iconAndLabel)
-                    .frame(minWidth: 560)
-                settingsTabBar(.label)
-                    .frame(minWidth: 400)
-                settingsTabBar(.iconOnly)
-            }
-
-            switch uiState.selectedTab {
+        } content: { tab in
+            switch tab {
             case .general:
                 generalTab
             case .topEdgePanel:
@@ -322,12 +311,8 @@ struct WindowSnapperSettingsView: View {
             }
         }
         .onAppear {
-            applyPendingFocus(navState.pendingModuleFocus)
             displayRegistry.refresh(gaps: configManager.config.windowSnapper.gaps)
             module.refreshSequoiaConflictStatus()
-            if !PermissionsManager.isRunningInDiagnosticMode {
-                screenOCR.refreshScreenPermission()
-            }
             if uiState.selectedDisplayID == nil {
                 uiState.selectedDisplayID = displayRegistry.mainDisplay()?.displayID
             }
@@ -343,37 +328,6 @@ struct WindowSnapperSettingsView: View {
                 overlayController.hideAllPreviews()
             }
         }
-        .onChange(of: navState.pendingModuleFocus) { _, pending in
-            applyPendingFocus(pending)
-        }
-    }
-
-    enum TabBarStyle {
-        case iconAndLabel, label, iconOnly
-    }
-
-    func settingsTabBar(_ style: TabBarStyle) -> some View {
-        let symbolProvider: ((WindowSnapperSettingsTab) -> String?)? = style == .label
-            ? nil
-            : { tab in tab.symbolName }
-        return ToolboxSegmentedControl(
-            options: Array(WindowSnapperSettingsTab.allCases),
-            selection: $uiState.selectedTab,
-            accentColor: module.accentColor,
-            isFullWidth: true,
-            label: { style == .iconOnly ? "" : $0.label },
-            symbol: symbolProvider,
-            helpText: { $0.label }
-        )
-    }
-
-    func applyPendingFocus(_ pending: PendingModuleFocus?) {
-        guard let pending,
-              pending.moduleID == module.id,
-              let tab = WindowSnapperSettingsTab.tab(focusing: pending.anchor) else {
-            return
-        }
-        uiState.selectedTab = tab
     }
 
     func openTab(_ tab: WindowSnapperSettingsTab) {
@@ -414,7 +368,7 @@ struct WindowSnapperSettingsView: View {
                 Divider()
 
                 SettingRow("Snap notices", subtitle: "Show a short label after each snap.") {
-                    settingsSwitch($configManager.config.windowSnapper.showSnapHUDToasts)
+                    ToolboxSwitch("Snap notices", isOn: $configManager.config.windowSnapper.showSnapHUDToasts, accentColor: module.accentColor)
                 }
 
                 Divider()
@@ -462,7 +416,7 @@ struct WindowSnapperSettingsView: View {
             isOn: isOn,
             onOpen: onOpen
         ) {
-            settingsSwitch($configManager.config.windowSnapper.drag.enabled)
+            ToolboxSwitch("Screen Edges", isOn: $configManager.config.windowSnapper.drag.enabled, accentColor: module.accentColor)
         } status: {
             Text(isOn ? "Edges: \(edge) · Corners: \(corner)" : "Off")
         }
@@ -480,7 +434,7 @@ struct WindowSnapperSettingsView: View {
             isOn: panel.enabled,
             onOpen: { openTab(.topEdgePanel) }
         ) {
-            settingsSwitch($configManager.config.windowSnapper.topEdgePanel.enabled)
+            ToolboxSwitch("Top Edge Panel", isOn: $configManager.config.windowSnapper.topEdgePanel.enabled, accentColor: module.accentColor)
         } status: {
             Text(
                 panel.enabled
@@ -502,7 +456,7 @@ struct WindowSnapperSettingsView: View {
             isOn: isOn,
             onOpen: { openTab(.zones) }
         ) {
-            settingsSwitch(zoneGridEnabledBinding)
+            ToolboxSwitch("Zone Grid", isOn: zoneGridEnabledBinding, accentColor: module.accentColor)
         } status: {
             Text(isOn ? "Hold \(modifier.label) · \(zoneLayoutSummary(cfg: cfg))" : "Off")
         }
@@ -519,7 +473,7 @@ struct WindowSnapperSettingsView: View {
             isOn: isOn,
             onOpen: { openTab(.keyboard) }
         ) {
-            settingsSwitch($configManager.config.windowSnapper.keyboardSnappingEnabled)
+            ToolboxSwitch("Keyboard Shortcuts", isOn: $configManager.config.windowSnapper.keyboardSnappingEnabled, accentColor: module.accentColor)
         } status: {
             Text(isOn ? WindowSnapperShortcutPreset.statusSummary(for: cfg.hotKeys) : "Off")
         }
@@ -558,28 +512,17 @@ struct WindowSnapperSettingsView: View {
     /// Turning it on reveals the profile dropdown so the user chooses which profile to apply.
     func displayConnectQuickRow(profiles: [WorkspaceProfile]) -> some View {
         let state = autoApplyState(in: profiles)
-        let iconTint: Color = {
+        let appearance: ToolboxCardQuickRowAppearance = {
             switch state {
-            case .active: return .teal
-            case .awaitingProfilePick: return readableAccent
-            case .off, .unavailable: return .secondary
+            case .active:
+                return .init(iconTint: .teal, iconFill: Color.teal.opacity(0.16), border: Color.teal.opacity(0.36))
+            case .awaitingProfilePick:
+                return .init(iconTint: readableAccent, iconFill: module.accentColor.opacity(0.18), border: readableAccent.opacity(0.45))
+            case .off, .unavailable:
+                return .standard(isOn: false, accentColor: module.accentColor)
             }
         }()
-        let iconBackground: Color = {
-            switch state {
-            case .active: return Color.teal.opacity(0.16)
-            case .awaitingProfilePick: return module.accentColor.opacity(0.18)
-            case .off, .unavailable: return Color.primary.opacity(0.07)
-            }
-        }()
-        let borderTint: Color = {
-            switch state {
-            case .active: return Color.teal.opacity(0.36)
-            case .awaitingProfilePick: return readableAccent.opacity(0.45)
-            case .off, .unavailable: return Color.primary.opacity(0.08)
-            }
-        }()
-        let subtitle: String = {
+        let status: String = {
             switch state {
             case .unavailable: return "Create a profile to apply one automatically when a display connects."
             case .off: return "Automatically open and arrange a chosen profile when a display connects."
@@ -588,57 +531,34 @@ struct WindowSnapperSettingsView: View {
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "bolt.fill")
-                    .toolboxFont(.system(size: 11, weight: .bold))
-                    .foregroundStyle(iconTint)
-                    .frame(width: 26, height: 26)
-                    .background(iconBackground, in: Circle())
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Apply a profile when a display connects")
-                        .toolboxFont(.callout.weight(.medium))
-                    Text(subtitle)
-                        .toolboxFont(.caption)
-                        .foregroundStyle(state.needsProfilePick ? readableAccent : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        return ToolboxCardQuickRow(
+            title: "Apply a profile when a display connects",
+            status: status,
+            symbol: "bolt.fill",
+            accentColor: module.accentColor,
+            isOn: state.isToggleOn,
+            tone: state.needsProfilePick ? .attention : .normal,
+            appearance: appearance,
+            revealsContent: state.isToggleOn
+        ) {
+            autoApplyToggle(profiles: profiles)
+        } revealed: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    Text("Profile to apply")
+                        .toolboxFont(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    autoApplyProfilePicker(profiles: profiles, state: state, width: 215)
                 }
-
-                Spacer(minLength: 8)
-
-                autoApplyToggle(profiles: profiles)
-            }
-
-            if state.isToggleOn {
-                Divider()
-                    .opacity(0.55)
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        Text("Profile to apply")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        autoApplyProfilePicker(profiles: profiles, state: state, width: 215)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Profile to apply")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        autoApplyProfilePicker(profiles: profiles, state: state, width: 215)
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Profile to apply")
+                        .toolboxFont(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    autoApplyProfilePicker(profiles: profiles, state: state, width: 215)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(borderTint, lineWidth: 1)
-        )
-        .animation(.easeInOut(duration: 0.16), value: state.isToggleOn)
     }
 
     func zoneLayoutSummary(cfg: WindowSnapperConfig) -> String {
@@ -764,16 +684,13 @@ struct WindowSnapperSettingsView: View {
         Divider()
 
         SettingRow("Zone sizes", subtitle: "Show each zone's size in previews.") {
-            Toggle("", isOn: Binding(
+            ToolboxSwitch("Zone sizes", isOn: Binding(
                 get: { configManager.config.windowSnapper.overlayStyle.showZoneLabelsAndDimensions },
                 set: { next in
                     configManager.config.windowSnapper.overlayStyle.showZoneLabelsAndDimensions = next
                     module.flashZoneLabelsPreview(showLabels: next)
                 }
-            ))
-            .labelsHidden()
-            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-            .pointerCursor()
+            ), accentColor: module.accentColor)
         }
     }
 
@@ -841,13 +758,6 @@ struct WindowSnapperSettingsView: View {
     }
 
     // MARK: - Shared row helpers
-
-    func settingsSwitch(_ isOn: Binding<Bool>) -> some View {
-        Toggle("", isOn: isOn)
-            .labelsHidden()
-            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-            .pointerCursor()
-    }
 
     /// The General tab's Zone Grid switch. Off clears the drag key; on brings back the last key used.
     var zoneGridEnabledBinding: Binding<Bool> {

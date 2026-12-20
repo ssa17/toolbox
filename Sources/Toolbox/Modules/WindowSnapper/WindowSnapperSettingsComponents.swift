@@ -95,24 +95,10 @@ struct TopEdgeStripEditableTile: View {
 // MARK: - Interactive Profile Template Square & App Picker Menu
 
 @MainActor
-final class SquareMenuCallbackTarget: NSObject {
-    let handler: () -> Void
-
-    init(handler: @escaping () -> Void) {
-        self.handler = handler
-    }
-
-    @objc func invoke(_ sender: Any?) {
-        handler()
-    }
-}
-
-@MainActor
 final class SquareMenuAnchorHolder: ObservableObject {
     @Published var isHovered = false
     @Published var isDropTargeted = false
     weak var anchorView: NSView?
-    var activeTargets: [SquareMenuCallbackTarget] = []
 }
 
 struct SquareMenuAnchorNSViewRepresentable: NSViewRepresentable {
@@ -298,97 +284,22 @@ struct InteractiveTemplateSquareButton: View {
         }
     }
 
+    /// The shared app picker (`ToolboxAppPickerMenu`) plus "Clear Square" when the zone has an app.
     func presentAppPickerMenu() {
-        let menu = NSMenu(title: "Choose App")
-        menu.appearance = ToolboxTheme.darkAppearance
-        state.activeTargets.removeAll()
-
-        let runningIDs = Set(runningApps.compactMap { $0.bundleIdentifier?.lowercased() })
-        let otherInstalled = installedApps.filter { !runningIDs.contains($0.bundleIdentifier.lowercased()) }
-
-        func addAppItem(title: String, bundleID: String, appURL: URL?) {
-            let target = SquareMenuCallbackTarget {
-                onAssignApp(bundleID, title)
-            }
-            state.activeTargets.append(target)
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(SquareMenuCallbackTarget.invoke(_:)),
-                keyEquivalent: ""
-            )
-            item.target = target
-            if let appURL {
-                let icon = NSWorkspace.shared.icon(forFile: appURL.path)
-                icon.size = NSSize(width: 18, height: 18)
-                item.image = icon
-            }
-            if rule?.bundleIdentifier.caseInsensitiveCompare(bundleID) == .orderedSame {
-                item.state = .on
-            }
-            menu.addItem(item)
+        guard let view = state.anchorView else { return }
+        let running = runningApps.compactMap { app -> ToolboxAppCandidate? in
+            guard let bid = app.bundleIdentifier else { return nil }
+            return ToolboxAppCandidate(name: app.localizedName ?? bid, bundleIdentifier: bid, appURL: app.bundleURL)
         }
-
-        if !runningApps.isEmpty {
-            let header = NSMenuItem(title: "Running Apps", action: nil, keyEquivalent: "")
-            header.isEnabled = false
-            menu.addItem(header)
-            for app in runningApps {
-                if let bid = app.bundleIdentifier {
-                    addAppItem(title: app.localizedName ?? bid, bundleID: bid, appURL: app.bundleURL)
-                }
-            }
-        }
-
-        if !otherInstalled.isEmpty {
-            if !runningApps.isEmpty {
-                menu.addItem(.separator())
-            }
-            let header = NSMenuItem(title: "Installed Apps", action: nil, keyEquivalent: "")
-            header.isEnabled = false
-            menu.addItem(header)
-            for candidate in otherInstalled {
-                addAppItem(title: candidate.name, bundleID: candidate.bundleIdentifier, appURL: candidate.appURL)
-            }
-        }
-
-        menu.addItem(.separator())
-
-        let finderTarget = SquareMenuCallbackTarget { onPickFromFinder() }
-        state.activeTargets.append(finderTarget)
-        let finderItem = NSMenuItem(
-            title: "Choose Application in Finder…",
-            action: #selector(SquareMenuCallbackTarget.invoke(_:)),
-            keyEquivalent: ""
+        let menu = ToolboxAppPickerMenu.makeMenu(
+            runningApps: running,
+            installedApps: installedApps,
+            selectedBundleIDs: rule.map { [$0.bundleIdentifier] } ?? [],
+            onPick: { app in onAssignApp(app.bundleIdentifier, app.name) },
+            onChooseInFinder: onPickFromFinder,
+            extraItems: rule == nil ? [] : [ToolboxAppPickerMenu.ExtraItem("Clear Square", handler: onClear)]
         )
-        finderItem.target = finderTarget
-        menu.addItem(finderItem)
-
-        if rule != nil {
-            menu.addItem(.separator())
-            let clearTarget = SquareMenuCallbackTarget { onClear() }
-            state.activeTargets.append(clearTarget)
-            let clearItem = NSMenuItem(
-                title: "Clear Square",
-                action: #selector(SquareMenuCallbackTarget.invoke(_:)),
-                keyEquivalent: ""
-            )
-            clearItem.target = clearTarget
-            menu.addItem(clearItem)
-        }
-
-        if let view = state.anchorView {
-            let clickInView: NSPoint = {
-                if let win = view.window {
-                    let ptInWindow = win.convertPoint(fromScreen: NSEvent.mouseLocation)
-                    let local = view.convert(ptInWindow, from: nil)
-                    if view.bounds.contains(local) {
-                        return local
-                    }
-                }
-                return NSPoint(x: view.bounds.midX, y: view.bounds.midY)
-            }()
-            menu.popUp(positioning: nil, at: clickInView, in: view)
-        }
+        ToolboxAppPickerMenu.present(menu, in: view)
     }
 }
 

@@ -6,9 +6,27 @@ import SwiftUI
 internal final class ShortcutRecorderCoordinator: ObservableObject {
     static let shared = ShortcutRecorderCoordinator()
 
+    enum RejectionKind: Equatable {
+        case bareKey
+        case conflict
+        /// Taken by another shortcut or macOS: pressing the same combo again uses it.
+        case needsConfirmation
+        case unsupportedKey
+    }
+
     @Published private(set) var activeRecorderID: String?
     @Published private(set) var heldModifiers: [KeyModifier] = []
     @Published private(set) var bareKeyHint: String?
+    /// Bumped every time a key press is rejected while recording, so views can shake.
+    @Published private(set) var rejectionCount = 0
+    /// Label of the last rejected key (kept for compatibility with earlier prototype code).
+    @Published private(set) var rejectedKeyLabel: String?
+    /// Full token list of the rejected key or combo (e.g. ["⌃", "⌥", "⌘", "V"]).
+    @Published private(set) var rejectedTokens: [String] = []
+    /// Why the last press was rejected.
+    @Published private(set) var rejectionKind: RejectionKind? = nil
+    /// A taken combo waiting for its second press (see `ShortcutConflictGate`).
+    @Published private(set) var pendingConfirmation: ShortcutSpec?
 
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
@@ -16,6 +34,35 @@ internal final class ShortcutRecorderCoordinator: ObservableObject {
     private var windowResignObserver: NSObjectProtocol?
     private var windowCloseObserver: NSObjectProtocol?
     private var bareKeyHintTask: Task<Void, Never>?
+    private var activeValidateCapture: ((ShortcutSpec) -> ShortcutCaptureVerdict)?
+
+    /// Combos macOS consumes before any app key monitor or event tap sees the press.
+    /// While recording, a raw HID keyboard monitor watches for the reserved key so the
+    /// recorder can reject it with an explanation instead of doing nothing.
+    struct MacOSReservedShortcut: Equatable {
+        let shortcut: ShortcutSpec
+        let owner: String
+    }
+
+    static let macOSReservedShortcuts: [MacOSReservedShortcut] = [
+        // Apple: "To disconnect all devices, press Control-Option-Command-Delete" (support.apple.com/102459).
+        MacOSReservedShortcut(
+            shortcut: ShortcutSpec(key: "delete", modifiers: [.control, .option, .command]),
+            owner: "Universal Control"
+        )
+    ]
+
+    static func reservedShortcut(for shortcut: ShortcutSpec) -> MacOSReservedShortcut? {
+        macOSReservedShortcuts.first { $0.shortcut == shortcut }
+    }
+
+    static func reservedShortcutMessage(owner: String, hyperKeyEnabled: Bool) -> String {
+        hyperKeyEnabled
+            ? "Reserved by macOS (\(owner)). Hold Caps Lock + ⌫ instead"
+            : "Reserved by macOS (\(owner))"
+    }
+    private var activeOnCapture: ((ShortcutSpec) -> Void)?
+    private var showsHUDForActiveRecording = false
 
     static func mergedModifiers(
         eventFlags: NSEvent.ModifierFlags,
@@ -34,14 +81,25 @@ internal final class ShortcutRecorderCoordinator: ObservableObject {
     func beginRecording(
         id: String,
         anchorButtonFrameInWindow: @escaping () -> CGRect?,
+        hudAnchorFrameOnScreen: (() -> CGRect?)? = nil,
+        hudAccentColor: Color = ToolboxTheme.accentBlue,
+        validateCapture: ((ShortcutSpec) -> ShortcutCaptureVerdict)? = nil,
         onCapture: @escaping (ShortcutSpec) -> Void
     ) {
         stopRecording()
 
         activeRecorderID = id
+        activeValidateCapture = validateCapture
+        activeOnCapture = onCapture
+        showsHUDForActiveRecording = hudAnchorFrameOnScreen != nil
         heldModifiers = Self.mergedModifiers(eventFlags: NSEvent.modifierFlags)
         bareKeyHint = nil
+        rejectedKeyLabel = nil
+        rejectedTokens = []
+        rejectionKind = nil
+        pendingConfirmation = nil
         HotKeyManager.shared.setSuspendedForRecording(true)
+        startReservedShortcutMonitor()
 
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification,
@@ -86,59 +144,192 @@ internal final class ShortcutRecorderCoordinator: ObservableObject {
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             guard let self, self.activeRecorderID == id else { return event }
+            let consumed = self.handleKeyEvent(event)
+            return consumed ? nil : event
+        }
 
-            if event.type == .flagsChanged {
-                self.heldModifiers = Self.mergedModifiers(eventFlags: event.modifierFlags)
-                return event
-            }
-
-            let mods = Self.mergedModifiers(eventFlags: event.modifierFlags)
-
-            // Escape with no modifiers cancels recording without changing shortcut.
-            if event.keyCode == UInt16(kVK_Escape) && mods.isEmpty {
-                self.stopRecording()
-                return nil
-            }
-
-            // Delete / Forward Delete with no modifiers clears the shortcut.
-            if (event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete)) && mods.isEmpty {
-                self.stopRecording()
-                onCapture(.none)
-                return nil
-            }
-
-            guard let keyName = ShortcutSpec.keyName(for: event.keyCode) else {
-                NSSound.beep()
-                return nil
-            }
-
-            let captured = ShortcutSpec(key: keyName, modifiers: mods)
-            guard !mods.isEmpty || captured.isFunctionKey else {
-                NSSound.beep()
-                self.showBareKeyHint()
-                return nil
-            }
-
-            self.stopRecording()
-            onCapture(captured)
-            return nil
+        if let hudAnchorFrameOnScreen {
+            HotkeyRecordingHUDController.shared.show(
+                recorderID: id,
+                anchorFrameOnScreen: hudAnchorFrameOnScreen(),
+                accentColor: hudAccentColor
+            )
         }
     }
 
-    private func showBareKeyHint() {
-        bareKeyHintTask?.cancel()
-        bareKeyHint = "Add ⌘, ⌥, ⌃, or ⇧ (or use F1–F20)"
-        bareKeyHintTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            self?.bareKeyHint = nil
+    /// Processes a single keyDown or flagsChanged event while recording.
+    /// Returns true if the event was consumed (should be swallowed), false to pass through.
+    @discardableResult
+    internal func handleKeyEvent(_ event: NSEvent) -> Bool {
+        guard activeRecorderID != nil else { return false }
+
+        if event.type == .flagsChanged {
+            let previousModifiers = Set(heldModifiers)
+            let nextModifiers = Self.mergedModifiers(eventFlags: event.modifierFlags)
+            heldModifiers = nextModifiers
+            let addedNewModifier = !Set(nextModifiers).isSubset(of: previousModifiers)
+            // Re-holding the modifiers of a combo waiting for its second press keeps the prompt up.
+            let reHoldsPendingCombo = pendingConfirmation.map {
+                Set(nextModifiers).isSubset(of: Set($0.modifiers))
+            } ?? false
+            if addedNewModifier && rejectionKind != nil && !reHoldsPendingCombo {
+                clearRejection()
+            }
+            return false
         }
+
+        if event.isARepeat {
+            return true
+        }
+
+        let mods = Self.mergedModifiers(eventFlags: event.modifierFlags)
+
+        // Escape with no modifiers cancels recording without changing shortcut.
+        if event.keyCode == UInt16(kVK_Escape) && mods.isEmpty {
+            stopRecording()
+            return true
+        }
+
+        // Delete / Forward Delete with no modifiers clears the shortcut.
+        if (event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete)) && mods.isEmpty {
+            finishRecording(with: .none)
+            return true
+        }
+
+        guard let keyName = ShortcutSpec.keyName(for: event.keyCode) else {
+            NSSound.beep()
+            showRejection(
+                tokens: [],
+                kind: .unsupportedKey,
+                message: "That key isn't supported here"
+            )
+            return true
+        }
+
+        let captured = ShortcutSpec(key: keyName, modifiers: mods)
+        guard !mods.isEmpty || captured.isFunctionKey else {
+            NSSound.beep()
+            showRejection(
+                tokens: captured.tokens,
+                kind: .bareKey,
+                message: "Add ⌘, ⌥, ⌃, or ⇧ (or use F1–F20)"
+            )
+            return true
+        }
+
+        // The second press of a taken combo confirms it.
+        if captured == pendingConfirmation {
+            finishRecording(with: captured)
+            return true
+        }
+
+        let verdict = activeValidateCapture?(captured) ?? .accept
+        guard let message = verdict.prompt(for: .keyPress) else {
+            finishRecording(with: captured)
+            return true
+        }
+        NSSound.beep()
+        showRejection(
+            tokens: captured.tokens,
+            kind: verdict.needsConfirmation ? .needsConfirmation : .conflict,
+            message: message
+        )
+        if verdict.needsConfirmation {
+            pendingConfirmation = captured
+        }
+        return true
+    }
+
+    private func showRejection(tokens: [String], kind: RejectionKind, message: String) {
+        bareKeyHintTask?.cancel()
+        bareKeyHintTask = nil
+        pendingConfirmation = nil
+        rejectedTokens = tokens
+        rejectedKeyLabel = tokens.last
+        rejectionKind = kind
+        bareKeyHint = message
+        rejectionCount += 1
+        if showsHUDForActiveRecording {
+            HotkeyRecordingHUDController.shared.triggerShake(amplitude: 6)
+        }
+        let delay: Duration
+        switch kind {
+        case .needsConfirmation:
+            // Stays up until answered: the same combo again, another combo, Esc, or a click away.
+            return
+        case .conflict:
+            delay = .milliseconds(3200)
+        case .bareKey, .unsupportedKey:
+            delay = .milliseconds(2200)
+        }
+        bareKeyHintTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.clearRejection()
+        }
+    }
+
+    private func startReservedShortcutMonitor() {
+        ReservedShortcutKeyboardMonitor.shared.start { [weak self] in
+            self?.handleReservedShortcutKeyDown()
+        }
+    }
+
+    private func handleReservedShortcutKeyDown() {
+        guard activeRecorderID != nil else { return }
+        let captured = ShortcutSpec(
+            key: "delete",
+            modifiers: KeyModifier.from(eventFlags: NSEvent.modifierFlags)
+        )
+        guard let reserved = Self.reservedShortcut(for: captured) else { return }
+        NSSound.beep()
+        showRejection(
+            tokens: reserved.shortcut.tokens,
+            kind: .conflict,
+            message: Self.reservedShortcutMessage(
+                owner: reserved.owner,
+                hyperKeyEnabled: ConfigManager.shared.config.hyperKey.enabled
+            )
+        )
+    }
+
+    private func clearRejection() {
+        bareKeyHintTask?.cancel()
+        bareKeyHintTask = nil
+        bareKeyHint = nil
+        rejectedKeyLabel = nil
+        rejectedTokens = []
+        rejectionKind = nil
+        pendingConfirmation = nil
     }
 
     func stopRecording(ifID matchesID: String? = nil) {
         if let matchesID, activeRecorderID != matchesID {
             return
         }
+        if showsHUDForActiveRecording, let recorderID = activeRecorderID {
+            HotkeyRecordingHUDController.shared.dismiss(recorderID: recorderID)
+        }
+        tearDownRecording()
+    }
+
+    private func finishRecording(with captured: ShortcutSpec) {
+        let callback = activeOnCapture
+        if showsHUDForActiveRecording, let recorderID = activeRecorderID {
+            if captured.isEmpty {
+                HotkeyRecordingHUDController.shared.dismiss(recorderID: recorderID)
+            } else {
+                HotkeyRecordingHUDController.shared.dismissWithSave(
+                    recorderID: recorderID,
+                    shortcut: captured
+                )
+            }
+        }
+        tearDownRecording()
+        callback?(captured)
+    }
+
+    private func tearDownRecording() {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
@@ -159,16 +350,18 @@ internal final class ShortcutRecorderCoordinator: ObservableObject {
             NotificationCenter.default.removeObserver(windowCloseObserver)
             self.windowCloseObserver = nil
         }
-        bareKeyHintTask?.cancel()
-        bareKeyHintTask = nil
-        bareKeyHint = nil
+        clearRejection()
+        activeValidateCapture = nil
+        activeOnCapture = nil
         activeRecorderID = nil
         heldModifiers = []
+        showsHUDForActiveRecording = false
+        ReservedShortcutKeyboardMonitor.shared.stop()
         HotKeyManager.shared.setSuspendedForRecording(false)
     }
 }
 
-private struct RecorderWindowFrameReader: NSViewRepresentable {
+struct RecorderWindowFrameReader: NSViewRepresentable {
     let onAttach: (FrameTrackingNSView) -> Void
 
     func makeNSView(context: Context) -> FrameTrackingNSView {
@@ -186,11 +379,16 @@ private struct RecorderWindowFrameReader: NSViewRepresentable {
             guard window != nil else { return nil }
             return convert(bounds, to: nil)
         }
+
+        func liveFrameOnScreen() -> CGRect? {
+            guard let window else { return nil }
+            return window.convertToScreen(convert(bounds, to: nil))
+        }
     }
 }
 
 @MainActor
-private final class RecorderInstanceBox: ObservableObject {
+final class RecorderInstanceBox: ObservableObject {
     let id = UUID().uuidString
     weak var trackingView: RecorderWindowFrameReader.FrameTrackingNSView?
 }
@@ -250,6 +448,9 @@ struct ShortcutConflictStatusView: View {
     var registrationKey: String? = nil
     var preResolvedIssue: ShortcutConflictResolver.Issue? = nil
     var usesPreResolvedIssue: Bool = false
+    var allowsAssignHere: Bool = true
+    /// The field edits an unsaved draft: Assign Here would clear the other shortcut before Save.
+    var editsDraft: Bool = false
     var onAssignHere: (() -> Void)? = nil
 
     @ObservedObject private var configManager = ConfigManager.shared
@@ -276,7 +477,12 @@ struct ShortcutConflictStatusView: View {
                     .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
                     .fixedSize(horizontal: false, vertical: true)
 
-                if issue.isInApp {
+                if Self.offersAssignHere(
+                    for: issue,
+                    allowsAssignHere: allowsAssignHere,
+                    sourceID: sourceID,
+                    editsDraft: editsDraft
+                ) {
                     Button("Assign Here") {
                         hotKeyManager.clearConflictingShortcuts(
                             matching: shortcut,
@@ -299,11 +505,20 @@ struct ShortcutConflictStatusView: View {
             )
         }
     }
-}
 
-@MainActor
-private final class ShortcutPickerPopoverVisibility: ObservableObject {
-    @Published var isPresented = false
+    /// Assign Here clears the other Toolbox shortcut right away, so it follows the same rule as a
+    /// confirmed move (`ShortcutConflictGate.canMoveBinding`).
+    @MainActor
+    static func offersAssignHere(
+        for issue: ShortcutConflictResolver.Issue,
+        allowsAssignHere: Bool,
+        sourceID: String?,
+        editsDraft: Bool
+    ) -> Bool {
+        issue.isInApp
+            && allowsAssignHere
+            && ShortcutConflictGate.canMoveBinding(sourceID: sourceID, editsDraft: editsDraft)
+    }
 }
 
 @MainActor
@@ -311,12 +526,13 @@ private final class ChordLevelHoverState: ObservableObject {
     @Published var hoveredLevel: ShortcutModifierLevel? = nil
 }
 
-private struct ShortcutChordLevelSwitch: View {
+struct ShortcutChordLevelSwitch: View {
     let activeLevel: ShortcutModifierLevel
     let accentColor: Color
     let onSelect: (ShortcutModifierLevel) -> Void
 
     @StateObject private var hoverState = ChordLevelHoverState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var readableAccent: Color {
         ToolboxTheme.readableAccentText(for: accentColor)
@@ -324,8 +540,8 @@ private struct ShortcutChordLevelSwitch: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            segmentButton(.basic, helpText: "Basic chord (⌃ ⌥ ⌘) — single-key hold with Hyper Key")
-            segmentButton(.advanced, helpText: "Advanced chord (⇧ ⌃ ⌥ ⌘) — Hyper Key + Shift")
+            segmentButton(.basic, helpText: "Basic chord (⌃ ⌥ ⌘): single-key hold with Hyper Key")
+            segmentButton(.advanced, helpText: "Advanced chord (⇧ ⌃ ⌥ ⌘): Hyper Key + Shift")
         }
         .padding(2.5)
         .frame(height: 28)
@@ -334,7 +550,7 @@ private struct ShortcutChordLevelSwitch: View {
             RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
         )
-        .animation(.easeInOut(duration: 0.15), value: activeLevel)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: activeLevel)
     }
 
     private func segmentButton(_ level: ShortcutModifierLevel, helpText: String) -> some View {
@@ -384,536 +600,6 @@ private struct ShortcutChordLevelSwitch: View {
     }
 }
 
-struct ShortcutRecorderView: View {
-    let shortcut: ShortcutSpec
-    var defaultShortcut: ShortcutSpec? = nil
-    var sourceID: String? = nil
-    var registrationKey: String? = nil
-    var accentColor: Color = ToolboxTheme.accentBlue
-    var allowsChordKeyPicker: Bool = true
-    var showConflictWarnings: Bool = true
-    /// Keeps a set shortcut on one line (pill · Pick · reset · clear) instead of the stacked
-    /// Basic/Advanced header. The Pick popover still offers both chords. Use in long lists.
-    var prefersCompactLayout: Bool = false
-    let onChange: (ShortcutSpec) -> Void
-
-    @ObservedObject private var configManager = ConfigManager.shared
-    @ObservedObject private var hotKeyManager = HotKeyManager.shared
-    @ObservedObject private var coordinator = ShortcutRecorderCoordinator.shared
-    @StateObject private var instance = RecorderInstanceBox()
-    @StateObject private var popoverState = ShortcutPickerPopoverVisibility()
-
-    private var isRecording: Bool {
-        coordinator.activeRecorderID == instance.id
-    }
-
-    private var readableAccent: Color {
-        ToolboxTheme.readableAccentText(for: accentColor)
-    }
-
-    private var activeIssue: ShortcutConflictResolver.Issue? {
-        guard showConflictWarnings else { return nil }
-        return ShortcutConflictResolver.resolve(
-            shortcut: shortcut,
-            sourceID: sourceID,
-            registrationKey: registrationKey,
-            config: configManager.config,
-            hotKeyManager: hotKeyManager
-        )
-    }
-
-    private func beginOrStopCapture() {
-        if isRecording {
-            coordinator.stopRecording(ifID: instance.id)
-        } else {
-            popoverState.isPresented = false
-            let trackingView = instance.trackingView
-            coordinator.beginRecording(
-                id: instance.id,
-                anchorButtonFrameInWindow: { [weak trackingView] in
-                    trackingView?.liveFrameInWindow()
-                },
-                onCapture: onChange
-            )
-        }
-    }
-
-    private var hasResetButton: Bool {
-        if let defaultShortcut, !defaultShortcut.isEmpty, shortcut != defaultShortcut {
-            return true
-        }
-        return false
-    }
-
-    private var hasClearButton: Bool {
-        !shortcut.isEmpty
-    }
-
-    private var hairlineDivider: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(0.10))
-            .frame(width: 1, height: 16)
-    }
-
-    private var showsStackedHeader: Bool {
-        allowsChordKeyPicker && !shortcut.isEmpty && !prefersCompactLayout
-    }
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 5) {
-            VStack(alignment: .trailing, spacing: 5) {
-                if showsStackedHeader {
-                    HStack(spacing: 6) {
-                        ShortcutChordLevelSwitch(
-                            activeLevel: ShortcutModifierLevel.level(for: shortcut.modifiers),
-                            accentColor: accentColor
-                        ) { level in
-                            coordinator.stopRecording(ifID: instance.id)
-                            popoverState.isPresented = false
-                            onChange(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
-                        }
-
-                        keyPickerHeaderButton
-                    }
-                    .opacity(isRecording ? 0.45 : 1.0)
-
-                    if isRecording {
-                        recordingControl(expanded: true)
-                    } else {
-                        stackedPreviewControl
-                    }
-                } else {
-                    if isRecording {
-                        recordingControl(expanded: false)
-                    } else {
-                        idleControl
-                    }
-                }
-            }
-            .fixedSize(horizontal: true, vertical: false)
-
-            if isRecording {
-                Text(coordinator.bareKeyHint ?? "Press keys · ⌫ clear · Esc cancel")
-                    .toolboxFont(.caption2)
-                    .foregroundStyle(coordinator.bareKeyHint != nil ? ToolboxTheme.readableAccentText(for: .orange) : .secondary)
-            }
-
-            if showConflictWarnings {
-                ShortcutConflictStatusView(
-                    shortcut: shortcut,
-                    sourceID: sourceID,
-                    registrationKey: registrationKey,
-                    preResolvedIssue: activeIssue,
-                    usesPreResolvedIssue: true,
-                    onAssignHere: { onChange(shortcut) }
-                )
-            }
-        }
-        .onDisappear {
-            popoverState.isPresented = false
-            coordinator.stopRecording(ifID: instance.id)
-        }
-    }
-
-    private var keyPickerHeaderButton: some View {
-        Button {
-            coordinator.stopRecording(ifID: instance.id)
-            popoverState.isPresented.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                Text("Key")
-                    .toolboxFont(.system(size: 11.5, weight: .medium))
-                Image(systemName: "chevron.down")
-                    .toolboxFont(.system(size: 8.5, weight: .semibold))
-            }
-            .foregroundStyle(popoverState.isPresented ? readableAccent : Color.primary.opacity(0.84))
-            .padding(.horizontal, 9)
-            .frame(height: 28)
-            .background(
-                popoverState.isPresented ? accentColor.opacity(0.18) : Color.primary.opacity(0.055),
-                in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                    .strokeBorder(
-                        popoverState.isPresented ? readableAccent.opacity(0.55) : Color.primary.opacity(0.12),
-                        lineWidth: 1
-                    )
-            )
-            .menuRowHover(cornerRadius: 7.5, fillOpacity: popoverState.isPresented ? 0 : 0.05, borderOpacity: popoverState.isPresented ? 0 : 0.14)
-            .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel("Pick shortcut chord and key")
-        .help("Pick key or chord")
-        .pointerCursor()
-        .popover(isPresented: $popoverState.isPresented, arrowEdge: .bottom) {
-            shortcutPickerPopoverContent
-        }
-    }
-
-    private func recordingControl(expanded: Bool) -> some View {
-        HStack(spacing: 0) {
-            Button {
-                beginOrStopCapture()
-            } label: {
-                HStack(spacing: 6) {
-                    if expanded {
-                        Spacer(minLength: 6)
-                    }
-                    Circle()
-                        .fill(readableAccent)
-                        .frame(width: 6, height: 6)
-                    if coordinator.heldModifiers.isEmpty {
-                        Text("Press shortcut…")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                    } else {
-                        ShortcutPill(tokens: coordinator.heldModifiers.map(\.symbol) + ["…"])
-                    }
-                    if expanded {
-                        Spacer(minLength: 6)
-                    }
-                }
-                .padding(.horizontal, expanded ? 4 : 10)
-                .frame(maxWidth: expanded ? .infinity : nil, minHeight: 28, maxHeight: 28)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help("Press keys (⌫ to clear, Esc to cancel)")
-            .pointerCursor()
-
-            hairlineDivider
-
-            Button {
-                coordinator.stopRecording(ifID: instance.id)
-            } label: {
-                Image(systemName: "xmark")
-                    .toolboxFont(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 28)
-                    .contentShape(Rectangle())
-                    .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .accessibilityLabel("Cancel recording")
-            .help("Cancel recording (Esc)")
-            .pointerCursor()
-        }
-        .frame(maxWidth: expanded ? .infinity : nil, minHeight: 30, maxHeight: 30)
-        .background(accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(readableAccent, lineWidth: 1.25)
-        )
-        .background(
-            RecorderWindowFrameReader { view in
-                instance.trackingView = view
-            }
-        )
-    }
-
-    private var stackedPreviewControl: some View {
-        HStack(spacing: 0) {
-            Button {
-                beginOrStopCapture()
-            } label: {
-                HStack(spacing: 6) {
-                    Spacer(minLength: 8)
-                    ShortcutPill(shortcut: shortcut)
-                    Spacer(minLength: 8)
-                }
-                .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
-                .contentShape(Rectangle())
-                .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                .background(
-                    RecorderWindowFrameReader { view in
-                        instance.trackingView = view
-                    }
-                )
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help("Click and press keys to record a custom shortcut")
-            .pointerCursor()
-
-            if hasResetButton, let defaultShortcut {
-                hairlineDivider
-
-                Button {
-                    popoverState.isPresented = false
-                    coordinator.stopRecording(ifID: instance.id)
-                    onChange(defaultShortcut)
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .toolboxFont(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 28)
-                        .contentShape(Rectangle())
-                        .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel("Reset shortcut to default")
-                .help("Reset to default (\(defaultShortcut.displayString))")
-                .pointerCursor()
-            }
-
-            if hasClearButton {
-                hairlineDivider
-
-                Button {
-                    popoverState.isPresented = false
-                    coordinator.stopRecording(ifID: instance.id)
-                    onChange(.none)
-                } label: {
-                    Image(systemName: "xmark")
-                        .toolboxFont(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 28)
-                        .contentShape(Rectangle())
-                        .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel("Clear shortcut")
-                .help("Clear shortcut")
-                .pointerCursor()
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
-        .background(
-            activeIssue != nil ? Color.orange.opacity(0.09) : Color.primary.opacity(0.065),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(
-                    activeIssue != nil ? Color.orange.opacity(0.62) : Color.primary.opacity(0.14),
-                    lineWidth: 1
-                )
-        )
-    }
-
-    private var idleControl: some View {
-        HStack(spacing: 0) {
-            Button {
-                beginOrStopCapture()
-            } label: {
-                HStack(spacing: 6) {
-                    if !shortcut.isEmpty {
-                        ShortcutPill(shortcut: shortcut)
-                            .padding(.horizontal, 9)
-                    } else {
-                        Image(systemName: "plus.circle")
-                            .toolboxFont(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Text("Record Shortcut")
-                            .toolboxFont(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, shortcut.isEmpty ? 10 : 0)
-                .frame(height: 28)
-                .contentShape(Rectangle())
-                .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                .background(
-                    RecorderWindowFrameReader { view in
-                        instance.trackingView = view
-                    }
-                )
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help("Click and press a shortcut")
-            .pointerCursor()
-
-            if allowsChordKeyPicker {
-                hairlineDivider
-
-                Button {
-                    coordinator.stopRecording(ifID: instance.id)
-                    popoverState.isPresented.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Pick")
-                            .toolboxFont(.caption.weight(.medium))
-                        Image(systemName: "chevron.down")
-                            .toolboxFont(.system(size: 9, weight: .semibold))
-                    }
-                    .padding(.horizontal, 9)
-                    .foregroundStyle(popoverState.isPresented ? readableAccent : .secondary)
-                    .frame(height: 28)
-                    .contentShape(Rectangle())
-                    .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel("Pick shortcut chord and key")
-                .help("Pick key or chord")
-                .pointerCursor()
-                .popover(isPresented: $popoverState.isPresented, arrowEdge: .bottom) {
-                    shortcutPickerPopoverContent
-                }
-            }
-
-            if hasResetButton, let defaultShortcut {
-                hairlineDivider
-
-                Button {
-                    popoverState.isPresented = false
-                    coordinator.stopRecording(ifID: instance.id)
-                    onChange(defaultShortcut)
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .toolboxFont(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 28)
-                        .contentShape(Rectangle())
-                        .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel("Reset shortcut to default")
-                .help("Reset to default (\(defaultShortcut.displayString))")
-                .pointerCursor()
-            }
-
-            if hasClearButton {
-                hairlineDivider
-
-                Button {
-                    popoverState.isPresented = false
-                    coordinator.stopRecording(ifID: instance.id)
-                    onChange(.none)
-                } label: {
-                    Image(systemName: "xmark")
-                        .toolboxFont(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 28)
-                        .contentShape(Rectangle())
-                        .menuRowHover(cornerRadius: 0, fillOpacity: 0.06, borderOpacity: 0)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel("Clear shortcut")
-                .help("Clear shortcut")
-                .pointerCursor()
-            }
-        }
-        .frame(height: 30)
-        .background(
-            activeIssue != nil ? Color.orange.opacity(0.09) : Color.primary.opacity(0.065),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(
-                    activeIssue != nil ? Color.orange.opacity(0.62) : Color.primary.opacity(0.14),
-                    lineWidth: 1
-                )
-        )
-    }
-
-    @ViewBuilder
-    private var shortcutPickerPopoverContent: some View {
-        ShortcutPickerPopover(
-            shortcut: shortcut,
-            defaultShortcut: defaultShortcut,
-            sourceID: sourceID,
-            registrationKey: registrationKey,
-            accentColor: accentColor,
-            showConflictWarnings: showConflictWarnings,
-            onChange: onChange,
-            onStartRecording: {
-                popoverState.isPresented = false
-                DispatchQueue.main.async {
-                    beginOrStopCapture()
-                }
-            },
-            onDismiss: {
-                popoverState.isPresented = false
-            }
-        )
-    }
-}
-
-/// Calm, dismisses-when-enabled strip hinting that Caps Lock Hyper Key simplifies ⌃ ⌥ ⌘ shortcuts.
-struct HyperKeyHintStrip: View {
-    var message: String = "Enable Caps Lock Hyper Key to trigger ⌃ ⌥ ⌘ shortcuts with a single key."
-
-    @ObservedObject private var configManager = ConfigManager.shared
-
-    private var indigoText: Color {
-        ToolboxTheme.readableAccentText(for: .indigo)
-    }
-
-    var body: some View {
-        if !configManager.config.hyperKey.enabled {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    hintLabel
-                    Spacer(minLength: 8)
-                    enableButton
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    hintLabel
-                    HStack {
-                        Spacer(minLength: 0)
-                        enableButton
-                    }
-                }
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(Color.indigo.opacity(0.075), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.indigo.opacity(0.20), lineWidth: 0.75)
-            )
-        }
-    }
-
-    private var hintLabel: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "capslock.fill")
-                .toolboxFont(.system(size: 11, weight: .semibold))
-                .foregroundStyle(indigoText)
-            Text(message)
-                .toolboxFont(.caption)
-                .foregroundStyle(Color.primary.opacity(0.80))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var enableButton: some View {
-        Button {
-            MainWindowController.shared.navState.navigate(toShortcutsAnchor: .hyperKey)
-        } label: {
-            Text("Enable Hyper Key →")
-                .toolboxFont(.caption.weight(.semibold))
-                .foregroundStyle(indigoText)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color.indigo.opacity(0.16), in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.indigo.opacity(0.30), lineWidth: 0.75)
-                )
-                .menuRowHover(cornerRadius: 999, color: .indigo, fillOpacity: 0.08, borderOpacity: 0.25)
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .fixedSize(horizontal: true, vertical: false)
-        .pointerCursor()
-    }
-}
+/// The canonical key-cap shortcut recorder. All settings pages and UI call sites use
+/// `ShortcutRecorderView`, which is implemented by `KeyCapShortcutRecorder`.
+typealias ShortcutRecorderView = KeyCapShortcutRecorder

@@ -267,6 +267,9 @@ struct GeneralConfig: Codable, Equatable, Sendable {
     var appIconInlayStyle: AppIconInlayStyle = .gold
     var appIconFollowsAppearance: Bool = false
     var menuBarIconStyle: MenuBarIconStyle = .gearSpanner
+    /// The Caps Lock Hyper Key tip on feature pages was dismissed. UI-only: ignored by
+    /// `ToolboxConfig.runtimeBehaviorEquals`, so dismissing it never restarts features.
+    var hyperKeyTipDismissed: Bool = false
 
     init() {}
 
@@ -315,6 +318,7 @@ struct GeneralConfig: Codable, Equatable, Sendable {
         } else {
             menuBarIconStyle = .gearSpanner
         }
+        hyperKeyTipDismissed = try c.decodeIfPresent(Bool.self, forKey: .hyperKeyTipDismissed) ?? false
     }
 
     func normalizedMenuBarModuleOrder(allModuleIDs: [String] = GeneralConfig.defaultMenuBarModuleOrder) -> [String] {

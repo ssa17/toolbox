@@ -11,7 +11,7 @@ final class ScrollDirectionModule: ToolboxModule, ObservableObject {
     let featureTips = [
         "Your trackpad keeps the direction you set in System Settings; only the selected device is inverted.",
         "Works with any mouse, Bluetooth or USB, and stops instantly when disabled.",
-        "High resolution mice (like the Magic Mouse) report trackpad style scroll events. If Live Status shows 'Trackpad' while using your mouse, switch the target to Trackpad."
+        "High resolution mice (like the Magic Mouse) report trackpad style scroll events. If the test pad shows 'Trackpad' while you use your mouse, pick Trackpad as the device to flip."
     ]
     let symbolName = "arrow.up.and.down"
     let accentColor = Color.pink

@@ -34,7 +34,7 @@ macOS `⌘ Tab` switches between *applications*, not individual *windows*, and l
 ### Module Metadata
 - `id`: `"window_switcher"`
 - `name`: `"Window Switcher"`
-- `tagline`: `"Switch directly between individual open and minimized windows with keyboard navigation and optional live thumbnails."`
+- `tagline`: `"Switch between windows, not just apps."`
 - `symbolName`: `"rectangle.stack"`
 - `accentColor`: `Color.indigo`
 - `category`: `.windowAndDock`

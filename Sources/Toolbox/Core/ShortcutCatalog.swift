@@ -86,7 +86,7 @@ enum ShortcutCatalog {
             moduleID: "screen_ocr",
             moduleName: "Screen OCR",
             actionTitle: "Capture Screen Text / QR",
-            subtitle: "Drag-select any screen region to copy text or QR payloads.",
+            subtitle: "Drag over text or a QR code to copy it.",
             registrationKey: "screen_ocr.capture",
             isPrimary: true,
             defaultSpec: ScreenOCRConfig().shortcut,
@@ -133,12 +133,12 @@ enum ShortcutCatalog {
             id: "keep_awake",
             moduleID: "keep_awake",
             moduleName: "Keep Awake",
-            actionTitle: "Toggle Temp Timer",
-            subtitle: "Start or stop a temporary awake session.",
+            actionTitle: "Start or Stop Timer",
+            subtitle: "Keep the Mac awake until the timer ends.",
             registrationKey: "keep_awake.toggle",
             isPrimary: true,
             defaultSpec: KeepAwakeConfig().shortcut,
-            conflictDisplayLabel: "Temp Timer",
+            conflictDisplayLabel: "Keep Awake timer",
             // Persistent module: the shortcut toggles the temp timer; persistent
             // mode is armed via the persistent toggle (header, dashboard, menu bar).
             isModuleEnabled: { _ in true },
@@ -375,7 +375,24 @@ enum ShortcutCatalog {
         in config: ToolboxConfig,
         descriptors: [ShortcutDescriptor]? = nil
     ) -> String? {
-        guard !shortcut.isEmpty else { return nil }
+        let matches = inAppConflictOwners(
+            for: shortcut,
+            excludingSourceID: excludingSourceID,
+            in: config,
+            descriptors: descriptors
+        )
+        guard !matches.isEmpty else { return nil }
+        return "Conflicts with \(matches.joined(separator: ", ")) (\(shortcut.displayString))."
+    }
+
+    /// Display labels of the other active Toolbox shortcuts bound to `shortcut`.
+    static func inAppConflictOwners(
+        for shortcut: ShortcutSpec,
+        excludingSourceID: String?,
+        in config: ToolboxConfig,
+        descriptors: [ShortcutDescriptor]? = nil
+    ) -> [String] {
+        guard !shortcut.isEmpty else { return [] }
         var matches: [String] = []
         for descriptor in descriptors ?? Self.descriptors(in: config) {
             guard descriptor.id != excludingSourceID,
@@ -387,8 +404,7 @@ enum ShortcutCatalog {
                 matches.append(descriptor.conflictDisplayLabel)
             }
         }
-        guard !matches.isEmpty else { return nil }
-        return "Conflicts with \(matches.joined(separator: ", ")) (\(shortcut.displayString))."
+        return matches
     }
 
     /// Names a Toolbox feature that intercepts `shortcut` in its own event tap instead of through a

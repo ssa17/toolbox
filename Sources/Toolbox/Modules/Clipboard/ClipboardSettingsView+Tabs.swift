@@ -21,7 +21,6 @@ extension ClipboardSettingsView {
                         ) {
                             uiState.isCustomLimitSelected = false
                             configManager.config.clipboard.maxItems = count
-                            uiState.limitText = String(count)
                         }
                         .help("Keep the last \(count) clips")
                     }
@@ -31,7 +30,6 @@ extension ClipboardSettingsView {
                         accentColor: module.accentColor
                     ) {
                         uiState.isCustomLimitSelected = true
-                        uiState.limitText = String(configManager.config.clipboard.maxItems)
                     }
                     .help("Pick any amount from 1 to 5000")
                 }
@@ -43,30 +41,28 @@ extension ClipboardSettingsView {
                 numberRow(
                     "Custom amount",
                     unit: "clips",
-                    text: $uiState.limitText,
                     value: $configManager.config.clipboard.maxItems,
                     range: ClipboardHistorySizePresets.range,
-                    step: 5,
-                    isFocused: $isLimitFocused
+                    step: 5
                 )
             }
 
             Divider()
 
             SettingRow("Skip duplicates", subtitle: "Copying something again moves it to the top.") {
-                settingsSwitch($configManager.config.clipboard.deduplicate, label: "Skip duplicates")
+                ToolboxSwitch("Skip duplicates", isOn: $configManager.config.clipboard.deduplicate, accentColor: module.accentColor)
             }
 
             Divider()
 
             SettingRow("Keep after quitting", subtitle: "Save unpinned clips on this Mac.") {
-                settingsSwitch($configManager.config.clipboard.persistHistory, label: "Keep after quitting")
+                ToolboxSwitch("Keep after quitting", isOn: $configManager.config.clipboard.persistHistory, accentColor: module.accentColor)
             }
 
             Divider()
 
             SettingRow("Skip passwords", subtitle: "Ignore clips that password managers mark secret.") {
-                settingsSwitch($configManager.config.clipboard.ignoreConcealedTypes, label: "Skip passwords")
+                ToolboxSwitch("Skip passwords", isOn: $configManager.config.clipboard.ignoreConcealedTypes, accentColor: module.accentColor)
             }
         }
 
@@ -214,11 +210,9 @@ extension ClipboardSettingsView {
                 numberRow(
                     "Width",
                     unit: "px",
-                    text: $uiState.widthText,
                     value: $configManager.config.clipboard.popoverWidth,
                     range: 320...680,
-                    step: 20,
-                    isFocused: $isWidthFocused
+                    step: 20
                 )
 
                 Divider()
@@ -226,11 +220,9 @@ extension ClipboardSettingsView {
                 numberRow(
                     "Height",
                     unit: "px",
-                    text: $uiState.heightText,
                     value: $configManager.config.clipboard.popoverHeight,
                     range: 260...720,
-                    step: 20,
-                    isFocused: $isHeightFocused
+                    step: 20
                 )
             }
         }
@@ -261,12 +253,8 @@ extension ClipboardSettingsView {
             uiState.isCustomSizeSelected = false
             configManager.config.clipboard.popoverWidth = dims.width
             configManager.config.clipboard.popoverHeight = dims.height
-            uiState.widthText = String(dims.width)
-            uiState.heightText = String(dims.height)
         } else {
             uiState.isCustomSizeSelected = true
-            uiState.widthText = String(configManager.config.clipboard.popoverWidth)
-            uiState.heightText = String(configManager.config.clipboard.popoverHeight)
         }
     }
 

@@ -56,7 +56,7 @@ Every video call app uses a different shortcut for Mic Mute (`⌘ ⇧ A` in Zoom
 ### Module Metadata
 - `id`: `"call_controls"`
 - `name`: `"Call Controls"`
-- `tagline`: `"One shortcut for Mic & Video across FaceTime, Teams, Zoom, Slack & Meet, live call pill, and device switching."`
+- `tagline`: `"One mute and camera shortcut for every call app."`
 - `symbolName`: `"mic.slash"`
 - `accentColor`: `Color.green`
 - `category`: `.system`

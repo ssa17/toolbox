@@ -12,11 +12,11 @@ enum CleanLockUnlockReason: String, Sendable {
 final class CleanLockModule: ToolboxModule, ObservableObject {
     let id = "clean_lock"
     let name = "Keyboard Lock"
-    let tagline = "Temporarily disable your keyboard and trackpad on a countdown timer so you can dust or clean your keys without accidental presses."
-    let aboutSummary = "Temporarily blocks all keyboard keys (including volume, brightness, and media keys) and mouse/trackpad clicks & scrolling so you can physically dust or clean your keys and trackpad without triggering shortcuts or typing. A large center-screen countdown automatically restores full control at 0, with a deliberate Hold ⌃ ⌥ ⌘ Esc (3s) emergency unlock."
+    let tagline = "Lock the keyboard and trackpad while you clean."
+    let aboutSummary = "Blocks every key (including volume, brightness and media keys) and, if you like, mouse and trackpad clicks and scrolling, so you can dust or wipe your keyboard and trackpad without typing or triggering shortcuts. A large countdown in the middle of the screen gives control back at zero. To stop early, hold ⌃ ⌥ ⌘ Esc for 3 seconds."
     let featureTips = [
         "Trigger Keyboard Lock from this page or the Dashboard whenever you want to dust your keyboard or clean your screen without accidental input.",
-        "Every lock session is strictly bounded (10s to 3m) and automatically restores full input when the countdown hits 0.",
+        "Every lock lasts between 10 seconds and 5 minutes and restores full input when the countdown hits 0.",
         "Need to cancel early? Hold ⌃ ⌥ ⌘ Esc continuously for 3 seconds to unlock immediately."
     ]
     let symbolName = "keyboard.badge.ellipsis"

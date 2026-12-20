@@ -11,8 +11,8 @@ fileprivate let dockMinimizeAXTimeoutSeconds: Float = 0.1
 final class DockMinimizeModule: ToolboxModule, ObservableObject {
     let id = "dock_minimize"
     let name = "Dock Click to Minimize"
-    let tagline = "Click an active app in the Dock to make it disappear and click again to bring it back."
-    let aboutSummary = "Brings Windows taskbar click behavior to the macOS Dock without cluttering the minimized window tray. Clicking the active app's Dock icon makes its windows disappear completely and focuses the window underneath. Clicking the icon again brings its windows right back to the front."
+    let tagline = "Hide the active app with a click on its Dock icon."
+    let aboutSummary = "Brings Windows taskbar click behavior to the macOS Dock without cluttering the minimized window tray. Clicking the active app's Dock icon makes its windows disappear completely and focuses the window underneath. Clicking the icon again brings its windows right back to the front. You can also send the app behind, or minimize all its windows or just the front one."
     let featureTips = [
         "Makes windows disappear cleanly without adding thumbnails to the right side of the Dock.",
         "Clicking the Dock icon again (or pressing ⌘ Tab) brings the app's windows right back to the front.",

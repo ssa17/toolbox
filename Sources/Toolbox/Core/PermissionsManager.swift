@@ -1,49 +1,7 @@
 import AppKit
 import ApplicationServices
+import Combine
 import IOKit.hidsystem
-
-/// Synchronized handshake state between an event tap's `install()` caller and its
-/// background run-loop thread, preventing races or tap leaks if startup times out.
-final class EventTapStartState: @unchecked Sendable {
-    private let lock = NSLock()
-    private var _succeeded = false
-    private var _timedOut = false
-
-    var succeeded: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return _succeeded
-    }
-
-    func markSucceededIfNotTimedOut() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if _timedOut {
-            return false
-        }
-        _succeeded = true
-        return true
-    }
-
-    func markTimedOutAndReadSucceeded() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        _timedOut = true
-        return _succeeded
-    }
-
-    static func awaitStartup(
-        semaphore: DispatchSemaphore,
-        startState: EventTapStartState,
-        timeoutSeconds: TimeInterval = 5.0
-    ) -> Bool {
-        let waitResult = semaphore.wait(timeout: .now() + timeoutSeconds)
-        if waitResult == .timedOut {
-            return startState.markTimedOutAndReadSucceeded()
-        }
-        return startState.succeeded
-    }
-}
 
 @MainActor
 final class PermissionsManager: ObservableObject {
@@ -83,6 +41,19 @@ final class PermissionsManager: ObservableObject {
     @Published private(set) var isAwaitingInputMonitoringGrant: Bool = false
     @Published private(set) var hasAttemptedInputMonitoringGrantWithoutSuccess: Bool = false
     @Published private(set) var isResettingInputMonitoring: Bool = false
+    /// Screen Recording grant shared by every feature (`simulatedScreenRecordingGranted` wins
+    /// in tests and snapshots). Feature modules forward their `screenRecordingGranted` here.
+    /// Written only by `PermissionsManager+ScreenRecording.swift` (internal setters because
+    /// that extension lives in its own file).
+    @Published internal(set) var isScreenRecordingGranted: Bool = false
+    @Published internal(set) var simulatedScreenRecordingGranted: Bool? = nil
+    /// Default Screen Recording request (features without their own flow) is waiting for a grant.
+    @Published internal(set) var isAwaitingScreenRecordingGrant: Bool = false
+    /// Every Screen Recording check, so feature modules can finish their own request flows.
+    let screenRecordingChecks = PassthroughSubject<ScreenRecordingCheck, Never>()
+    var lastActualScreenRecordingGranted: Bool = false
+    var screenRecordingAwaitingDeadline: Date?
+    var screenRecordingPollTask: Task<Void, Never>?
 
     let isAdHocSigned: Bool
 
@@ -232,6 +203,9 @@ final class PermissionsManager: ObservableObject {
         let actualInput = Self.checkInputMonitoringGranted()
         lastActualInputMonitoringGranted = actualInput
         isInputMonitoringGranted = actualInput
+        let actualScreen = ScreenCapturePermission.isGranted
+        lastActualScreenRecordingGranted = actualScreen
+        isScreenRecordingGranted = actualScreen
         isAdHocSigned = RuntimeDiagnosticsSnapshot.inspectCodeSignature().isAdHoc
 
         let bgTimer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -291,8 +265,7 @@ final class PermissionsManager: ObservableObject {
         Self.cachedLiveTrustedState = actual
         applyAccessibilityCheck(actual)
         applyInputMonitoringCheck(actualInputMonitoringGranted)
-        ModuleRegistry.shared.screenOCR.refreshScreenPermission()
-        ModuleRegistry.shared.windowSwitcher.refreshScreenPermission()
+        refreshScreenRecording()
     }
 
     private func applyInputMonitoringCheck(_ actual: Bool) {
@@ -586,7 +559,7 @@ final class PermissionsManager: ObservableObject {
             UserDefaults.standard.removeObject(forKey: Self.pendingInputMonitoringReadyToastKey)
             MainWindowController.shared.show(destination: .shortcuts)
             HUDToast.shared.show(
-                title: "Input Monitoring granted — Caps Lock Hyper Key is ready",
+                title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )
@@ -598,9 +571,9 @@ final class PermissionsManager: ObservableObject {
             onReturnToAppRequested()
             return
         }
-        ModuleRegistry.shared.screenOCR.refreshScreenPermission()
+        refreshScreenRecording()
         let needsScreenOCR = ConfigManager.shared.config.screenOCR.enabled
-            && !ModuleRegistry.shared.screenOCR.screenRecordingGranted
+            && !isScreenRecordingGranted
 
         // Requests from a shortcut or the menu bar just get the toast; the Dashboard opens only
         // when the request started there.
@@ -609,13 +582,13 @@ final class PermissionsManager: ObservableObject {
         }
         if needsScreenOCR {
             HUDToast.shared.show(
-                title: "Step 1 complete: Accessibility granted — enable Screen Recording next",
+                title: "Accessibility allowed. Next, allow Screen Recording.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )
         } else {
             HUDToast.shared.show(
-                title: "Accessibility granted — Toolbox is ready",
+                title: "Accessibility allowed. Toolbox is ready.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )
@@ -903,73 +876,6 @@ final class PermissionsManager: ObservableObject {
         )
     }
 
-    static func openSystemSettings(primaryURL: URL, fallbackURL: URL) {
-        guard !isRunningInDiagnosticMode else { return }
-        if NSApp.isActive,
-           let settingsApp = NSWorkspace.shared.runningApplications.first(where: {
-               $0.bundleIdentifier == "com.apple.systempreferences" && !$0.isTerminated
-           }) {
-            NSApp.yieldActivation(to: settingsApp)
-        }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        NSWorkspace.shared.open(primaryURL, configuration: config) { _, error in
-            if error != nil {
-                DispatchQueue.main.async {
-                    NSWorkspace.shared.open(fallbackURL)
-                }
-            }
-        }
-    }
-
-    /// Detects whether macOS is currently displaying a TCC permission prompt window
-    /// (typically owned by `UserNotificationCenter`, `CoreServicesUIAgent`, or `universalAccessAuthWarn`).
-    static func hasSystemPermissionPromptWindow() -> Bool {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let promptOwners: Set<String> = [
-            "UserNotificationCenter",
-            "CoreServicesUIAgent",
-            "universalAccessAuthWarn"
-        ]
-        for window in info {
-            guard let owner = window[kCGWindowOwnerName as String] as? String,
-                  promptOwners.contains(owner) else {
-                continue
-            }
-            if let boundsDict = window[kCGWindowBounds as String] as? [String: Any],
-               let width = boundsDict["Width"] as? Double,
-               let height = boundsDict["Height"] as? Double,
-               width > 120 && height > 60 {
-                return true
-            }
-        }
-        return false
-    }
-
-    /// Detects whether System Settings is currently presenting a modal alert sheet
-    /// (such as macOS's "Quit & Reopen / Later" prompt after enabling Screen Recording).
-    static func hasSystemSettingsAlertSheet() -> Bool {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        var settingsWindowCount = 0
-        for window in info {
-            guard let owner = window[kCGWindowOwnerName as String] as? String,
-                  owner == "System Settings" || owner == "System Preferences" else {
-                continue
-            }
-            guard let boundsDict = window[kCGWindowBounds as String] as? [String: Any],
-                  let width = boundsDict["Width"] as? Double,
-                  let height = boundsDict["Height"] as? Double,
-                  width > 120 && height > 80 else {
-                continue
-            }
-            settingsWindowCount += 1
-            if width <= 520 && height <= 450 {
-                return true
-            }
-        }
-        return settingsWindowCount >= 2
-    }
-
     /// Clears any stale TCC entry (e.g. from an earlier unsigned dev build) and re-prompts cleanly.
     func resetAndRegrantAccessibility() {
         guard !isResettingAccessibility else { return }
@@ -1015,32 +921,6 @@ final class PermissionsManager: ObservableObject {
                 }
             }
         }
-    }
-
-    nonisolated private static func clearUniversalAccessWarningSuppression(
-        bundleID: String,
-        bundlePath: String,
-        executablePath: String
-    ) {
-        let domain = "com.apple.universalaccessAuthWarning" as CFString
-        let baseKeys = [bundleID, bundlePath, executablePath].filter { !$0.isEmpty }
-        var allKeys: [String] = []
-        for base in baseKeys {
-            allKeys.append(base)
-            for prefix in 0...4 {
-                allKeys.append("\(prefix)::\(base)")
-            }
-        }
-        for key in allKeys {
-            CFPreferencesSetValue(
-                key as CFString,
-                nil,
-                domain,
-                kCFPreferencesCurrentUser,
-                kCFPreferencesAnyHost
-            )
-        }
-        _ = CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     }
 
     // MARK: - Testing Helpers

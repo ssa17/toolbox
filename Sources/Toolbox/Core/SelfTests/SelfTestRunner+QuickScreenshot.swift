@@ -837,6 +837,7 @@ extension SelfTestRunner {
             registered.statusText(in: cfg, accessibilityGranted: false) == "Standby",
             "QuickScreenshot does not require Accessibility and must report Standby when enabled/not started"
         )
+        PermissionsManager.shared.setSimulatedScreenRecordingGranted(nil)
         cfg.general.appEnabled = false
         expect(registered.statusText(in: cfg, accessibilityGranted: true) == "Paused", "Paused status text mismatch")
 

@@ -130,7 +130,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "Quick Screenshot — \(Int(session.imagePixelSize.width)) × \(Int(session.imagePixelSize.height)) px"
+        win.title = "Quick Screenshot · \(Int(session.imagePixelSize.width)) × \(Int(session.imagePixelSize.height)) px"
         win.titlebarAppearsTransparent = true
         win.isMovableByWindowBackground = false
         win.minSize = NSSize(width: 820, height: 520)

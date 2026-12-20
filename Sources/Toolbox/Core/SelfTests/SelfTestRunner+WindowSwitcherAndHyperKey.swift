@@ -509,9 +509,10 @@ extension SelfTestRunner {
         )
 
         // Screen Recording request must remain isolated from ScreenOCRModule
+        PermissionsManager.shared.setSimulatedScreenRecordingGranted(nil)
         let prevOCRAwaiting = registry.screenOCR.isAwaitingScreenPermission
         testModule.requestScreenAccess()
-        if ScreenCapturePermission.isGranted {
+        if PermissionsManager.shared.isScreenRecordingGranted {
             expect(
                 testModule.screenRecordingGranted && !testModule.isAwaitingScreenPermission,
                 "requestScreenAccess should not await when Screen Recording is already granted"

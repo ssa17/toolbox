@@ -876,7 +876,7 @@ struct ImageCompressorConfig: Codable, Equatable, Sendable {
     var exactHeightPixels: Int = 720
     var exactMaintainAspect: Bool = true
     var allowUpscale: Bool = false
-    var targetSizeBytes: Int = 512 * 1024
+    var targetSizeBytes: Int = 500 * 1024
     var stripMetadata: Bool = true
     var keepIPTCCopyright: Bool = false
     var jpegAlphaBackground: ImageOpaqueBackground = .white
@@ -904,7 +904,7 @@ struct ImageCompressorConfig: Codable, Equatable, Sendable {
         exactHeightPixels = Self.clampedExactDimension(try c.decodeIfPresent(Int.self, forKey: .exactHeightPixels) ?? 720)
         exactMaintainAspect = try c.decodeIfPresent(Bool.self, forKey: .exactMaintainAspect) ?? true
         allowUpscale = try c.decodeIfPresent(Bool.self, forKey: .allowUpscale) ?? false
-        targetSizeBytes = Self.clampedTargetSizeBytes(try c.decodeIfPresent(Int.self, forKey: .targetSizeBytes) ?? (512 * 1024))
+        targetSizeBytes = Self.clampedTargetSizeBytes(try c.decodeIfPresent(Int.self, forKey: .targetSizeBytes) ?? (500 * 1024))
         stripMetadata = try c.decodeIfPresent(Bool.self, forKey: .stripMetadata) ?? true
         keepIPTCCopyright = try c.decodeIfPresent(Bool.self, forKey: .keepIPTCCopyright) ?? false
         jpegAlphaBackground = try c.decodeIfPresent(ImageOpaqueBackground.self, forKey: .jpegAlphaBackground) ?? .white

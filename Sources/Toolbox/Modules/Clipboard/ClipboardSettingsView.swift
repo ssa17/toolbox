@@ -4,12 +4,8 @@ import SwiftUI
 final class ClipboardSettingsUIState: ObservableObject {
     @Published var selectedTab: ClipboardSettingsTab
     @Published var showFineTuning: Bool
-    @Published var limitText: String = ""
     @Published var isCustomLimitSelected: Bool = false
-    @Published var pollMsText: String = ""
     @Published var isCustomPollSelected: Bool = false
-    @Published var widthText: String = ""
-    @Published var heightText: String = ""
     @Published var isCustomSizeSelected: Bool = false
     @Published var showClearConfirmation = false
     @Published var showClearImageConfirmation = false
@@ -25,13 +21,8 @@ final class ClipboardSettingsUIState: ObservableObject {
 struct ClipboardSettingsView: View {
     @ObservedObject var configManager = ConfigManager.shared
     @ObservedObject var permissions = PermissionsManager.shared
-    @ObservedObject var navState = MainWindowController.shared.navState
     @ObservedObject var module: ClipboardModule
     @StateObject var uiState: ClipboardSettingsUIState
-    @FocusState var isLimitFocused: Bool
-    @FocusState var isPollFocused: Bool
-    @FocusState var isWidthFocused: Bool
-    @FocusState var isHeightFocused: Bool
 
     init(
         module: ClipboardModule,
@@ -44,21 +35,13 @@ struct ClipboardSettingsView: View {
         )
     }
 
-    var readableAccent: Color {
-        ToolboxTheme.readableAccentText(for: module.accentColor)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ViewThatFits(in: .horizontal) {
-                settingsTabBar(showsIcons: true, showsLabels: true)
-                    .frame(minWidth: 460)
-                settingsTabBar(showsIcons: false, showsLabels: true)
-                    .frame(minWidth: 320)
-                settingsTabBar(showsIcons: true, showsLabels: false)
-            }
-
-            switch uiState.selectedTab {
+        ToolboxTabbedSettingsPage(
+            moduleID: module.id,
+            accentColor: module.accentColor,
+            selection: $uiState.selectedTab
+        ) { tab in
+            switch tab {
             case .general:
                 generalTab
             case .history:
@@ -71,33 +54,8 @@ struct ClipboardSettingsView: View {
         }
         .onAppear {
             syncDrafts()
-            applyPendingFocus(navState.pendingModuleFocus)
             module.refreshImageDiskUsage()
         }
-        .onChange(of: navState.pendingModuleFocus) { _, pending in
-            applyPendingFocus(pending)
-        }
-    }
-
-    func settingsTabBar(showsIcons: Bool, showsLabels: Bool) -> some View {
-        ToolboxSegmentedControl(
-            options: Array(ClipboardSettingsTab.allCases),
-            selection: $uiState.selectedTab,
-            accentColor: module.accentColor,
-            isFullWidth: true,
-            label: { showsLabels ? $0.label : "" },
-            symbol: showsIcons ? { $0.symbolName } : nil,
-            helpText: { $0.label }
-        )
-    }
-
-    func applyPendingFocus(_ pending: PendingModuleFocus?) {
-        guard let pending,
-              pending.moduleID == module.id,
-              let tab = ClipboardSettingsTab.tab(focusing: pending.anchor) else {
-            return
-        }
-        uiState.selectedTab = tab
     }
 
     func openTab(_ tab: ClipboardSettingsTab) {
@@ -106,15 +64,11 @@ struct ClipboardSettingsView: View {
         }
     }
 
-    /// Seeds the number fields and "Custom" selections from the saved config.
+    /// Seeds the "Custom" selections from the saved config.
     func syncDrafts() {
         let cfg = configManager.config.clipboard
-        uiState.limitText = String(cfg.maxItems)
         uiState.isCustomLimitSelected = !ClipboardHistorySizePresets.isPreset(cfg.maxItems)
-        uiState.pollMsText = String(cfg.pollIntervalMs)
         uiState.isCustomPollSelected = ClipboardPollSpeedPreset.matching(ms: cfg.pollIntervalMs) == .custom
-        uiState.widthText = String(cfg.popoverWidth)
-        uiState.heightText = String(cfg.popoverHeight)
         uiState.isCustomSizeSelected = ClipboardDropdownSizePreset.matching(
             width: cfg.popoverWidth,
             height: cfg.popoverHeight
@@ -145,7 +99,7 @@ struct ClipboardSettingsView: View {
                     color: module.accentColor
                 )
 
-                HyperKeyHintStrip(message: "Use Caps Lock as a Hyper Key instead of holding ⌃ ⌥ ⌘.")
+                HyperKeyHintStrip()
             }
             .id(ModuleFocusAnchor.shortcuts.rawValue)
 
@@ -195,7 +149,7 @@ struct ClipboardSettingsView: View {
             isOn: cfg.captureImages,
             onOpen: { openTab(.images) }
         ) {
-            settingsSwitch($configManager.config.clipboard.captureImages, label: "Capture copied images")
+            ToolboxSwitch("Capture copied images", isOn: $configManager.config.clipboard.captureImages, accentColor: module.accentColor)
                 .help("Capture copied images")
         } status: {
             Text(ClipboardSettingsSummary.images(cfg))
@@ -233,31 +187,20 @@ struct ClipboardSettingsView: View {
     func autoPasteQuickRow(cfg: ClipboardConfig) -> some View {
         let isOn = cfg.pasteAutomatically
         let needsAccess = isOn && !permissions.isAccessibilityGranted
-        let warningText = ToolboxTheme.readableAccentText(for: .orange)
-        let subtitle: String = {
+        let status: String = {
             if needsAccess { return "Needs Accessibility. Until then, clips are only copied." }
             return isOn ? "Pastes into the app you were using." : "Copies the clip so you can paste it yourself."
         }()
 
-        return HStack(spacing: 10) {
-            Image(systemName: "command")
-                .toolboxFont(.system(size: 11, weight: .bold))
-                .foregroundStyle(isOn ? readableAccent : .secondary)
-                .frame(width: 26, height: 26)
-                .background(isOn ? module.accentColor.opacity(0.16) : Color.primary.opacity(0.07), in: Circle())
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Paste automatically")
-                    .toolboxFont(.callout.weight(.medium))
-                Text(subtitle)
-                    .toolboxFont(.caption)
-                    .foregroundStyle(needsAccess ? warningText : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 8)
-
-            settingsSwitch(Binding(
+        return ToolboxCardQuickRow(
+            title: "Paste automatically",
+            status: status,
+            symbol: "command",
+            accentColor: module.accentColor,
+            isOn: isOn,
+            tone: needsAccess ? .permission : .normal
+        ) {
+            ToolboxSwitch("Paste automatically", isOn: Binding(
                 get: { configManager.config.clipboard.pasteAutomatically },
                 set: { newValue in
                     configManager.config.clipboard.pasteAutomatically = newValue
@@ -265,16 +208,8 @@ struct ClipboardSettingsView: View {
                         permissions.promptAndOpenSettings()
                     }
                 }
-            ), label: "Paste automatically")
+            ), accentColor: module.accentColor)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(isOn ? module.accentColor.opacity(0.30) : Color.primary.opacity(0.08), lineWidth: 1)
-        )
-        .animation(.easeInOut(duration: 0.16), value: isOn)
     }
 
     @ViewBuilder
@@ -304,11 +239,9 @@ struct ClipboardSettingsView: View {
             numberRow(
                 "Custom interval",
                 unit: "ms",
-                text: $uiState.pollMsText,
                 value: $configManager.config.clipboard.pollIntervalMs,
                 range: 100...5000,
-                step: 50,
-                isFocused: $isPollFocused
+                step: 50
             )
         }
     }
@@ -317,78 +250,24 @@ struct ClipboardSettingsView: View {
         if let ms = preset.intervalMs {
             uiState.isCustomPollSelected = false
             configManager.config.clipboard.pollIntervalMs = ms
-            uiState.pollMsText = String(ms)
         } else {
             uiState.isCustomPollSelected = true
-            uiState.pollMsText = String(configManager.config.clipboard.pollIntervalMs)
         }
     }
 
     // MARK: - Shared row helpers
-
-    func settingsSwitch(_ isOn: Binding<Bool>, label: String) -> some View {
-        Toggle(label, isOn: isOn)
-            .labelsHidden()
-            .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-            .accessibilityLabel(Text(label))
-            .pointerCursor()
-    }
 
     /// Number field + stepper row that commits on Return or when focus leaves, clamped to `range`.
     func numberRow(
         _ title: String,
         subtitle: String? = nil,
         unit: String,
-        text: Binding<String>,
         value: Binding<Int>,
         range: ClosedRange<Int>,
-        step: Int,
-        isFocused: FocusState<Bool>.Binding
+        step: Int
     ) -> some View {
-        SettingRow(title, subtitle: subtitle ?? "\(range.lowerBound)–\(range.upperBound) \(unit)") {
-            HStack(spacing: 6) {
-                TextField("", text: text)
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.center)
-                    .toolboxFont(.body.monospacedDigit())
-                    .frame(width: 68)
-                    .focused(isFocused)
-                    .onChange(of: text.wrappedValue, initial: false) { _, newValue in
-                        let digitsOnly = newValue.filter(\.isNumber)
-                        if digitsOnly != newValue {
-                            text.wrappedValue = digitsOnly
-                        }
-                    }
-                    .onSubmit {
-                        commitNumber(text: text, value: value, range: range)
-                    }
-                    .onChange(of: isFocused.wrappedValue, initial: false) { _, focused in
-                        if !focused {
-                            commitNumber(text: text, value: value, range: range)
-                        }
-                    }
-                    .onChange(of: value.wrappedValue, initial: false) { _, newValue in
-                        let desired = String(newValue)
-                        if text.wrappedValue != desired && !isFocused.wrappedValue {
-                            text.wrappedValue = desired
-                        }
-                    }
-                Stepper("", value: value, in: range, step: step)
-                    .labelsHidden()
-                    .pointerCursor()
-                Text(unit)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    func commitNumber(text: Binding<String>, value: Binding<Int>, range: ClosedRange<Int>) {
-        if let parsed = Int(text.wrappedValue) {
-            let clamped = min(max(parsed, range.lowerBound), range.upperBound)
-            value.wrappedValue = clamped
-            text.wrappedValue = String(clamped)
-        } else {
-            text.wrappedValue = String(value.wrappedValue)
+        SettingRow(title, subtitle: subtitle ?? ToolboxNumberField.rangeSubtitle(range, unit: unit)) {
+            ToolboxNumberField(title, value: value, in: range, step: step, unit: unit)
         }
     }
 }

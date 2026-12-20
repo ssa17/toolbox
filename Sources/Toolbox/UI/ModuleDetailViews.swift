@@ -26,6 +26,7 @@ struct ModuleDetailContainerView: View {
     @ObservedObject private var registry = ModuleRegistry.shared
     @ObservedObject private var aboutState = ModuleAboutState.shared
     @ObservedObject private var navState = MainWindowController.shared.navState
+    @StateObject private var errorState = ModuleLastErrorState()
 
     private var isEnabled: Bool {
         module.isEnabled(in: configManager.config)
@@ -36,13 +37,8 @@ struct ModuleDetailContainerView: View {
     }
 
     private var statusBadgeColor: Color {
-        let missingScreenPermission = (module as? ScreenOCRModule).map { configManager.config.screenOCR.enabled && !$0.screenRecordingGranted }
-            ?? (module as? QuickScreenshotModule).map { configManager.config.quickScreenshot.enabled && !$0.screenRecordingGranted }
-            ?? false
         if !isEnabled { return .secondary }
-        if !configManager.config.general.appEnabled { return .orange }
-        if module.requiresAccessibility && !permissions.isAccessibilityGranted { return .orange }
-        if missingScreenPermission { return .orange }
+        if module.needsAttention(in: configManager.config) { return .orange }
         if !module.supportsEnableToggle {
             if module is CleanLockModule {
                 return module.isRunning ? .red : .blue
@@ -109,13 +105,14 @@ struct ModuleDetailContainerView: View {
                                 get: { module.isEnabled(in: configManager.config) },
                                 set: { newVal in
                                     module.setEnabled(newVal, in: &configManager.config)
-                                    if newVal && module.requiresAccessibility && !permissions.isAccessibilityGranted {
-                                        permissions.promptAndOpenSettings()
+                                    if newVal && needsRequiredAccessibilityPrompt {
+                                        module.requestPermission(.accessibility)
                                     }
                                 }
                             ))
                             .labelsHidden()
                             .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
+                            .accessibilityLabel(Text("\(module.name) on or off"))
                             .pointerCursor()
                         }
                     }
@@ -214,88 +211,32 @@ struct ModuleDetailContainerView: View {
                 )
 
                 if !configManager.config.general.appEnabled && isEnabled {
-                    SectionCard(accentTint: .orange) {
-                        HStack(spacing: 14) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.orange.opacity(0.16))
-                                    .frame(width: 38, height: 38)
-                                Image(systemName: "pause.circle.fill")
-                                    .toolboxFont(.title3.weight(.semibold))
-                                    .foregroundStyle(.orange)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Toolbox is Paused")
-                                    .toolboxFont(.headline)
-                                Text("All background features are temporarily suspended. Resume Toolbox to reactivate this module.")
-                                    .toolboxFont(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .textSelection(.enabled)
-                            Spacer(minLength: 8)
-                            Button("Resume Toolbox") {
-                                configManager.config.general.appEnabled = true
-                            }
-                            .buttonStyle(.toolboxProminent(.orange))
-                            .fixedSize(horizontal: true, vertical: false)
-                            .pointerCursor()
-                        }
+                    ToolboxOffNotice(
+                        title: "Toolbox is paused",
+                        detail: "Features won't run until you resume.",
+                        accentColor: module.accentColor,
+                        symbol: "pause.fill",
+                        buttonTitle: "Resume"
+                    ) {
+                        configManager.config.general.appEnabled = true
                     }
                 }
 
-                if module.requiresAccessibility && !permissions.isAccessibilityGranted {
-                    SectionCard(accentTint: .orange) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .top, spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .fill(Color.orange.opacity(0.16))
-                                        .frame(width: 40, height: 40)
-                                    Image(systemName: "lock.shield")
-                                        .toolboxFont(.title3.weight(.semibold))
-                                        .foregroundStyle(.orange)
-                                }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 8) {
-                                        Text("Accessibility Required for This Module")
-                                            .toolboxFont(.headline)
-                                        if permissions.isAwaitingAccessibilityGrant {
-                                            StatusBadge(text: "Waiting…", color: .orange)
-                                        }
-                                    }
-                                    Text(module.accessibilityReason)
-                                        .toolboxFont(.callout)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .textSelection(.enabled)
-                            }
+                if ModulePermissionBanner.isVisible(for: module, in: configManager.config) {
+                    ModulePermissionBanner(module: module)
+                }
 
-                            HStack(spacing: 8) {
-                                Spacer(minLength: 0)
-                                if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
-                                    Button(permissions.isResettingAccessibility ? "Resetting…" : "Reset Permission") {
-                                        permissions.resetAndRegrantAccessibility()
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .disabled(permissions.isResettingAccessibility)
-                                    .pointerCursor(!permissions.isResettingAccessibility)
-                                }
-                                Button(permissions.isAwaitingAccessibilityGrant ? "Open Settings…" : "Grant Access…") {
-                                    permissions.promptAndOpenSettings()
-                                }
-                                .buttonStyle(.toolboxProminent(.orange))
-                                .pointerCursor()
-                            }
-                        }
-                    }
+                if let errorMessage = errorState.message,
+                   errorState.boundModuleID == module.id,
+                   !module.isMissingRequiredPermission(in: configManager.config) {
+                    ModuleErrorNotice(message: errorMessage)
                 }
 
                 module.makeSettingsView()
             }
             .padding(22)
             .onAppear {
+                errorState.bind(to: module)
                 handlePendingFocusIfNeeded(scrollProxy: scrollProxy)
             }
             .onChange(of: navState.pendingModuleFocus) { _, _ in
@@ -303,6 +244,12 @@ struct ModuleDetailContainerView: View {
             }
         }
         .id(module.id)
+    }
+
+    /// Turning the feature on while a required Accessibility grant is missing asks for it.
+    private var needsRequiredAccessibilityPrompt: Bool {
+        module.missingPermissionNeeds(in: configManager.config)
+            .contains { $0.kind == .accessibility && $0.importance == .required }
     }
 
     private func handlePendingFocusIfNeeded(scrollProxy: ScrollViewProxy) {
@@ -323,64 +270,6 @@ struct ModuleDetailContainerView: View {
                     navState.pendingModuleFocus = nil
                 }
             }
-        }
-    }
-}
-
-/// Prominent, separated first item for feature pages whose global hotkey
-/// enables or disables the feature. Sits above every other setting so the
-/// enable/disable binding is the first thing on the page.
-struct FeatureToggleShortcutCard<Content: View>: View {
-    let accentColor: Color
-    let title: String
-    let subtitle: String
-    var highlightKey: String? = nil
-    var showHyperKeyHint: Bool = true
-    let content: () -> Content
-
-    @ObservedObject private var configManager = ConfigManager.shared
-
-    var body: some View {
-        let card = SectionCard(accentTint: accentColor) {
-            SettingRowLayout(spacing: 14, verticalSpacing: 12, minLabelWidth: 180) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(accentColor.opacity(0.18))
-                            .frame(width: 36, height: 36)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .strokeBorder(accentColor.opacity(0.28), lineWidth: 1)
-                            )
-                        Image(systemName: "power")
-                            .toolboxFont(.callout.weight(.semibold))
-                            .foregroundStyle(ToolboxTheme.readableAccentText(for: accentColor))
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .toolboxFont(.headline)
-                            .textSelection(.enabled)
-                        Text(subtitle)
-                            .toolboxFont(.callout)
-                            .foregroundStyle(Color.primary.opacity(0.72))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                content()
-            }
-
-            if showHyperKeyHint && !configManager.config.hyperKey.enabled {
-                HyperKeyHintStrip()
-            }
-        }
-        .id(ModuleFocusAnchor.shortcuts.rawValue)
-
-        if let highlightKey {
-            card.toolboxSectionAnchorHighlight(key: highlightKey, color: accentColor)
-        } else {
-            card
         }
     }
 }

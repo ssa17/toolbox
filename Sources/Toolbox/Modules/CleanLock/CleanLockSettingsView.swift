@@ -1,166 +1,164 @@
 import SwiftUI
 
+@MainActor
+final class CleanLockSettingsUIState: ObservableObject {
+    @Published var showOtherWays: Bool
+
+    init(showOtherWays: Bool = false) {
+        self.showOtherWays = showOtherWays
+    }
+}
+
+/// Keyboard Lock settings: one "Lock" section with the Lock button, the duration chips,
+/// the mouse switch and a visible safety line, then the other unlock methods folded away.
 struct CleanLockSettingsView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
     @ObservedObject var module: CleanLockModule
+    @StateObject private var uiState: CleanLockSettingsUIState
 
-    private let durationPresets: [(Int, String)] = [
-        (15, "15s"),
-        (30, "30s"),
-        (60, "1m"),
-        (120, "2m"),
-        (180, "3m"),
-        (300, "5m")
-    ]
-
-    private var clampedDurationSeconds: Int {
-        CleanLockConfig.clampedDuration(configManager.config.cleanLock.durationSeconds)
+    init(module: CleanLockModule, showOtherWays: Bool = false) {
+        self.module = module
+        _uiState = StateObject(wrappedValue: CleanLockSettingsUIState(showOtherWays: showOtherWays))
     }
 
-    private var hasCustomDuration: Bool {
-        !durationPresets.contains(where: { $0.0 == clampedDurationSeconds })
+    private var actionState: CleanLockActionState {
+        CleanLockActionState.resolve(
+            appEnabled: configManager.config.general.appEnabled,
+            accessibilityGranted: permissions.isAccessibilityGranted,
+            isLocked: module.isLocked,
+            remainingSeconds: module.remainingSeconds
+        )
     }
 
-    private var canStartLock: Bool {
-        configManager.config.general.appEnabled && permissions.isAccessibilityGranted
-    }
-
-    private var formattedDurationLabel: String {
-        let secs = clampedDurationSeconds
-        return secs >= 60 && secs % 60 == 0 ? "\(secs / 60)m" : "\(secs)s"
-    }
-
-    private var formattedDurationButtonLabel: String {
-        if module.isLocked {
-            return "Unlock Now (\(module.remainingSeconds)s)"
-        }
-        return configManager.config.cleanLock.lockMouseAndTrackpad
-            ? "Lock Input (\(formattedDurationLabel))"
-            : "Lock Keyboard (\(formattedDurationLabel))"
-    }
-
-    private var lockActionSubtitle: String {
-        if module.isLocked {
-            return "Hold ⌃ ⌥ ⌘ Esc for 3s to unlock early, or wait for the countdown."
-        }
-        if !configManager.config.general.appEnabled {
-            return "Resume Toolbox in the top bar before starting a lock session."
-        }
-        if !permissions.isAccessibilityGranted {
-            return "Grant Accessibility permission above to enable Keyboard Lock."
-        }
-        return "Displays a large center-screen countdown and blocks accidental keypresses while dusting."
+    private var durationSelection: Binding<Int> {
+        Binding(
+            get: { CleanLockConfig.clampedDuration(configManager.config.cleanLock.durationSeconds) },
+            set: { configManager.config.cleanLock.durationSeconds = CleanLockConfig.clampedDuration($0) }
+        )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            FeatureSection(
-                "Lock Controls",
-                subtitle: "Choose a duration and start a timed keyboard & trackpad lock."
-            ) {
+        let cfg = configManager.config.cleanLock
+        let state = actionState
+
+        VStack(alignment: .leading, spacing: 18) {
+            FeatureSection("Lock") {
                 SettingRow(
-                    module.isLocked ? "Keyboard Lock is active" : "Ready to lock input",
-                    subtitle: lockActionSubtitle
+                    CleanLockSettingsSummary.statusTitle(state: state, lockMouseAndTrackpad: cfg.lockMouseAndTrackpad),
+                    subtitle: CleanLockSettingsSummary.statusDetail(state: state, lockMouseAndTrackpad: cfg.lockMouseAndTrackpad)
                 ) {
-                    let isActionAllowed = module.isLocked || canStartLock
-                    Button {
-                        if module.isLocked {
-                            module.unlock(reason: .killSwitchHeld)
-                        } else {
-                            _ = module.lock()
-                        }
-                    } label: {
-                        Label(
-                            formattedDurationButtonLabel,
-                            systemImage: module.isLocked ? "lock.open.fill" : "lock.fill"
-                        )
-                        .toolboxFont(.callout.weight(.semibold))
-                    }
-                    .buttonStyle(.toolboxProminent(.red))
-                    .controlSize(.large)
-                    .disabled(!isActionAllowed)
-                    .help(
-                        isActionAllowed
-                            ? "Start or end the cleaning lock session"
-                            : (!configManager.config.general.appEnabled
-                                ? "Resume Toolbox first to use Keyboard Lock"
-                                : "Grant Accessibility permission first to use Keyboard Lock")
+                    lockButton(state: state, durationSeconds: cfg.durationSeconds)
+                }
+
+                Divider()
+
+                SettingRow("Unlocks after", subtitle: CleanLockSettingsSummary.durationSubtitle) {
+                    ToolboxChipPicker(
+                        "Unlocks after",
+                        selection: durationSelection,
+                        options: CleanLockSettingsSummary.durationChipValues(for: cfg.durationSeconds).map {
+                            ToolboxChipOption(
+                                CleanLockSettingsSummary.durationChipLabel($0),
+                                value: $0,
+                                help: "Unlock after \(CleanLockSettingsSummary.durationPhrase($0))"
+                            )
+                        },
+                        accentColor: module.accentColor
                     )
-                    .pointerCursor(isActionAllowed)
                 }
 
                 Divider()
 
-                SettingRow(
-                    "Lock duration",
-                    subtitle: "Bounded timer (10s to 5m) so input always restores automatically."
-                ) {
-                    HStack(spacing: 6) {
-                        ForEach(durationPresets, id: \.0) { seconds, label in
-                            let isSelected = clampedDurationSeconds == seconds
-                            ToolboxPresetChip(
-                                label: label,
-                                isSelected: isSelected,
-                                accentColor: module.accentColor
-                            ) {
-                                configManager.config.cleanLock.durationSeconds = seconds
-                            }
-                        }
-                        if hasCustomDuration {
-                            ToolboxPresetChip(
-                                label: formattedDurationLabel,
-                                isSelected: true,
-                                accentColor: module.accentColor
-                            ) {}
-                        }
-                    }
+                SettingRow("Also lock mouse and trackpad", subtitle: "Blocks clicks and scrolling. The pointer still moves.") {
+                    ToolboxSwitch(
+                        "Also lock mouse and trackpad",
+                        isOn: $configManager.config.cleanLock.lockMouseAndTrackpad,
+                        accentColor: module.accentColor
+                    )
                 }
 
                 Divider()
 
-                SettingRow(
-                    "Also lock mouse & trackpad clicks",
-                    subtitle: "Blocks clicks and scrolling while keeping the cursor visible."
-                ) {
-                    Toggle("", isOn: $configManager.config.cleanLock.lockMouseAndTrackpad)
-                        .labelsHidden()
-                        .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                        .pointerCursor()
-                }
+                safetyLine
             }
 
-            FeatureCardGridSection(
-                "How Release Works",
-                subtitle: "Multiple independent safety layers ensure you can never get trapped."
+            ToolboxDisclosureCard(
+                title: CleanLockSettingsSummary.otherWaysTitle,
+                summary: CleanLockSettingsSummary.otherWaysSummary,
+                symbol: "lock.open",
+                accentColor: module.accentColor,
+                isExpanded: $uiState.showOtherWays
             ) {
-                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                    GridRow {
-                        InfoFeatureCard(
-                            title: "Auto Countdown",
-                            subtitle: "Restores full keyboard and trackpad input automatically at 0.",
-                            symbolName: "timer",
-                            accentColor: .red
-                        )
-
-                        InfoFeatureCard(
-                            title: "Emergency Kill Switch",
-                            subtitle: "Hold continuously for 3 seconds to unlock early.",
-                            symbolName: "key.fill",
-                            accentColor: .orange
-                        ) {
-                            ShortcutPill(tokens: ["⌃", "⌥", "⌘", "Esc"])
-                        }
-
-                        InfoFeatureCard(
-                            title: "OS & Hardware Safety",
-                            subtitle: "Touch ID, Lock Screen (⌃ ⌘ Q), or quitting Toolbox unlocks input immediately.",
-                            symbolName: "checkmark.shield.fill",
-                            accentColor: .blue
-                        )
+                ForEach(Array(CleanLockSettingsSummary.unlockMethods.enumerated()), id: \.element.id) { index, method in
+                    if index > 0 {
+                        Divider()
+                            .opacity(0.55)
                     }
+                    unlockMethodRow(method)
                 }
             }
         }
+    }
+
+    // MARK: - Parts
+
+    private func lockButton(state: CleanLockActionState, durationSeconds: Int) -> some View {
+        Button {
+            if module.isLocked {
+                module.unlock(reason: .killSwitchHeld)
+            } else {
+                _ = module.lock()
+            }
+        } label: {
+            Label(
+                CleanLockSettingsSummary.buttonTitle(state: state, durationSeconds: durationSeconds),
+                systemImage: CleanLockSettingsSummary.buttonSymbol(state: state)
+            )
+            .toolboxFont(.callout.weight(.semibold))
+        }
+        .buttonStyle(.toolboxProminent(.red))
+        .controlSize(.large)
+        .disabled(!state.isActionAllowed)
+        .help(CleanLockSettingsSummary.buttonHelp(state: state))
+        .pointerCursor(state.isActionAllowed)
+    }
+
+    private var safetyLine: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.shield")
+                .toolboxFont(.callout.weight(.semibold))
+                .foregroundStyle(ToolboxTheme.readableAccentText(for: ToolboxTheme.accentBlue))
+            Text(CleanLockSettingsSummary.safetyLine)
+                .toolboxFont(.callout)
+                .foregroundStyle(Color.primary.opacity(0.8))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func unlockMethodRow(_ method: CleanLockUnlockMethod) -> some View {
+        HStack(alignment: .center, spacing: 11) {
+            Image(systemName: method.symbolName)
+                .toolboxFont(.system(size: 11, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .background(Color.primary.opacity(0.07), in: Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(method.title)
+                    .toolboxFont(.callout.weight(.medium))
+                Text(method.detail)
+                    .toolboxFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            if !method.keys.isEmpty {
+                ShortcutPill(tokens: method.keys)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

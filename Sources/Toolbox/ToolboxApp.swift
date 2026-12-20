@@ -132,13 +132,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 permissions.presentOnboardingModal()
             } else if didReopenAfterScreenGrant && !PermissionsManager.isRunningInDiagnosticMode {
                 HUDToast.shared.show(
-                    title: "Screen Recording granted — Screen OCR is ready",
+                    title: "Screen Recording allowed. Screen OCR is ready.",
                     symbol: "checkmark.shield.fill",
                     tint: .green
                 )
             } else if didReopenAfterInputGrant && !PermissionsManager.isRunningInDiagnosticMode {
                 HUDToast.shared.show(
-                    title: "Input Monitoring granted — Caps Lock Hyper Key is ready",
+                    title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                     symbol: "checkmark.shield.fill",
                     tint: .green
                 )
@@ -146,14 +146,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             if didReopenAfterScreenGrant && !PermissionsManager.isRunningInDiagnosticMode {
                 HUDToast.shared.show(
-                    title: "Screen Recording granted — Screen OCR is ready",
+                    title: "Screen Recording allowed. Screen OCR is ready.",
                     symbol: "checkmark.shield.fill",
                     tint: .green
                 )
             }
             if didReopenAfterInputGrant && !PermissionsManager.isRunningInDiagnosticMode {
                 HUDToast.shared.show(
-                    title: "Input Monitoring granted — Caps Lock Hyper Key is ready",
+                    title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                     symbol: "checkmark.shield.fill",
                     tint: .green
                 )

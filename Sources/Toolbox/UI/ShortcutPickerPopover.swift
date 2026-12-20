@@ -70,6 +70,10 @@ struct ShortcutPickerPopover: View {
     var registrationKey: String? = nil
     var accentColor: Color = ToolboxTheme.accentBlue
     var showConflictWarnings: Bool = true
+    /// Asks for a second click on a taken combo (see `ShortcutConflictGate`).
+    var checksConflicts: Bool = true
+    /// The field edits an unsaved draft (see `KeyCapShortcutRecorder.editsDraft`).
+    var editsDraft: Bool = false
     let onChange: (ShortcutSpec) -> Void
     let onStartRecording: () -> Void
     let onDismiss: () -> Void
@@ -77,6 +81,7 @@ struct ShortcutPickerPopover: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var hotKeyManager = HotKeyManager.shared
     @StateObject private var state = ShortcutPickerPopoverState()
+    @StateObject private var confirmation = ShortcutClickConfirmation()
 
     private var readableAccent: Color {
         ToolboxTheme.readableAccentText(for: accentColor)
@@ -101,11 +106,14 @@ struct ShortcutPickerPopover: View {
 
             keyGridSection(usageMap: usageMap)
 
-            if showConflictWarnings && !shortcut.isEmpty {
+            if let pickPrompt = confirmation.message {
+                ShortcutConflictNotice(message: pickPrompt)
+            } else if showConflictWarnings && !shortcut.isEmpty {
                 ShortcutConflictStatusView(
                     shortcut: shortcut,
                     sourceID: sourceID,
                     registrationKey: registrationKey,
+                    editsDraft: editsDraft,
                     onAssignHere: { onChange(shortcut) }
                 )
             }
@@ -125,6 +133,7 @@ struct ShortcutPickerPopover: View {
             state.selectedChord = ShortcutPickerCatalog.preferredInitialChord(for: shortcut)
         }
         .onChange(of: shortcut) { _, next in
+            confirmation.reset()
             let level = ShortcutModifierLevel.level(for: next.modifiers)
             if level == .basic || level == .advanced {
                 state.selectedChord = level
@@ -173,7 +182,7 @@ struct ShortcutPickerPopover: View {
             }
 
             if !shortcut.isEmpty && currentLevel == .custom {
-                Text("Custom modifiers active (\(shortcut.modifiers.map(\.symbol).joined(separator: " "))) — pick Basic or Advanced to switch.")
+                Text("Custom modifiers active (\(shortcut.modifiers.map(\.symbol).joined(separator: " "))). Pick Basic or Advanced to switch.")
                     .toolboxFont(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -188,11 +197,16 @@ struct ShortcutPickerPopover: View {
         subtitle: String
     ) -> some View {
         let isSelected = state.selectedChord == level
+        let isPending = !shortcut.isEmpty
+            && confirmation.pending == ShortcutSpec(key: shortcut.key, modifiers: level.modifiers)
 
         return Button {
+            // Always switch the grid layer, so a taken combo here doesn't stop browsing its keys.
             state.selectedChord = level
-            if !shortcut.isEmpty {
-                onChange(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
+            if shortcut.isEmpty {
+                confirmation.reset()
+            } else {
+                pick(ShortcutSpec(key: shortcut.key, modifiers: level.modifiers))
             }
         } label: {
             VStack(alignment: .leading, spacing: 5) {
@@ -225,8 +239,10 @@ struct ShortcutPickerPopover: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(
-                        isSelected ? readableAccent.opacity(0.65) : Color.primary.opacity(0.12),
-                        lineWidth: isSelected ? 1.15 : 0.75
+                        isPending
+                            ? Color.orange.opacity(0.85)
+                            : (isSelected ? readableAccent.opacity(0.65) : Color.primary.opacity(0.12)),
+                        lineWidth: isSelected || isPending ? 1.15 : 0.75
                     )
             )
             .menuRowHover(cornerRadius: 8, fillOpacity: isSelected ? 0 : 0.05, borderOpacity: isSelected ? 0 : 0.14)
@@ -310,13 +326,14 @@ struct ShortcutPickerPopover: View {
             && shortcut.key == key
             && Set(shortcut.modifiers) == Set(state.selectedChord.modifiers)
         let candidate = ShortcutSpec(key: key, modifiers: state.selectedChord.modifiers)
+        let isPending = !isSelected && confirmation.pending == candidate
 
         let helpText: String = {
             switch usage {
             case .inApp(let owner):
-                return "\(candidate.displayString) — In use by \(owner)"
+                return "\(candidate.displayString): in use by \(owner)"
             case .system(let sys):
-                return "\(candidate.displayString) — macOS: \(sys)"
+                return "\(candidate.displayString): used by macOS (\(sys))"
             case nil:
                 return candidate.displayString
             }
@@ -331,7 +348,7 @@ struct ShortcutPickerPopover: View {
         }()
 
         return Button {
-            onChange(candidate)
+            pick(candidate)
         } label: {
             Text(label)
                 .toolboxFont(.system(size: 11, weight: isSelected ? .bold : .semibold, design: .rounded))
@@ -346,8 +363,10 @@ struct ShortcutPickerPopover: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .strokeBorder(
-                            isSelected ? readableAccent.opacity(0.75) : Color.primary.opacity(0.13),
-                            lineWidth: isSelected ? 1.15 : 0.65
+                            isPending
+                                ? Color.orange.opacity(0.85)
+                                : (isSelected ? readableAccent.opacity(0.75) : Color.primary.opacity(0.13)),
+                            lineWidth: isSelected || isPending ? 1.15 : 0.65
                         )
                 )
                 .overlay(alignment: .topTrailing) {
@@ -417,7 +436,7 @@ struct ShortcutPickerPopover: View {
 
             if let defaultShortcut, !defaultShortcut.isEmpty, shortcut != defaultShortcut {
                 Button("Reset") {
-                    onChange(defaultShortcut)
+                    pick(defaultShortcut)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -428,6 +447,7 @@ struct ShortcutPickerPopover: View {
 
             if !shortcut.isEmpty {
                 Button("Clear") {
+                    confirmation.reset()
                     onChange(.none)
                 }
                 .buttonStyle(.bordered)
@@ -436,5 +456,18 @@ struct ShortcutPickerPopover: View {
                 .pointerCursor()
             }
         }
+    }
+
+    /// Saves a clicked combo; a taken one needs a second click (`ShortcutConflictGate`).
+    private func pick(_ candidate: ShortcutSpec) {
+        guard candidate != shortcut else {
+            confirmation.reset()
+            return
+        }
+        if checksConflicts,
+           !confirmation.confirmPick(candidate, sourceID: sourceID, editsDraft: editsDraft) {
+            return
+        }
+        onChange(candidate)
     }
 }
