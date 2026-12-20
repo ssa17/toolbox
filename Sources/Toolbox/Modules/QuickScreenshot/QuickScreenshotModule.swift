@@ -9,8 +9,8 @@ import SwiftUI
 final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
     let id = "quick_screenshot"
     let name = "Quick Screenshot"
-    let tagline = "Capture any area or window into a fast floating editor to annotate, redact secrets, copy to clipboard, or share."
-    let aboutSummary = "Invokes macOS's interactive area/window capture, opens a native-resolution Quick Editor with per-tool remembered styles, arrows, shapes, spotlights, step badges, Beautify backdrops, Pin on Screen, and irreversible Pixelate, Blur, Solid, or Smart Erase redactions, plus on-device Vision Auto-Redact for API keys and PII."
+    let tagline = "Capture, mark up, and redact screenshots fast."
+    let aboutSummary = "Invokes macOS's interactive area/window capture, opens a native-resolution Quick Editor with per-tool remembered styles, arrows, shapes, spotlights, step badges, Beautify backdrops, Pin on Screen, and irreversible Pixelate, Blur, Solid, or Smart Erase redactions, plus on-device Vision Auto-Redact for API keys and PII. Copy the result to the clipboard, save it, or share it, or skip the editor and copy each capture straight away."
     let featureTips = [
         "Press your shortcut (default ⌃ ⌥ ⌘ 5) and drag an area, or press Space to snap a window; Esc cancels cleanly.",
         "Each tool keeps its own color, size, and style defaults across captures. Use Pixelate, Blur, Solid, or Smart Erase to redact, or toggle Beautify (B) and Pin on Screen (⌘P).",
@@ -311,7 +311,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             if !screenRecordingGranted {
                 if config.showToast {
                     HUDToast.shared.show(
-                        title: "Capture looks black — check Screen Recording permission",
+                        title: "Capture looks black. Check Screen Recording.",
                         symbol: "record.circle.badge.exclamationmark",
                         tint: .orange
                     )

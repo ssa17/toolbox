@@ -105,7 +105,7 @@ extension QuickScreenshotModule {
                 MainWindowController.shared.show(destination: nil)
             }
             HUDToast.shared.show(
-                title: "Screen Recording granted — Quick Screenshot is ready",
+                title: "Screen Recording granted. Quick Screenshot is ready.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )
