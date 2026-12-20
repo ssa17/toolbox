@@ -267,6 +267,13 @@ struct GeneralConfig: Codable, Equatable, Sendable {
     var appIconInlayStyle: AppIconInlayStyle = .gold
     var appIconFollowsAppearance: Bool = false
     var menuBarIconStyle: MenuBarIconStyle = .gearSpanner
+    /// How toasts look and where they appear (Settings › Toasts).
+    var toastStyle: HUDToastStyle = HUDToastStyle.defaultStyle
+    var toastPlacement: HUDToastPlacement = HUDToastPlacement.defaultPlacement
+    /// What the Island style does on screens without a notch.
+    var toastIslandWithoutNotch: HUDToastIslandFallback = HUDToastIslandFallback.defaultFallback
+    /// Show each toast on every connected display instead of the working one only.
+    var toastAllDisplays: Bool = true
     /// The Caps Lock Hyper Key tip on feature pages was dismissed. UI-only: ignored by
     /// `ToolboxConfig.runtimeBehaviorEquals`, so dismissing it never restarts features.
     var hyperKeyTipDismissed: Bool = false
@@ -319,6 +326,14 @@ struct GeneralConfig: Codable, Equatable, Sendable {
             menuBarIconStyle = .gearSpanner
         }
         hyperKeyTipDismissed = try c.decodeIfPresent(Bool.self, forKey: .hyperKeyTipDismissed) ?? false
+        // Unknown values (a removed candidate style) fall back to the defaults.
+        toastStyle = (try? c.decodeIfPresent(String.self, forKey: .toastStyle))
+            .flatMap { $0 }.flatMap(HUDToastStyle.init(rawValue:)) ?? HUDToastStyle.defaultStyle
+        toastPlacement = (try? c.decodeIfPresent(String.self, forKey: .toastPlacement))
+            .flatMap { $0 }.flatMap(HUDToastPlacement.init(rawValue:)) ?? HUDToastPlacement.defaultPlacement
+        toastIslandWithoutNotch = (try? c.decodeIfPresent(String.self, forKey: .toastIslandWithoutNotch))
+            .flatMap { $0 }.flatMap(HUDToastIslandFallback.init(rawValue:)) ?? HUDToastIslandFallback.defaultFallback
+        toastAllDisplays = try c.decodeIfPresent(Bool.self, forKey: .toastAllDisplays) ?? true
     }
 
     func normalizedMenuBarModuleOrder(allModuleIDs: [String] = GeneralConfig.defaultMenuBarModuleOrder) -> [String] {

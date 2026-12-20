@@ -8,10 +8,58 @@ extension SnapshotRunner {
         let registry = ModuleRegistry.shared
 
         DeveloperModeManager.shared.unlock()
+        DeveloperSidebarState.shared.setAll(expanded: false)
+
+        // The toast design lab and style gallery, at the shipping defaults.
+        saveViewSnapshot(
+            ScrollView { DeveloperToastLabView().padding(20) }
+                .frame(width: 720)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .toolboxDarkAppearance(),
+            size: NSSize(width: 720, height: 3060),
+            to: outURL.appendingPathComponent("developer_toast_lab.png")
+        )
+        // Settings › Toasts, collapsed as people see it (defaults, no overrides).
+        saveViewSnapshot(
+            ScrollView { SettingsToastsSection().padding(20) }
+                .frame(width: 720)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .toolboxDarkAppearance(),
+            size: NSSize(width: 720, height: 200),
+            to: outURL.appendingPathComponent("settings_toasts_collapsed.png")
+        )
+        // Toasts expanded, to check every style and option.
+        saveViewSnapshot(
+            ScrollView { SettingsToastsSection(initiallyExpanded: true).padding(20) }
+                .frame(width: 720)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .toolboxDarkAppearance(),
+            size: NSSize(width: 720, height: 640),
+            to: outURL.appendingPathComponent("settings_toasts.png")
+        )
+
+        // The Developer sidebar on its own: Interface open (it holds the selection), the
+        // rest collapsed, with a simulation badge riding on the collapsed Updates group.
+        let navSidebar = NavigationState()
+        navSidebar.selection = .developer(.toasts)
+        DeveloperSidebarState.shared.reveal(.toasts)
+        DeveloperSidebarState.shared.toggle(.diagnostics)
+        saveViewSnapshot(
+            DeveloperSidebarSection(navState: navSidebar)
+                .padding(12)
+                .frame(width: 260)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .toolboxDarkAppearance(),
+            size: NSSize(width: 260, height: 640),
+            to: outURL.appendingPathComponent("developer_sidebar.png")
+        )
+        DeveloperSidebarState.shared.setAll(expanded: false)
+
         UpdateManager.shared.applySimulationPreset(.updateAvailable, version: "1.2.0", sizeBytes: 3_565_158)
 
         let navDevUpdates = NavigationState()
-        navDevUpdates.selection = .developer(.updates)
+        navDevUpdates.selection = .developer(.updateState)
         navDevUpdates.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevUpdates),
@@ -20,12 +68,12 @@ extension SnapshotRunner {
         )
 
         let navDevUI = NavigationState()
-        navDevUI.selection = .developer(.uiAndModules)
+        navDevUI.selection = .developer(.toasts)
         navDevUI.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevUI),
             size: NSSize(width: 940, height: 820),
-            to: outURL.appendingPathComponent("developer_ui_modules.png")
+            to: outURL.appendingPathComponent("developer_toasts.png")
         )
 
         let permissions = PermissionsManager.shared
@@ -43,7 +91,7 @@ extension SnapshotRunner {
 
         registry.callControls.applyDeveloperSimulationPreset(.zoomCall)
         let navDevCallControls = NavigationState()
-        navDevCallControls.selection = .developer(.callControls)
+        navDevCallControls.selection = .developer(.callSimulation)
         navDevCallControls.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevCallControls),
@@ -57,7 +105,7 @@ extension SnapshotRunner {
         DeveloperEventLog.shared.record(.dock, "Handled dock click on Safari", detail: "mode: hide_app · wasFrontmost: true")
         DeveloperEventLog.shared.record(.updates, "Applied update preset: Update Available", detail: "version: 1.2.0")
         let navDevEvents = NavigationState()
-        navDevEvents.selection = .developer(.eventsAndTaps)
+        navDevEvents.selection = .developer(.eventLog)
         navDevEvents.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevEvents),
@@ -92,7 +140,7 @@ extension SnapshotRunner {
             note: "812x504 px · near-black 2.4% · 0 observation(s) · still empty"
         )
         let navDevOCR = NavigationState()
-        navDevOCR.selection = .developer(.screenOCR)
+        navDevOCR.selection = .developer(.ocrPipeline)
         navDevOCR.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevOCR),
@@ -104,7 +152,7 @@ extension SnapshotRunner {
 
         ConfigCheckpointStore.shared.saveCheckpoint()
         let navDevHotKeys = NavigationState()
-        navDevHotKeys.selection = .developer(.hotKeysAndConfig)
+        navDevHotKeys.selection = .developer(.hotKeys)
         navDevHotKeys.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevHotKeys),
@@ -116,7 +164,7 @@ extension SnapshotRunner {
 
         DeveloperHealthCheckRunner.shared.runAllChecks()
         let navDevChecks = NavigationState()
-        navDevChecks.selection = .developer(.checksAndDiagnostics)
+        navDevChecks.selection = .developer(.healthChecks)
         navDevChecks.isSidebarVisible = true
         saveViewSnapshot(
             MainWindowController.makeRootView(navState: navDevChecks),

@@ -116,7 +116,7 @@ final class FinderEnhancerModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Cut \(itemCount) \(noun). Press ⌘ V to move.",
                     symbol: "scissors",
-                    tint: .blue
+                    tone: .info
                 )
             }
         }

@@ -259,7 +259,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Screen Recording permission is required",
                 symbol: "record.circle",
-                tint: .toolboxPermission
+                tone: .permission
             )
             return
         }
@@ -305,7 +305,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Could not start screen capture",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
     }
@@ -348,7 +348,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Screen capture failed (exit \(exitCode))",
                         symbol: "exclamationmark.triangle.fill",
-                        tint: .toolboxWarning
+                        tone: .warning
                     )
                 }
             }
@@ -372,7 +372,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: outcome.failureMessage ?? "Could not read captured region",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
             return
@@ -499,13 +499,18 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                     title = "Recognition failed. See Developer Tools → Screen OCR."
                     symbol = "exclamationmark.triangle.fill"
                 } else if result.looksBlank {
-                    title = "Selection looks black. Check Screen Recording access."
+                    title = "Selection looks black. Check Screen Recording."
                     symbol = "record.circle.badge.exclamationmark"
                 } else {
                     title = "No text found in selection"
                     symbol = "text.viewfinder"
                 }
-                HUDToast.shared.show(title: title, symbol: symbol, tint: result.looksBlank ? .toolboxPermission : .toolboxWarning)
+                HUDToast.shared.show(
+                    title: title,
+                    symbol: symbol,
+                    tone: result.looksBlank ? .permission : .warning,
+                    action: result.looksBlank ? .turnOn(.screenRecording) : nil
+                )
             }
             return
         }
@@ -520,7 +525,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: result.toastSummary,
                 symbol: result.qrPayloads.isEmpty ? "text.viewfinder" : "qrcode",
-                tint: .mint
+                tone: .accent(.mint)
             )
         }
 
@@ -552,7 +557,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
         HUDToast.shared.showLoading(
             title: "Recognizing text…",
             subtitle: nil,
-            tint: .mint,
+            tone: .accent(.mint),
             maxDuration: 60
         )
         let upgrade: () -> Void = { [weak self] in
@@ -561,7 +566,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.showLoading(
                 title: "Still recognizing…",
                 subtitle: "First run can take a moment",
-                tint: .mint,
+                tone: .accent(.mint),
                 maxDuration: 60
             )
         }
@@ -614,7 +619,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Copied to clipboard",
                 symbol: "doc.on.clipboard",
-                tint: .mint
+                tone: .accent(.mint)
             )
         }
     }

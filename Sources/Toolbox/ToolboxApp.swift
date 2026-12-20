@@ -134,13 +134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 HUDToast.shared.show(
                     title: "Screen Recording allowed. Screen OCR is ready.",
                     symbol: "checkmark.shield.fill",
-                    tint: .green
+                    tone: .success
                 )
             } else if didReopenAfterInputGrant && !PermissionsManager.isRunningInDiagnosticMode {
                 HUDToast.shared.show(
                     title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                     symbol: "checkmark.shield.fill",
-                    tint: .green
+                    tone: .success
                 )
             }
         } else {
@@ -148,14 +148,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 HUDToast.shared.show(
                     title: "Screen Recording allowed. Screen OCR is ready.",
                     symbol: "checkmark.shield.fill",
-                    tint: .green
+                    tone: .success
                 )
             }
             if didReopenAfterInputGrant && !PermissionsManager.isRunningInDiagnosticMode {
                 HUDToast.shared.show(
                     title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                     symbol: "checkmark.shield.fill",
-                    tint: .green
+                    tone: .success
                 )
             }
         }

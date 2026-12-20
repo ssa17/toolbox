@@ -315,7 +315,7 @@ extension WindowSnapperSettingsView {
                                         title: "Captured Open Windows",
                                         subtitle: "\(captured.appRules.count) app\(captured.appRules.count == 1 ? "" : "s") assigned",
                                         symbol: "camera.viewfinder",
-                                        tint: .green
+                                        tone: .success
                                     )
                                 }
                             },
@@ -332,7 +332,7 @@ extension WindowSnapperSettingsView {
                                     title: "Copied Layout",
                                     subtitle: copied.presetKind.label,
                                     symbol: "rectangle.3.group",
-                                    tint: .indigo
+                                    tone: .accent(.indigo)
                                 )
                             },
                             .action(

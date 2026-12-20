@@ -283,14 +283,14 @@ final class KeepAwakeModule: ToolboxModule, ObservableObject {
             deactivate()
             if config.persistentEnabled { userDisarmedSession = true }
             if showToast {
-                HUDToast.shared.show(title: "Temp Timer Off", symbol: "timer.circle", tint: .secondary)
+                HUDToast.shared.show(title: "Temp Timer Off", symbol: "timer.circle", tone: .neutral)
             }
         } else {
             userDisarmedSession = false
             activate(minutes: config.defaultDurationMinutes, kind: .temp)
             if showToast {
                 let dur = config.defaultDurationMinutes > 0 ? "\(config.defaultDurationMinutes)m" : "∞"
-                HUDToast.shared.show(title: "Temp Timer On (\(dur))", symbol: "timer.circle.fill", tint: .orange)
+                HUDToast.shared.show(title: "Temp Timer On (\(dur))", symbol: "timer.circle.fill", tone: .accent(.orange))
             }
         }
         return true

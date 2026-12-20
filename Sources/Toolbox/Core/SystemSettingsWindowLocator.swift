@@ -96,11 +96,7 @@ enum SystemSettingsWindowLocator {
                 .map(\.processIdentifier)
         )
         guard !settingsPIDs.isEmpty else { return nil }
-        let raw = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] ?? []
-        let windows = raw.compactMap(windowInfo(from:))
+        let windows = liveWindows()
         guard let match = frontmostSettingsWindow(in: windows, settingsPIDs: settingsPIDs),
               let primaryHeight = NSScreen.screens.first?.frame.height else {
             return nil
@@ -110,6 +106,15 @@ enum SystemSettingsWindowLocator {
             frame: appKitFrame(fromCG: match.bounds, primaryScreenHeight: primaryHeight),
             title: match.title
         )
+    }
+
+    /// Every on-screen window, front to back. Bounds and owners need no permission.
+    static func liveWindows() -> [WindowInfo] {
+        let raw = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] ?? []
+        return raw.compactMap(windowInfo(from:))
     }
 
     @MainActor

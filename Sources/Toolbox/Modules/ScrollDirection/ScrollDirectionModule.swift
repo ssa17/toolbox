@@ -106,7 +106,7 @@ final class ScrollDirectionModule: ToolboxModule, ObservableObject {
         HUDToast.shared.show(
             title: next ? "Scroll Direction On" : "Scroll Direction Off",
             symbol: "arrow.up.and.down",
-            tint: next ? .pink : .secondary
+            tone: next ? .accent(.pink) : .neutral
         )
     }
 

@@ -232,7 +232,7 @@ extension SelfTestRunner {
         expect(!postLockReload.isUnlocked, "Explicit lock() must require PIN on next launch")
 
         // Developer sections, presets, and release notes templates
-        expect(DeveloperSection.allCases.count == 8 && DeveloperSection.allCases.contains(.screenOCR) && DeveloperSection.allCases.contains(.callControls) && DeveloperSection.allCases.contains(.permissions), "Expected 8 DeveloperSection cases including .screenOCR, .callControls and .permissions")
+        // Section and sidebar structure: testDeveloperSectionsAndSidebar.
         expect(
             UpdateSimulationPreset.allCases.allSatisfy { !$0.summary.isEmpty },
             "All UpdateSimulationPreset cases should have non-empty summaries"
@@ -253,9 +253,9 @@ extension SelfTestRunner {
         // Navigation pruning when locking
         let nav = NavigationState()
         nav.navigate(to: .settings)
-        nav.navigate(to: .developer(.eventsAndTaps))
-        nav.navigate(to: .developer(.hotKeysAndConfig))
-        expect(nav.selection == .developer(.hotKeysAndConfig), "NavigationState should allow .developer subsections")
+        nav.navigate(to: .developer(.eventLog))
+        nav.navigate(to: .developer(.hotKeys))
+        expect(nav.selection == .developer(.hotKeys), "NavigationState should allow .developer subsections")
         nav.pruneDeveloperDestinations(fallback: .settings)
         expect(nav.selection == .settings, "pruneDeveloperDestinations should navigate away from .developer destinations")
         expect(

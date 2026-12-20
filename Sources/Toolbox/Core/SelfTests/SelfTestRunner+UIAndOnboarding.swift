@@ -967,6 +967,12 @@ extension SelfTestRunner {
         verifyRedButtonRender(appearanceName: .darkAqua, activeState: .key, label: "Dark Mode + key")
     }
     static func testHUDToastSizingAndPositioning() {
+        // This suite exercises the capsule pill and its placement math; the default style is Island now.
+        let configManager = ConfigManager.shared
+        let savedStyle = configManager.config.general.toastStyle
+        defer { configManager.config.general.toastStyle = savedStyle }
+        configManager.config.general.toastStyle = .glass
+
         let testScreen = NSRect(x: 0, y: 0, width: 1512, height: 950)
 
         // Geometry & timing defaults (explicit checks prevent silent regressions).
@@ -976,26 +982,26 @@ extension SelfTestRunner {
         expect(HUDToast.defaultDuration == 2.0, "HUDToast.defaultDuration must be 2.0s (got \(HUDToast.defaultDuration))")
 
         // 1. Height must stay constant across different SF Symbols (non-tautological: measuredSize returns real fitting height).
-        let toastSymbols: [(String, Color)] = [
-            ("checkmark.circle.fill", .green),
-            ("doc.on.clipboard", .green),
-            ("mic.slash.fill", .red),
-            ("video.fill", .blue),
-            ("exclamationmark.triangle.fill", .orange),
-            ("keyboard", .orange),
-            ("bolt.fill", .orange),
-            ("info.circle.fill", .blue),
-            ("arrow.clockwise", .blue),
-            ("xmark.octagon.fill", .red)
+        let toastSymbols: [(String, HUDToastTone)] = [
+            ("checkmark.circle.fill", .success),
+            ("doc.on.clipboard", .success),
+            ("mic.slash.fill", .error),
+            ("video.fill", .info),
+            ("exclamationmark.triangle.fill", .warning),
+            ("keyboard", .warning),
+            ("bolt.fill", .warning),
+            ("info.circle.fill", .info),
+            ("arrow.clockwise", .info),
+            ("xmark.octagon.fill", .error)
         ]
-        let toastHeights = toastSymbols.map { HUDToast.measuredSize(title: "Sample Toast Title", symbol: $0.0, tint: $0.1).height }
+        let toastHeights = toastSymbols.map { HUDToast.measuredSize(title: "Sample Toast Title", symbol: $0.0, tone: $0.1).height }
         expect(
             toastHeights.allSatisfy { abs($0 - HUDToast.fixedHeight) < 0.5 },
             "HUDToast height must remain constant (\(HUDToast.fixedHeight)pt) across all icons (got: \(toastHeights))"
         )
 
         // 2. Short titles clamp to the pill's minimum width.
-        let shortSize = HUDToast.measuredSize(title: "Hi", symbol: "checkmark.circle.fill", tint: .green)
+        let shortSize = HUDToast.measuredSize(title: "Hi", symbol: "checkmark.circle.fill", tone: .success)
         expect(
             abs(shortSize.width - HUDToast.minWidth) < 0.5,
             "Short HUDToast must clamp to minimum width (\(HUDToast.minWidth)pt) (got: \(shortSize.width))"
@@ -1005,7 +1011,7 @@ extension SelfTestRunner {
         let longSize = HUDToast.measuredSize(
             title: "Focus Zoom or switch scope to Everywhere to toggle camera",
             symbol: "video.slash",
-            tint: .orange
+            tone: .warning
         )
         expect(
             longSize.width > HUDToast.minWidth + 100,
@@ -1061,7 +1067,7 @@ extension SelfTestRunner {
         // 5. Live panel: show() presents, reuses the same panel, resizes, cancels stale timers, auto-dismisses, and dismiss() hides immediately.
         let toast = HUDToast.shared
         let firstTitle = "Self-test toast"
-        toast.show(title: firstTitle, symbol: "checkmark.circle.fill", tint: .green, duration: 0.12)
+        toast.show(title: firstTitle, symbol: "checkmark.circle.fill", tone: .success, duration: 0.12)
         if let panel = toast.panelForTesting {
             expect(panel.isVisible, "HUDToast panel must be visible after show()")
             expect(panel.level == .statusBar, "HUDToast panel must float at .statusBar level (got: \(panel.level.rawValue))")
@@ -1070,10 +1076,10 @@ extension SelfTestRunner {
             expect(panel.appearance?.name == .darkAqua, "HUDToast panel must force .darkAqua appearance")
             expect(panel.collectionBehavior.contains(.canJoinAllSpaces), "HUDToast panel must join all spaces")
 
-            if let screen = NSScreen.main ?? NSScreen.screens.first {
-                let expected = HUDToast.defaultTopCenterFrame(
-                    forSize: HUDToast.measuredSize(title: firstTitle, symbol: "checkmark.circle.fill", tint: .green),
-                    inVisibleFrame: screen.visibleFrame
+            if let visible = HUDToast.liveVisibleFrame() {
+                let expected = HUDToastLab.shared.effectivePlacement.frame(
+                    forSize: HUDToast.measuredSize(title: firstTitle, symbol: "checkmark.circle.fill", tone: .success),
+                    inVisibleFrame: visible
                 )
                 expect(
                     abs(panel.frame.midX - expected.midX) < 1
@@ -1085,17 +1091,17 @@ extension SelfTestRunner {
 
             let firstWidth = panel.frame.width
             let longTitle = "A much longer replacement toast for the self-test run"
-            toast.show(title: longTitle, symbol: "info.circle.fill", tint: .blue, duration: 0.35)
+            toast.show(title: longTitle, symbol: "info.circle.fill", tone: .info, duration: 0.35)
             expect(toast.panelForTesting === panel, "HUDToast must reuse the same panel instead of allocating a new one")
             expect(panel.isVisible, "Re-showing a new toast must keep the panel visible")
             expect(
                 panel.frame.width > firstWidth + 80,
                 "Re-showing a longer toast must widen panel frame (first \(firstWidth), new \(panel.frame.width))"
             )
-            if let screen = NSScreen.main ?? NSScreen.screens.first {
-                let expectedLong = HUDToast.defaultTopCenterFrame(
-                    forSize: HUDToast.measuredSize(title: longTitle, symbol: "info.circle.fill", tint: .blue),
-                    inVisibleFrame: screen.visibleFrame
+            if let visible = HUDToast.liveVisibleFrame() {
+                let expectedLong = HUDToastLab.shared.effectivePlacement.frame(
+                    forSize: HUDToast.measuredSize(title: longTitle, symbol: "info.circle.fill", tone: .info),
+                    inVisibleFrame: visible
                 )
                 expect(
                     abs(panel.frame.midX - expectedLong.midX) < 1
@@ -1124,7 +1130,7 @@ extension SelfTestRunner {
         guard let rep = renderOffscreenBitmap(
             ZStack {
                 Color(red: 0.145, green: 0.149, blue: 0.165)
-                HUDToast.makeToastView(title: "Copied to clipboard", symbol: "doc.on.clipboard", tint: .green)
+                HUDToast.makeToastView(title: "Copied to clipboard", symbol: "doc.on.clipboard", tone: .success)
             },
             size: size,
             appearanceName: .darkAqua,

@@ -10,18 +10,35 @@ extension SnapshotRunner {
 
         // HUD toast pill: verify size, font, and material rendering.
         saveViewSnapshot(
-            HUDToast.makeToastView(title: "Copied to clipboard", symbol: "doc.on.clipboard", tint: .green),
+            HUDToast.makeToastView(title: "Copied to clipboard", symbol: "doc.on.clipboard", tone: .success),
             size: NSSize(width: 280, height: 88),
             to: outURL.appendingPathComponent("hud_toast.png")
         )
         saveViewSnapshot(
             HUDToast.makeToastView(
-                title: "Copied (grant Accessibility for auto-paste)",
-                symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                title: ClipboardToastCopy.copiedTitle,
+                subtitle: ClipboardToastCopy.autoPasteNeedsAccessibility,
+                symbol: "doc.on.clipboard",
+                tone: .permission,
+                action: .turnOn(.accessibility)
             ),
-            size: NSSize(width: 460, height: 88),
-            to: outURL.appendingPathComponent("hud_toast_long.png")
+            size: NSSize(width: 460, height: 110),
+            to: outURL.appendingPathComponent("hud_toast_action.png")
+        )
+        // Every tone as a pill, so colour drift shows up in review.
+        saveViewSnapshot(
+            VStack(spacing: 12) {
+                HUDToast.makeToastView(title: "Snapped left", tone: .success)
+                HUDToast.makeToastView(title: "Restored previous layout", symbol: "rectangle.3.group", tone: .accent(.indigo))
+                HUDToast.makeToastView(title: "Cut 2 files. Press ⌘V to move.", tone: .info)
+                HUDToast.makeToastView(title: "Shortcut already in use", tone: .warning)
+                HUDToast.makeToastView(title: "Could not compress image", tone: .error)
+                HUDToast.makeToastView(title: "Dock Minimize off", symbol: "dock.rectangle", tone: .neutral)
+                HUDToast.makeToastView(title: "Applying Work", subtitle: "2 displays", tone: .accent(.indigo), isLoading: true)
+            }
+            .padding(20),
+            size: NSSize(width: 420, height: 470),
+            to: outURL.appendingPathComponent("hud_toast_tones.png")
         )
 
         let navDashboard = NavigationState()

@@ -111,7 +111,7 @@ extension ScreenOCRModule {
             HUDToast.shared.show(
                 title: "Screen Recording allowed. Screen OCR is ready.",
                 symbol: "checkmark.shield.fill",
-                tint: .green
+                tone: .success
             )
         }
     }

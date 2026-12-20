@@ -79,7 +79,7 @@ extension WindowSwitcherModule {
                 HUDToast.shared.show(
                     title: "Screen Recording allowed. Window Switcher thumbnails are ready.",
                     symbol: "checkmark.shield.fill",
-                    tint: .green
+                    tone: .success
                 )
             }
         } else if let deadline = awaitingScreenGrantDeadline, Date() > deadline {

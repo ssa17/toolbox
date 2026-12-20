@@ -5,15 +5,26 @@ import SwiftUI
 /// stage-by-stage live capture pipeline test (the thing that actually runs when the
 /// hotkey fires), the offline recognition self-check, and OCR event history.
 struct DeveloperScreenOCRView: View {
+    enum Page { case pipeline, selfCheck }
+    let page: Page
+
+    init(page: Page) {
+        self.page = page
+    }
+
     @ObservedObject private var module = ModuleRegistry.shared.screenOCR
     @ObservedObject private var configManager = ConfigManager.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            environmentSection
-            pipelineTestSection
-            failedCaptureSection
-            selfCheckSection
+            switch page {
+            case .pipeline:
+                environmentSection
+                pipelineTestSection
+                failedCaptureSection
+            case .selfCheck:
+                selfCheckSection
+            }
         }
         .onAppear {
             module.refreshScreenPermission()
@@ -24,8 +35,8 @@ struct DeveloperScreenOCRView: View {
 
     private var failedCaptureSection: some View {
         FeatureSection(
-            "LAST CAPTURE (KEPT ON FAILURE)",
-            subtitle: "When a production capture comes back empty, the file is kept — never deleted — so you can inspect exactly what the system returned."
+            "Last failed capture",
+            subtitle: "Kept on disk so you can inspect it."
         ) {
             VStack(spacing: 10) {
                 if let path = module.lastFailedCapturePath {
@@ -73,8 +84,8 @@ struct DeveloperScreenOCRView: View {
     private var environmentSection: some View {
         let tempDir = FileManager.default.temporaryDirectory
         return FeatureSection(
-            "ENVIRONMENT & PERMISSION",
-            subtitle: "The exact prerequisites the live capture needs. A \"not granted\" permission means macOS renders other apps' content black."
+            "Environment",
+            subtitle: "What the live capture needs."
         ) {
             VStack(spacing: 0) {
                 SettingRow(
@@ -145,8 +156,8 @@ struct DeveloperScreenOCRView: View {
 
     private var pipelineTestSection: some View {
         FeatureSection(
-            "LIVE CAPTURE PIPELINE TEST",
-            subtitle: "Runs the real capture → decode → Vision pipeline stage by stage and shows exactly where it breaks. The captured file is kept for inspection."
+            "Pipeline test",
+            subtitle: "Capture, decode and recognize, stage by stage."
         ) {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -281,7 +292,7 @@ struct DeveloperScreenOCRView: View {
                             let pb = NSPasteboard.general
                             pb.clearContents()
                             pb.setString(preview, forType: .string)
-                            HUDToast.shared.show(title: "Pipeline output copied", symbol: "doc.on.clipboard", tint: .blue)
+                            HUDToast.shared.show(title: "Pipeline output copied", symbol: "doc.on.clipboard", tone: .info)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
@@ -327,8 +338,8 @@ struct DeveloperScreenOCRView: View {
     private var selfCheckSection: some View {
         let lastCheck = module.lastSelfCheck
         return FeatureSection(
-            "OFFLINE RECOGNITION SELF-CHECK",
-            subtitle: "Synthetic sample (3 text lines + a real QR code) through the same engine path — no permission or crosshair involved."
+            "Offline self-check",
+            subtitle: "Three text lines and a QR code, no permission."
         ) {
             VStack(spacing: 0) {
                 SettingRow(

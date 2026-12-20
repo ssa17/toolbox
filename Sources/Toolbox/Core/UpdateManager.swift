@@ -785,7 +785,7 @@ final class UpdateManager: NSObject, ObservableObject {
         case .permissionPrompt:
             updateWindowController.showPermission { response in
                 let choice = response.automaticUpdateChecks ? "Automatic checks enabled (simulated)" : "Automatic checks skipped (simulated)"
-                HUDToast.shared.show(title: choice, symbol: "info.circle.fill", tint: .blue)
+                HUDToast.shared.show(title: choice, symbol: "info.circle.fill", tone: .info)
             }
 
         case .downloading:
@@ -873,7 +873,7 @@ final class UpdateManager: NSObject, ObservableObject {
             HUDToast.shared.show(
                 title: "Simulated update to v\(version) complete (no changes made)",
                 symbol: "checkmark.circle.fill",
-                tint: .blue
+                tone: .info
             )
         }
         simulatedFlowWorkItems.append(finish)

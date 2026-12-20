@@ -138,7 +138,14 @@ enum SelfTestRunner {
         ("testPermissionHelperCardAndController", testPermissionHelperCardAndController),
         ("testDeveloperPermissionsTools", testDeveloperPermissionsTools),
         ("testColorRolesAndMotion", testColorRolesAndMotion),
-        ("testDialogsShareLayoutAndCopy", testDialogsShareLayoutAndCopy)
+        ("testDialogsShareLayoutAndCopy", testDialogsShareLayoutAndCopy),
+        ("testToastTonesTimingAndPlacement", testToastTonesTimingAndPlacement),
+        ("testToastCardsTakeClicks", testToastCardsTakeClicks),
+        ("testToastLabStylesAndPlacements", testToastLabStylesAndPlacements),
+        ("testToastAllDisplays", testToastAllDisplays),
+        ("testToastIslandAndRims", testToastIslandAndRims),
+        ("testToastIslandWithoutNotch", testToastIslandWithoutNotch),
+        ("testDeveloperSectionsAndSidebar", testDeveloperSectionsAndSidebar)
     ]
 
     static func listSuites() {

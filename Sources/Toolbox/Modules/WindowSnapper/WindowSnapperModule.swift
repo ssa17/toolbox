@@ -521,7 +521,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                     HUDToast.shared.showLoading(
                         title: isRemoved ? "Display Disconnected" : "Display Detected",
                         subtitle: isRemoved ? "Adjusting \(autoProfile.name)…" : "Loading \(autoProfile.name)…",
-                        tint: .indigo,
+                        tone: .accent(.indigo),
                         maxDuration: 5.0
                     )
                 } else if self.config.displayConnectMode == .alwaysExtend && !isRemoved {
@@ -529,7 +529,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                     HUDToast.shared.showLoading(
                         title: "Display Detected",
                         subtitle: "Extending displays…",
-                        tint: .indigo,
+                        tone: .accent(.indigo),
                         maxDuration: 5.0
                     )
                 } else if self.config.displayConnectMode == .alwaysMirror && !isRemoved {
@@ -537,7 +537,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                     HUDToast.shared.showLoading(
                         title: "Display Detected",
                         subtitle: "Mirroring displays…",
-                        tint: .indigo,
+                        tone: .accent(.indigo),
                         maxDuration: 5.0
                     )
                 }
@@ -616,7 +616,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: MacOSTilingTip.title,
                 symbol: symbolName,
-                tint: accentColor,
+                tone: .accent(accentColor),
                 duration: 3.5
             )
         }
@@ -1353,7 +1353,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Connect another display to move windows across monitors",
                         symbol: "display.2",
-                        tint: .secondary
+                        tone: .neutral
                     )
                 }
                 return
@@ -1393,7 +1393,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             guard let self, let win = self.unwrapFocusedWindow(lookup) else { return }
             guard let preFrame = self.preSnapStore.lookupOriginalFrameIfSnapped(for: win) else {
                 if self.config.showSnapHUDToasts {
-                    HUDToast.shared.show(title: "No previous size recorded for window", symbol: "macwindow", tint: .secondary)
+                    HUDToast.shared.show(title: "No previous size recorded for window", symbol: "macwindow", tone: .neutral)
                 }
                 return
             }
@@ -1416,7 +1416,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Restored \(win.appName)",
                         symbol: "arrow.down.right.and.arrow.up.left",
-                        tint: .indigo
+                        tone: .accent(.indigo)
                     )
                 }
             }
@@ -1615,7 +1615,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "\(window.appName) hit min size (\(actualW)×\(actualH))",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning,
+                tone: .warning,
                 duration: 2.4
             )
         }
@@ -1640,7 +1640,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                     title: window.appName,
                     subtitle: "Snapped to \(targetZone.name)",
                     symbol: "rectangle.3.group",
-                    tint: .indigo,
+                    tone: .accent(.indigo),
                     duration: 1.4
                 )
             }
@@ -1657,9 +1657,10 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
     private func ensureAccessibilityForAction() -> Bool {
         guard PermissionsManager.isProcessTrusted() else {
             HUDToast.shared.show(
-                title: "Grant Accessibility access to snap windows",
+                title: "Snapping needs Accessibility",
                 symbol: "hand.raised.fill",
-                tint: .toolboxPermission
+                tone: .permission,
+                action: .turnOn(.accessibility)
             )
             return false
         }
@@ -1675,7 +1676,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Exit fullscreen to snap window",
                     symbol: "arrow.down.right.and.arrow.up.left",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
             return nil
@@ -1988,7 +1989,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 title: cfg.swapExternalDisplays ? "Swapped External Displays" : "Restored External Order",
                 subtitle: "External 1 & External 2",
                 symbol: "arrow.left.arrow.right",
-                tint: .indigo
+                tone: .accent(.indigo)
             )
         }
     }
@@ -2011,7 +2012,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: title,
                 symbol: "display.2",
-                tint: .indigo
+                tone: .accent(.indigo)
             )
         }
     }
@@ -2059,7 +2060,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Couldn't move \(candidate.appName) window",
                     symbol: "exclamationmark.triangle",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
         }

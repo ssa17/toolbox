@@ -308,7 +308,7 @@ struct SupportView: View {
                             HUDToast.shared.show(
                                 title: "Opening GitHub Sponsors. Thank you!",
                                 symbol: "heart.fill",
-                                tint: .pink
+                                tone: .accent(.pink)
                             )
                         }
                     )
@@ -326,7 +326,7 @@ struct SupportView: View {
                             HUDToast.shared.show(
                                 title: "Opening Ko-fi. Thank you!",
                                 symbol: "cup.and.saucer.fill",
-                                tint: .orange
+                                tone: .accent(.orange)
                             )
                         }
                     )
@@ -370,7 +370,7 @@ struct SupportView: View {
                             HUDToast.shared.show(
                                 title: "Copied Toolbox GitHub link",
                                 symbol: "link",
-                                tint: .blue
+                                tone: .info
                             )
                             Task { @MainActor in
                                 try? await Task.sleep(for: .seconds(2))

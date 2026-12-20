@@ -8,9 +8,14 @@ import SwiftUI
 /// drives the staggered cascade of the items inside.
 @MainActor
 final class SettingsDisclosureState: ObservableObject {
-    @Published private(set) var isExpanded = false
-    @Published private(set) var contentRevealed = false
+    @Published private(set) var isExpanded: Bool
+    @Published private(set) var contentRevealed: Bool
     private var revealWorkItem: DispatchWorkItem?
+
+    init(initiallyExpanded: Bool = false) {
+        isExpanded = initiallyExpanded
+        contentRevealed = initiallyExpanded
+    }
 
     func toggle(reduceMotion: Bool) {
         setExpanded(!isExpanded, animated: true, reduceMotion: reduceMotion)

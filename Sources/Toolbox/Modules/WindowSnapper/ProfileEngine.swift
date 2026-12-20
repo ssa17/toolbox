@@ -692,7 +692,7 @@ final class ProfileEngine: ObservableObject {
             HUDToast.shared.showLoading(
                 title: "Restoring layout",
                 subtitle: "Returning windows before \(snapshot.profileName)…",
-                tint: .indigo
+                tone: .accent(.indigo)
             )
         }
 
@@ -806,7 +806,7 @@ final class ProfileEngine: ObservableObject {
                         title: "Restored previous layout",
                         subtitle: subtitle,
                         symbol: "arrow.uturn.backward.circle",
-                        tint: .indigo
+                        tone: .accent(.indigo)
                     )
                 }
 
@@ -903,7 +903,7 @@ final class ProfileEngine: ObservableObject {
             HUDToast.shared.showLoading(
                 title: "Applying \(profile.name)",
                 subtitle: subtitle,
-                tint: .indigo
+                tone: .accent(.indigo)
             )
         }
 
@@ -1309,7 +1309,7 @@ final class ProfileEngine: ObservableObject {
                                 title: profile.name,
                                 subtitle: "\(displayPrefix)Layout applied",
                                 symbol: "checkmark.circle.fill",
-                                tint: .green
+                                tone: .success
                             )
                         } else {
                             let placedWord = placedCount == 1 ? "window" : "windows"
@@ -1320,7 +1320,7 @@ final class ProfileEngine: ObservableObject {
                                 title: profile.name,
                                 subtitle: "\(displayPrefix)\(placedCount) \(placedWord) placed\(launchSuffix)",
                                 symbol: "checkmark.circle.fill",
-                                tint: .green
+                                tone: .success
                             )
                         }
                     }
@@ -2235,7 +2235,7 @@ final class ProfileEngine: ObservableObject {
                     HUDToast.shared.show(
                         title: "Displays match '\(profile.name)'. Apply it from the menu bar.",
                         symbol: "display.2",
-                        tint: .indigo,
+                        tone: .accent(.indigo),
                         duration: 4.0
                     )
                 case .autoApply:

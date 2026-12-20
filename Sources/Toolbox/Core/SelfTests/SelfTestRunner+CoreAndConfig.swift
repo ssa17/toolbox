@@ -257,9 +257,9 @@ extension SelfTestRunner {
         )
 
         ConfigManager.shared.config.general.textSize = .standard
-        let standardToast = HUDToast.measuredSize(title: "Toolbox Readability Scaling Toast", symbol: "checkmark.circle.fill", tint: .green)
+        let standardToast = HUDToast.measuredSize(title: "Toolbox Readability Scaling Toast", symbol: "checkmark.circle.fill", tone: .success, style: .glass)
         ConfigManager.shared.config.general.textSize = .large
-        let largeToast = HUDToast.measuredSize(title: "Toolbox Readability Scaling Toast", symbol: "checkmark.circle.fill", tint: .green)
+        let largeToast = HUDToast.measuredSize(title: "Toolbox Readability Scaling Toast", symbol: "checkmark.circle.fill", tone: .success, style: .glass)
         expect(
             largeToast.width > standardToast.width && largeToast.height > standardToast.height,
             "HUDToast size must scale at .large: standard=\(standardToast), large=\(largeToast)"
@@ -362,12 +362,12 @@ extension SelfTestRunner {
         // Prune developer destinations across both stacks and deduplicate consecutive / top-matching entries.
         nav.resetHistoryForTesting(selection: .dashboard)
         nav.navigate(to: .settings)
-        nav.navigate(to: .developer(.eventsAndTaps))
+        nav.navigate(to: .developer(.eventLog))
         nav.navigate(to: .settings)
-        nav.navigate(to: .developer(.updates))
+        nav.navigate(to: .developer(.updateState))
         nav.navigate(to: .support)
         expect(nav.goBack(), "goBack() to developer(.updates) should succeed")
-        expect(nav.selection == .developer(.updates), "Expected selection to be developer(.updates)")
+        expect(nav.selection == .developer(.updateState), "Expected selection to be developer(.updates)")
         nav.pruneDeveloperDestinations(fallback: .settings)
         expect(nav.selection == .settings, "pruneDeveloperDestinations should fall back to settings")
         expect(nav.history == [.dashboard], "Pruning should remove developer items and collapse duplicate settings entries (got \(nav.history))")
@@ -375,7 +375,7 @@ extension SelfTestRunner {
 
         // Also check top-matching forwardHistory deduplication when fallback matches forward item.
         nav.resetHistoryForTesting(selection: .dashboard)
-        nav.navigate(to: .developer(.updates))
+        nav.navigate(to: .developer(.updateState))
         nav.navigate(to: .settings)
         _ = nav.goBack()
         nav.pruneDeveloperDestinations(fallback: .settings)

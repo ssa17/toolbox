@@ -108,6 +108,8 @@ struct SettingsView: View {
                 }
                 .id(AppearanceAnchorID)
 
+                SettingsToastsSection()
+
                 FeatureSection("App Presence & Startup", subtitle: "Choose where Toolbox appears and when it opens.") {
                     SettingRow("Show in menu bar", subtitle: "Quick toggles and shortcuts from the menu bar.") {
                         Toggle("", isOn: Binding(

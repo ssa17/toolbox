@@ -221,7 +221,7 @@ struct DeveloperPermissionsView: View {
                     HUDToast.shared.show(
                         title: "First-run prompt reset",
                         symbol: "arrow.counterclockwise",
-                        tint: .toolboxInfo
+                        tone: .info
                     )
                 }
                 .buttonStyle(.toolboxSecondary)

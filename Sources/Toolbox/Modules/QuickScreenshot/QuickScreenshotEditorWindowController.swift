@@ -283,7 +283,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                 HUDToast.shared.show(
                     title: "Copied screenshot to clipboard",
                     symbol: "doc.on.clipboard.fill",
-                    tint: .red
+                    tone: .error
                 )
             }
             if !forceCloseIgnorePreference && ConfigManager.shared.config.quickScreenshot.closeEditorAfterCopy {
@@ -317,14 +317,14 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                 HUDToast.shared.show(
                     title: "Saved \(savedURL.lastPathComponent)",
                     symbol: "checkmark.circle.fill",
-                    tint: .green
+                    tone: .success
                 )
             }
         case .failure(let err):
             HUDToast.shared.show(
                 title: "Save failed: \(err.localizedDescription)",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
     }
@@ -362,14 +362,14 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                     HUDToast.shared.show(
                         title: "Saved \(targetURL.lastPathComponent)",
                         symbol: "checkmark.circle.fill",
-                        tint: .green
+                        tone: .success
                     )
                 }
             } catch {
                 HUDToast.shared.show(
                     title: "Save failed: \(error.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
         }
@@ -422,7 +422,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             HUDToast.shared.show(
                 title: "Pinned screenshot on screen",
                 symbol: "pin.fill",
-                tint: .red
+                tone: .error
             )
         }
     }
@@ -479,7 +479,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             HUDToast.shared.show(
                 title: "Save failed: \(err.localizedDescription)",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
     }
@@ -519,7 +519,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                     HUDToast.shared.show(
                         title: "No secrets or PII detected",
                         symbol: "checkmark.shield",
-                        tint: .green
+                        tone: .success
                     )
                 } else {
                     let addedCount = self.session.applyAutoRedactSuggestions(matches)
@@ -527,13 +527,13 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                         HUDToast.shared.show(
                             title: "All detected secrets are already redacted",
                             symbol: "checkmark.shield",
-                            tint: .green
+                            tone: .success
                         )
                     } else {
                         HUDToast.shared.show(
                             title: "Found \(addedCount) sensitive item\(addedCount == 1 ? "" : "s") to review",
                             symbol: "eye.slash.fill",
-                            tint: .toolboxWarning
+                            tone: .warning
                         )
                     }
                 }
@@ -568,7 +568,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                     HUDToast.shared.show(
                         title: "No text found in screenshot",
                         symbol: "text.viewfinder",
-                        tint: .toolboxWarning
+                        tone: .warning
                     )
                     return
                 }
@@ -577,7 +577,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                 HUDToast.shared.show(
                     title: result.toastSummary,
                     symbol: result.qrPayloads.isEmpty ? "text.viewfinder" : "qrcode",
-                    tint: .mint
+                    tone: .accent(.mint)
                 )
             }
         }

@@ -107,7 +107,7 @@ extension QuickScreenshotModule {
             HUDToast.shared.show(
                 title: "Screen Recording granted. Quick Screenshot is ready.",
                 symbol: "checkmark.shield.fill",
-                tint: .green
+                tone: .success
             )
         }
     }

@@ -14,6 +14,13 @@ private final class EventsAndTapsUIState: ObservableObject {
 }
 
 struct DeveloperEventsAndTapsView: View {
+    enum Page { case eventLog, scrollAndPower, windowStack }
+    let page: Page
+
+    init(page: Page) {
+        self.page = page
+    }
+
     @ObservedObject private var eventLog = DeveloperEventLog.shared
     @ObservedObject private var scrollModule = ModuleRegistry.shared.scrollDirection
     @ObservedObject private var keepAwakeModule = ModuleRegistry.shared.keepAwake
@@ -24,15 +31,17 @@ struct DeveloperEventsAndTapsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            eventConsoleSection
-            scrollTapMonitorSection
-            dockWindowStackSection
+            switch page {
+            case .eventLog: eventConsoleSection
+            case .scrollAndPower: scrollTapMonitorSection
+            case .windowStack: dockWindowStackSection
+            }
         }
         .onAppear {
-            refreshWindowStack()
+            if page == .windowStack { refreshWindowStack() }
         }
         .onReceive(stackTimer) { _ in
-            if uiState.autoRefreshStack {
+            if page == .windowStack, uiState.autoRefreshStack {
                 refreshWindowStack()
             }
         }
@@ -45,8 +54,8 @@ struct DeveloperEventsAndTapsView: View {
         )
 
         return FeatureSection(
-            "Live Event & Action Console",
-            subtitle: "In-memory ring buffer (latest \(DeveloperEventLog.maxEntries)) tracking real Dock clicks, hotkeys, assertions, config saves, and update state transitions."
+            "Event console",
+            subtitle: "Recent dock clicks, hotkeys, saves and more."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -64,7 +73,7 @@ struct DeveloperEventsAndTapsView: View {
                             ),
                             forType: .string
                         )
-                        HUDToast.shared.show(title: "Copied event log", symbol: "doc.on.doc.fill", tint: .blue)
+                        HUDToast.shared.show(title: "Copied event log", symbol: "doc.on.doc.fill", tone: .info)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -168,8 +177,8 @@ struct DeveloperEventsAndTapsView: View {
 
     private var scrollTapMonitorSection: some View {
         FeatureSection(
-            "Scroll Event Tap & Keep Awake Internals",
-            subtitle: "Live CoreGraphics scrollWheel tap statistics and macOS power assertion / idle state."
+            "Scroll and power",
+            subtitle: "Scroll tap stats and power assertions."
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -219,8 +228,8 @@ struct DeveloperEventsAndTapsView: View {
 
     private var dockWindowStackSection: some View {
         FeatureSection(
-            "Live Window Z-Order Stack",
-            subtitle: "Front-to-back CGWindowListCopyWindowInfo layer-0 regular apps inspected by Dock Click to Minimize."
+            "Window stack",
+            subtitle: "Front-to-back app windows Dock Minimize reads."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
@@ -338,6 +347,13 @@ private final class HotKeysAndConfigUIState: ObservableObject {
 }
 
 struct DeveloperHotKeysAndConfigView: View {
+    enum Page { case hotKeys, config }
+    let page: Page
+
+    init(page: Page) {
+        self.page = page
+    }
+
     @ObservedObject private var hotKeys = HotKeyManager.shared
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var checkpoints = ConfigCheckpointStore.shared
@@ -345,17 +361,21 @@ struct DeveloperHotKeysAndConfigView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            registeredHotKeysSection
-            conflictTesterSection
-            configCheckpointSection
+            switch page {
+            case .hotKeys:
+                registeredHotKeysSection
+                conflictTesterSection
+            case .config:
+                configCheckpointSection
+            }
         }
     }
 
     private var registeredHotKeysSection: some View {
         let registrations = hotKeys.registeredHotKeys
         return FeatureSection(
-            "Registered Carbon HotKeys",
-            subtitle: "Live bindings inside HotKeyManager. Click Trigger to fire a registered handler without pressing keys."
+            "Registered hotkeys",
+            subtitle: "Live bindings; Trigger fires one without keys."
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 if !hotKeys.registrationErrors.isEmpty {
@@ -423,8 +443,8 @@ struct DeveloperHotKeysAndConfigView: View {
             : hotKeys.systemOrMenuConflictDescription(for: uiState.testShortcut)
 
         return FeatureSection(
-            "Shortcut Conflict Probe",
-            subtitle: "Record any key combination to check collisions against Toolbox bindings and reserved macOS shortcuts without saving."
+            "Conflict probe",
+            subtitle: "Check a combination against Toolbox and macOS."
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 SettingRow(
@@ -477,8 +497,8 @@ struct DeveloperHotKeysAndConfigView: View {
             : checkpoints.diffsAgainstDisk(current: configManager.config)
 
         return FeatureSection(
-            "Config Checkpoint, Diff & Section Reset",
-            subtitle: "Snapshot config.json in memory before testing changes, inspect key-path diffs, or reset a single module."
+            "Checkpoints",
+            subtitle: "Snapshot config, diff it, or reset a section."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 SettingRow(
@@ -490,7 +510,7 @@ struct DeveloperHotKeysAndConfigView: View {
                     HStack(spacing: 8) {
                         Button("Save Checkpoint") {
                             checkpoints.saveCheckpoint()
-                            HUDToast.shared.show(title: "Saved config checkpoint", symbol: "bookmark.fill", tint: .blue)
+                            HUDToast.shared.show(title: "Saved config checkpoint", symbol: "bookmark.fill", tone: .info)
                         }
                         .buttonStyle(.toolboxProminent)
                         .controlSize(.small)
@@ -499,7 +519,7 @@ struct DeveloperHotKeysAndConfigView: View {
                         if checkpoints.checkpointConfig != nil {
                             Button("Restore") {
                                 if checkpoints.restoreCheckpoint() {
-                                    HUDToast.shared.show(title: "Restored config checkpoint", symbol: "arrow.uturn.backward", tint: .green)
+                                    HUDToast.shared.show(title: "Restored config checkpoint", symbol: "arrow.uturn.backward", tone: .success)
                                 }
                             }
                             .buttonStyle(.bordered)
@@ -582,7 +602,7 @@ struct DeveloperHotKeysAndConfigView: View {
                             HUDToast.shared.show(
                                 title: "Reset \(uiState.selectedResetSection.label) defaults",
                                 symbol: "arrow.counterclockwise",
-                                tint: .toolboxInfo
+                                tone: .info
                             )
                         }
                         .buttonStyle(.bordered)

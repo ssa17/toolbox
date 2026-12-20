@@ -395,7 +395,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Refused to terminate protected system PID \(entry.pid)",
                 symbol: "shield.slash.fill",
-                tint: .red
+                tone: .error
             )
             return
         }
@@ -410,7 +410,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Process on :\(entry.port) already exited or changed",
                 symbol: "arrow.triangle.2.circlepath",
-                tint: .toolboxWarning
+                tone: .warning
             )
             refreshPorts()
             return
@@ -448,7 +448,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Failed to stop :\(entry.port) (\(msg))",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
     }
@@ -461,7 +461,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Killed \(entry.processName) on :\(entry.port)\(suffix)",
                 symbol: "bolt.slash.fill",
-                tint: .red
+                tone: .error
             )
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
                 guard let self else { return }
@@ -472,7 +472,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Sent stop signal to \(entry.processName) (:\(entry.port))\(suffix)",
                 symbol: "stop.circle.fill",
-                tint: .indigo
+                tone: .accent(.indigo)
             )
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self else { return }
@@ -515,7 +515,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Process on :\(entry.port) already exited or changed",
                         symbol: "arrow.triangle.2.circlepath",
-                        tint: .toolboxWarning
+                        tone: .warning
                     )
                     self.refreshPorts()
                 }
@@ -532,14 +532,14 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Authorization canceled",
                         symbol: "xmark.shield",
-                        tint: .secondary
+                        tone: .neutral
                     )
                 case .failed(let message):
                     self.killingPortKeys.remove(entry.id)
                     HUDToast.shared.show(
                         title: message,
                         symbol: "lock.trianglebadge.exclamationmark",
-                        tint: .toolboxWarning
+                        tone: .warning
                     )
                 }
                 // A settled kill closes the popover; a cancel or failure keeps it

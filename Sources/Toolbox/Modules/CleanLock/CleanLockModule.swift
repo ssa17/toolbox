@@ -100,7 +100,7 @@ final class CleanLockModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Resume Toolbox to use Keyboard Lock",
                 symbol: "pause.circle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
             return false
         }
@@ -119,7 +119,7 @@ final class CleanLockModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Could not start Keyboard Lock",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
             DeveloperEventLog.shared.record(.cleanLock, "Event tap installation failed")
             return false
@@ -173,7 +173,7 @@ final class CleanLockModule: ToolboxModule, ObservableObject {
             let title = config.lockMouseAndTrackpad
                 ? "Keyboard & Mouse Unlocked"
                 : "Keyboard Unlocked"
-            HUDToast.shared.show(title: title, symbol: "lock.open.fill", tint: .green)
+            HUDToast.shared.show(title: title, symbol: "lock.open.fill", tone: .success)
         }
     }
 

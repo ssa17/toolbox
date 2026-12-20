@@ -486,7 +486,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                     HUDToast.shared.show(
                         title: "Batch capped at \(self.config.maxBatchItems) images",
                         symbol: "exclamationmark.triangle",
-                        tint: .toolboxWarning
+                        tone: .warning
                     )
                 }
             },
@@ -593,7 +593,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
             HUDToast.shared.show(
                 title: "No image found on clipboard",
                 symbol: "doc.on.clipboard",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
         return false
@@ -696,7 +696,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
             HUDToast.shared.show(
                 title: "\(actionWord) \(summary.processedCount) image(s): \(beforeStr) → \(afterStr)\(pctText)",
                 symbol: "photo.badge.arrow.down",
-                tint: .teal
+                tone: .accent(.teal)
             )
         }
 
@@ -718,7 +718,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: Self.compressedToastSummary(result: processed, action: "Copied"),
                     symbol: "doc.on.clipboard.fill",
-                    tint: .teal
+                    tone: .accent(.teal)
                 )
             }
             return ok
@@ -757,14 +757,14 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                     HUDToast.shared.show(
                         title: Self.compressedToastSummary(result: processed, action: "Saved \(destURL.lastPathComponent)"),
                         symbol: "checkmark.circle.fill",
-                        tint: .teal
+                        tone: .accent(.teal)
                     )
                 }
             } catch {
                 HUDToast.shared.show(
                     title: "Save failed: \(error.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
         }
@@ -860,7 +860,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
             HUDToast.shared.show(
                 title: choice.note,
                 symbol: choice.didWin ? "photo.badge.arrow.down" : "checkmark.seal.fill",
-                tint: choice.didWin ? .teal : .green
+                tone: choice.didWin ? .accent(.teal) : .success
             )
         }
         return (true, choice.didWin)
@@ -897,7 +897,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: choice.note,
                     symbol: choice.didWin ? "photo.badge.arrow.down" : "checkmark.seal.fill",
-                    tint: choice.didWin ? .teal : .green
+                    tone: choice.didWin ? .accent(.teal) : .success
                 )
             }
             return .success((destURL, choice.result))
@@ -923,7 +923,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: Self.compressedToastSummary(result: result, action: "copy"),
                     symbol: "photo.badge.arrow.down",
-                    tint: .teal
+                    tone: .accent(.teal)
                 )
             }
             return result
@@ -932,7 +932,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: "Compression failed: \(err.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
             return nil
@@ -968,7 +968,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                     HUDToast.shared.show(
                         title: Self.compressedToastSummary(result: result, action: destURL.lastPathComponent),
                         symbol: "photo.badge.arrow.down",
-                        tint: .teal
+                        tone: .accent(.teal)
                     )
                 }
                 return .success((destURL, result))
@@ -984,7 +984,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
     @discardableResult
     func compressAndCopy(fileURL: URL) -> ImageProcessingResult? {
         guard let data = try? Data(contentsOf: fileURL) else {
-            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .toolboxWarning)
+            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tone: .warning)
             return nil
         }
         let options = ImageCompressionOptions(config: config)
@@ -1002,7 +1002,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: Self.compressedToastSummary(result: result, action: "copy"),
                     symbol: "photo.badge.arrow.down",
-                    tint: .teal
+                    tone: .accent(.teal)
                 )
             }
             return result
@@ -1011,7 +1011,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: "Compression failed: \(err.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
             return nil

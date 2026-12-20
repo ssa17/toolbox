@@ -21,6 +21,10 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Navigation**: pages fade in smoothly when you switch between them
 - **Dialogs**: the first-run Accessibility prompt and the supporter thank-you share one layout with shorter wording and rise gently into place; the update window now uses the app's colors and text size and opens the same way
 - **Colors**: orange status colors now only mean a missing permission; warnings like failed actions, shortcut conflicts, and a paused Toolbox are yellow
+- **Notifications**: non-Island toasts pop in as a small circle before widening into the pill or card, and contract back into a circle on dismissal; Island toasts grow out of the notch with tight wings, cross-morph smoothly into the hover card, and stay up longer for warnings and long messages; missing-permission toasts get a Turn on button and wait while you hover
+- **Settings**: a new Toasts section lets you pick how toasts look (glass, tinted, and more) and where they appear; it starts collapsed behind a Customize button with a current-style preview and toast-tone icons and closes again with Close; opening it cascades the options in; Rim pulse is now offered in Settings and Rim sweep runs a little faster; new installs get the Island style at the top of the screen. On displays without a notch the Island can hang from the top, float under the menu bar, or use Glass there
+- **Toasts**: an **All displays** switch in Settings › Toasts (on by default) shows each toast on every connected screen instead of only the display you're working on
+- **Toasts**: Rim light now grows outward from the top and bottom middles and joins at the sides before settling into its inner glow
 
 ### Fixed
 - **Performance**: Settings and Dashboard open faster, and animations no longer stutter once a second while permissions are checked

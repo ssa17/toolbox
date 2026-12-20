@@ -1120,7 +1120,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         let imagePNGData: Data?
         if entry.kind == .image, let metadata = entry.image {
             guard let data = try? Data(contentsOf: imageStore.fullImageURL(for: metadata)) else {
-                HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .toolboxWarning)
+                HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tone: .warning)
                 return
             }
             imagePNGData = data
@@ -1157,7 +1157,13 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         }
 
         guard PermissionsManager.isProcessTrusted() else {
-            HUDToast.shared.show(title: "Copied (grant Accessibility for auto-paste)", symbol: "doc.on.clipboard", tint: .toolboxPermission)
+            HUDToast.shared.show(
+                title: ClipboardToastCopy.copiedTitle,
+                subtitle: ClipboardToastCopy.autoPasteNeedsAccessibility,
+                symbol: "doc.on.clipboard",
+                tone: .permission,
+                action: .turnOn(.accessibility)
+            )
             return
         }
 
@@ -1178,7 +1184,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         guard let metadata = entry.image else { return }
         let sourceURL = imageStore.fullImageURL(for: metadata)
         guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .toolboxWarning)
+            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tone: .warning)
             return
         }
 
@@ -1221,4 +1227,10 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         let sourceURL = imageStore.fullImageURL(for: metadata)
         _ = ModuleRegistry.shared.imageCompressor.compressAndCopy(fileURL: sourceURL)
     }
+}
+
+/// Toast copy for paste-from-history.
+enum ClipboardToastCopy {
+    static let copiedTitle = "Copied"
+    static let autoPasteNeedsAccessibility = "Auto-paste needs Accessibility."
 }

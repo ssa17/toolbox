@@ -652,12 +652,8 @@ struct MainSplitView: View {
     @ObservedObject private var permissions = PermissionsManager.shared
     @ObservedObject private var updateManager = UpdateManager.shared
     @ObservedObject private var developerMode = DeveloperModeManager.shared
-    @ObservedObject private var healthChecks = DeveloperHealthCheckRunner.shared
     @ObservedObject private var hotKeys = HotKeyManager.shared
-    @ObservedObject private var callControls = ModuleRegistry.shared.callControls
-    @ObservedObject private var screenOCR = ModuleRegistry.shared.screenOCR
     @ObservedObject private var supportState = SupportState.shared
-    @ObservedObject private var permissionHelper = PermissionHelperPanelController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -790,9 +786,9 @@ struct MainSplitView: View {
                             HUDToast.shared.show(
                                 title: "Developer Tools unlocked",
                                 symbol: "wrench.and.screwdriver.fill",
-                                tint: .toolboxDeveloper
+                                tone: .accent(.toolboxDeveloper)
                             )
-                            MainWindowController.shared.show(destination: .developer(.updates))
+                            MainWindowController.shared.show(destination: .developer(.updateState))
                         },
                         onCancel: { developerMode.dismissPinPrompt() }
                     )
@@ -1152,53 +1148,7 @@ struct MainSplitView: View {
                     }
 
                     if developerMode.isUnlocked {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("DEVELOPER")
-                                .toolboxFont(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .tracking(0.6)
-                                .padding(.horizontal, 8)
-
-                            ForEach(DeveloperSection.allCases) { section in
-                                let badgeInfo = developerBadge(for: section)
-                                sidebarConfigItem(
-                                    title: section.title,
-                                    symbol: section.symbolName,
-                                    destination: .developer(section),
-                                    badge: badgeInfo?.text,
-                                    badgeColor: badgeInfo?.color ?? .blue
-                                )
-                            }
-
-                            Divider()
-                                .padding(.vertical, 3)
-
-                            Button {
-                                developerMode.lock()
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "lock.fill")
-                                    Text("Lock developer mode")
-                                        .toolboxFont(.callout.weight(.medium))
-                                    Spacer()
-                                }
-                                .foregroundStyle(.red)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color.red.opacity(0.10))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 8)
-                                                .strokeBorder(Color.red.opacity(0.30), lineWidth: 1)
-                                        )
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .focusEffectDisabled()
-                            .pointerCursor()
-                        }
+                        DeveloperSidebarSection(navState: navState)
                     }
 
                 }
@@ -1222,56 +1172,16 @@ struct MainSplitView: View {
         badge: String? = nil,
         badgeColor: Color = .blue
     ) -> some View {
-        let isSelected = navState.selection == destination
-        return Button {
+        SidebarItemButton(
+            title: title,
+            symbol: symbol,
+            symbolColor: symbolColor,
+            isSelected: navState.selection == destination,
+            badge: badge,
+            badgeColor: badgeColor
+        ) {
             navState.navigate(to: destination)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .foregroundStyle(isSelected ? .white : symbolColor)
-                    .frame(width: 16)
-                Text(title)
-                    .toolboxFont(.callout)
-                    .lineLimit(1)
-                Spacer()
-                if let badge {
-                    Text(badge)
-                        .toolboxFont(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(isSelected ? ToolboxTheme.accentBlue : .white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(isSelected ? Color.white : badgeColor, in: Capsule())
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(ToolboxTheme.accentBlue)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.12), .clear],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                        )
-                }
-            }
-            .foregroundStyle(isSelected ? .white : .primary)
-            .menuRowHover(
-                cornerRadius: 8,
-                fillOpacity: isSelected ? 0 : 0.055,
-                borderOpacity: isSelected ? 0 : 0.08
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .pointerCursor()
         .id(destination)
     }
 
@@ -1289,35 +1199,6 @@ struct MainSplitView: View {
         case .developerPIN: developerMode.dismissPinPrompt()
         case .supporterThanks: supportState.isThankYouPresented = false
         case nil: break
-        }
-    }
-
-    private func developerBadge(for section: DeveloperSection) -> (text: String, color: Color)? {
-        switch section {
-        case .updates:
-            return (updateManager.isSimulatingState || updateManager.isUsingCustomScheduleInterval)
-                ? ("SIM", .toolboxDeveloper)
-                : nil
-        case .uiAndModules:
-            return nil
-        case .permissions:
-            return permissions.hasSimulatedGrant || permissionHelper.isPreview ? ("SIM", .toolboxDeveloper) : nil
-        case .screenOCR:
-            return screenOCR.isRunningPipelineTest || screenOCR.isRunningSelfCheck ? ("TEST", .toolboxDeveloper) : nil
-        case .callControls:
-            return callControls.developerSimulation != nil ? ("SIM", .toolboxDeveloper) : nil
-        case .eventsAndTaps:
-            return nil
-        case .hotKeysAndConfig:
-            if !hotKeys.registrationErrors.isEmpty {
-                return ("\(hotKeys.registrationErrors.count)", .red)
-            }
-            return nil
-        case .checksAndDiagnostics:
-            if healthChecks.failCount > 0 {
-                return ("\(healthChecks.failCount)", .red)
-            }
-            return nil
         }
     }
 

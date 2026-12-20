@@ -129,7 +129,7 @@ final class PinnedScreenshotWindowController: NSObject, NSWindowDelegate {
             HUDToast.shared.show(
                 title: "Copied pinned screenshot",
                 symbol: "doc.on.clipboard.fill",
-                tint: .red
+                tone: .error
             )
         }
     }

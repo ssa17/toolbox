@@ -10,6 +10,13 @@ private final class DeveloperCallControlsUIState: ObservableObject {
 }
 
 struct DeveloperCallControlsView: View {
+    enum Page { case simulation, routing, telemetry }
+    let page: Page
+
+    init(page: Page) {
+        self.page = page
+    }
+
     @ObservedObject private var callControls = ModuleRegistry.shared.callControls
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
@@ -18,11 +25,16 @@ struct DeveloperCallControlsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            pillPreviewSection
-            simulationScenarioSection
-            routingTesterSection
-            axScannerProbeSection
-            liveTelemetrySection
+            switch page {
+            case .simulation:
+                pillPreviewSection
+                simulationScenarioSection
+            case .routing:
+                routingTesterSection
+                axScannerProbeSection
+            case .telemetry:
+                liveTelemetrySection
+            }
         }
         .onAppear {
             syncPreviewState()
@@ -45,8 +57,8 @@ struct DeveloperCallControlsView: View {
         let showVideo = configManager.config.callControls.showVideoInFloatingIndicator
 
         return FeatureSection(
-            "Floating Pill Preview & Stage",
-            subtitle: "Live interactive preview mirroring either your active Call Simulation or real CoreAudio/Camera hardware. Click Mic or Video directly on the pill to test."
+            "Floating pill",
+            subtitle: "Live preview; click Mic or Video to test."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 10) {
@@ -187,8 +199,8 @@ struct DeveloperCallControlsView: View {
         let customMappings = cfg.appShortcutMappings.filter { !builtInIDs.contains($0.id) }
 
         return FeatureSection(
-            "Simulate Real Call Apps & States",
-            subtitle: "Pick a one-click call scenario to test keybinds, scopes, device truncation, and the floating pill without changing saved settings."
+            "Call scenarios",
+            subtitle: "One-click calls, without changing settings."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -427,8 +439,8 @@ struct DeveloperCallControlsView: View {
         let isSimulating = callControls.developerSimulation != nil
 
         return FeatureSection(
-            "Keybind Routing Dry-Run & Action Tester",
-            subtitle: "Inspect how CallShortcutRemapper routes your Mic & Video keybinds under the current simulation and trigger simulated actions with real HUD toasts."
+            "Keybind routing",
+            subtitle: "How Mic and Video keybinds route right now."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if !isSimulating {
@@ -665,8 +677,8 @@ struct DeveloperCallControlsView: View {
             .sorted { ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "") == .orderedAscending }
 
         return FeatureSection(
-            "Accessibility Menu Bar Control Probe",
-            subtitle: "Inspect live AXMenuBar shortcuts discovered for any running app—matches what 'Add Call App…' uses to auto-detect Mic & Video controls."
+            "Menu bar probe",
+            subtitle: "Mic and Video shortcuts found in an app's menus."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -793,8 +805,8 @@ struct DeveloperCallControlsView: View {
         }
 
         return FeatureSection(
-            "Live Subsystems & Stream Telemetry",
-            subtitle: "Real CoreAudio, CoreMediaIO, and background CGEventTap state regardless of active simulations."
+            "Live telemetry",
+            subtitle: "Real audio, camera and event tap state."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
@@ -836,7 +848,7 @@ struct DeveloperCallControlsView: View {
                         callControls.refreshMicStreamActivity()
                         callControls.refreshCameraStatus()
                         callControls.refreshRunningApplications()
-                        HUDToast.shared.show(title: "Refreshed CoreAudio & camera telemetry", symbol: "arrow.clockwise", tint: .blue)
+                        HUDToast.shared.show(title: "Refreshed CoreAudio & camera telemetry", symbol: "arrow.clockwise", tone: .info)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

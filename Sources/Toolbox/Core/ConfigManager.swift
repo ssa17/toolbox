@@ -91,7 +91,7 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
 
     /// Returns `true` when two configs are identical for all runtime module and
     /// app-presence behaviors (ignoring purely visual preferences: Dashboard layout,
-    /// text size, and dismissed tips).
+    /// text size, icons, toast look, and dismissed tips).
     func runtimeBehaviorEquals(_ other: ToolboxConfig) -> Bool {
         var lhs = self
         var rhs = other
@@ -109,6 +109,14 @@ struct ToolboxConfig: Codable, Equatable, Sendable {
         rhs.general.menuBarIconStyle = .gearSpanner
         lhs.general.hyperKeyTipDismissed = false
         rhs.general.hyperKeyTipDismissed = false
+        lhs.general.toastStyle = .glass
+        rhs.general.toastStyle = .glass
+        lhs.general.toastPlacement = .high
+        rhs.general.toastPlacement = .high
+        lhs.general.toastIslandWithoutNotch = .topOfScreen
+        rhs.general.toastIslandWithoutNotch = .topOfScreen
+        lhs.general.toastAllDisplays = true
+        rhs.general.toastAllDisplays = true
         return lhs == rhs
     }
 }

@@ -334,7 +334,7 @@ extension SelfTestRunner {
         HUDToast.shared.showLoading(
             title: "Display Detected",
             subtitle: "Loading Work…",
-            tint: .indigo
+            tone: .accent(.indigo)
         )
         expect(
             HUDToast.shared.panelForTesting?.isVisible == true,
@@ -343,7 +343,8 @@ extension SelfTestRunner {
         let twoLineSize = HUDToast.measuredSize(
             title: "Work",
             subtitle: "2 Displays · 3 windows placed",
-            symbol: "checkmark.circle.fill"
+            symbol: "checkmark.circle.fill",
+            style: .glass
         )
         expect(
             twoLineSize.height >= 50,

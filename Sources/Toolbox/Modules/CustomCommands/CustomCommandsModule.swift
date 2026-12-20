@@ -92,7 +92,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
                         HUDToast.shared.show(
                             title: result.exitCode == 0 ? "\(name) done" : "\(name) failed (exit \(result.exitCode))",
                             symbol: result.exitCode == 0 ? "terminal" : "exclamationmark.triangle.fill",
-                            tint: result.exitCode == 0 ? .purple : .red
+                            tone: result.exitCode == 0 ? .accent(.purple) : .error
                         )
                     }
                 }
@@ -103,7 +103,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
             lastRun = CustomCommandRun(commandName: command.name, output: "Opened \(url.lastPathComponent)")
             if command.showNotification {
-                HUDToast.shared.show(title: "Opened \(url.lastPathComponent)", symbol: "app.badge.checkmark", tint: .purple)
+                HUDToast.shared.show(title: "Opened \(url.lastPathComponent)", symbol: "app.badge.checkmark", tone: .accent(.purple))
             }
 
         case .openURL:
@@ -111,7 +111,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
                 NSWorkspace.shared.open(url)
                 lastRun = CustomCommandRun(commandName: command.name, output: "Opened \(command.payload)")
                 if command.showNotification {
-                    HUDToast.shared.show(title: "Opened \(url.host ?? command.name)", symbol: "safari", tint: .purple)
+                    HUDToast.shared.show(title: "Opened \(url.host ?? command.name)", symbol: "safari", tone: .accent(.purple))
                 }
             } else {
                 lastRun = CustomCommandRun(
@@ -119,7 +119,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
                     output: "Invalid URL: \(command.payload)",
                     succeeded: false
                 )
-                HUDToast.shared.show(title: "Invalid URL", symbol: "exclamationmark.triangle.fill", tint: .red)
+                HUDToast.shared.show(title: "Invalid URL", symbol: "exclamationmark.triangle.fill", tone: .error)
             }
 
         case .pasteText:
@@ -141,7 +141,7 @@ final class CustomCommandsModule: ToolboxModule, ObservableObject {
             }
             lastRun = CustomCommandRun(commandName: command.name, output: "Copied snippet '\(command.name)'")
             if command.showNotification {
-                HUDToast.shared.show(title: "Pasted '\(command.name)'", symbol: "text.insert", tint: .purple)
+                HUDToast.shared.show(title: "Pasted '\(command.name)'", symbol: "text.insert", tone: .accent(.purple))
             }
         }
     }

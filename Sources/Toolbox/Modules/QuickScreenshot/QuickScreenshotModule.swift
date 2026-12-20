@@ -168,7 +168,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Screen Recording permission is required",
                 symbol: "record.circle",
-                tint: .toolboxPermission
+                tone: .permission
             )
             return
         }
@@ -184,7 +184,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Could not prepare private capture folder",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
             return
         }
@@ -233,7 +233,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Could not start screen capture",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
     }
@@ -279,7 +279,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Screen capture failed (exit \(exitCode))",
                         symbol: "exclamationmark.triangle.fill",
-                        tint: .toolboxWarning
+                        tone: .warning
                     )
                 }
             }
@@ -300,7 +300,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: outcome.failureMessage ?? "Could not read captured region",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
             }
             return
@@ -313,7 +313,8 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Capture looks black. Check Screen Recording.",
                         symbol: "record.circle.badge.exclamationmark",
-                        tint: .toolboxPermission
+                        tone: .permission,
+                        action: .turnOn(.screenRecording)
                     )
                 }
                 return
@@ -334,7 +335,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Screenshot copied to clipboard",
                     symbol: "camera.viewfinder",
-                    tint: .red
+                    tone: .error
                 )
             }
             showQuickPreview(for: image, previousFrontmostApp: originApp, openedFromDashboard: originFromDashboard)
@@ -368,7 +369,7 @@ final class QuickScreenshotModule: NSObject, ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Close or save an open screenshot editor first (max \(Self.maxOpenEditors))",
                     symbol: "rectangle.stack.badge.minus",
-                    tint: .toolboxWarning
+                    tone: .warning
                 )
                 editorControllers.last?.presentEditor()
                 return nil

@@ -147,7 +147,7 @@ struct ShortcutsHubView: View {
         if request.scope == .all {
             uiState.lastFoundShortcut = nil
         }
-        HUDToast.shared.show(title: request.doneToast, symbol: "arrow.counterclockwise", tint: .blue)
+        HUDToast.shared.show(title: request.doneToast, symbol: "arrow.counterclockwise", tone: .info)
     }
 
     // MARK: - Header

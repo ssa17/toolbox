@@ -392,7 +392,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             self.showToast(
                 title: next ? "Camera status shown in floating pill" : "Camera status hidden from pill",
                 symbol: next ? "video.fill" : "video.slash.fill",
-                tint: next ? .green : .red
+                tone: next ? .success : .error
             )
         }
         floatingIndicator.onOpenSettings = { [weak self] in
@@ -403,10 +403,10 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             guard let self else { return }
             if self.developerSimulation != nil {
                 self.developerSimulation?.pillVisibilityMode = .forceHide
-                self.showToast(title: "Simulated floating pill hidden", symbol: "eye.slash", tint: .secondary, force: true)
+                self.showToast(title: "Simulated floating pill hidden", symbol: "eye.slash", tone: .neutral, force: true)
             } else {
                 ConfigManager.shared.config.callControls.showFloatingMicIndicator = false
-                self.showToast(title: "Floating status pill hidden", symbol: "eye.slash", tint: .secondary)
+                self.showToast(title: "Floating status pill hidden", symbol: "eye.slash", tone: .neutral)
             }
         }
         floatingIndicator.onFrameChanged = { [weak self] frame in
@@ -594,7 +594,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 title: "\(bluetooth.name) kept in stereo",
                 subtitle: "Apps now use \(fallback.name) - not the headset mic",
                 symbol: "dot.radiowaves.left.and.right",
-                tint: .blue
+                tone: .info
             )
         }
         ModuleRegistry.shared.notifyChanged()
@@ -664,7 +664,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 title: "\(appName) is using the headset mic",
                 subtitle: "Set its microphone to \"Same as System\" to keep stereo",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         }
     }
@@ -763,7 +763,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: "No Bluetooth headset connected",
                 symbol: "dot.radiowaves.left.and.right",
-                tint: .toolboxWarning,
+                tone: .warning,
                 force: true
             )
             return
@@ -777,7 +777,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     title: "Could not switch to \(target.name) mic",
                     subtitle: "The microphone stayed where it was",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .toolboxWarning,
+                    tone: .warning,
                     force: true
                 )
                 return
@@ -793,7 +793,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             title: "Using \(target.name)'s mic",
             subtitle: "Audio drops to call quality until the headset disconnects",
             symbol: "dot.radiowaves.left.and.right",
-            tint: .blue
+            tone: .info
         )
         ModuleRegistry.shared.notifyChanged()
     }
@@ -811,14 +811,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 title: "Mic switch paused",
                 subtitle: "An app keeps re-opening the headset mic - retrying shortly",
                 symbol: "pause.circle.fill",
-                tint: .toolboxWarning
+                tone: .warning
             )
         case .suppressedByNoFallback, .revertFailed:
             showToast(
                 title: "No other microphone available",
                 subtitle: "The headset's mic has to be used",
                 symbol: "mic.slash",
-                tint: .toolboxWarning,
+                tone: .warning,
                 force: true
             )
         case .idle:
@@ -827,7 +827,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     ? "No Bluetooth headset connected"
                     : "Back to stereo",
                 symbol: "waveform",
-                tint: .secondary
+                tone: .neutral
             )
         }
         ModuleRegistry.shared.notifyChanged()
@@ -1093,7 +1093,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         guard sim.hasInputDevice else {
             let msg = "No input microphone available"
             lastSimulationOutcome = msg
-            HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
+            HUDToast.shared.show(title: msg, symbol: "mic.slash", tone: .warning)
             return
         }
         sim.isTypingMuted = false
@@ -1105,7 +1105,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         HUDToast.shared.show(
             title: label,
             symbol: sim.isMuted ? "mic.slash.fill" : "mic.fill",
-            tint: sim.isMuted ? .red : .green
+            tone: sim.isMuted ? .accent(.red) : .success
         )
     }
 
@@ -1113,14 +1113,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         guard var sim = developerSimulation else { return }
         guard sim.hasInputDevice else {
             lastSimulationOutcome = "Typing Burst skipped — No input microphone available"
-            HUDToast.shared.show(title: "No input microphone available", symbol: "mic.slash", tint: .toolboxWarning)
+            HUDToast.shared.show(title: "No input microphone available", symbol: "mic.slash", tone: .warning)
             return
         }
         if sim.isMuted && !sim.isTypingMuted {
             let msg = "Typing Burst skipped — mic is manually muted (manual mute takes precedence)"
             lastSimulationOutcome = msg
             DeveloperEventLog.shared.record(.callControls, "Simulated Typing Burst Skipped", detail: msg)
-            HUDToast.shared.show(title: "Manual mute stays active while typing", symbol: "mic.slash.fill", tint: .red)
+            HUDToast.shared.show(title: "Manual mute stays active while typing", symbol: "mic.slash.fill", tone: .error)
             return
         }
 
@@ -1133,7 +1133,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         let startMsg = "Typing Auto-Mute active · restores after \(delayMs) ms idle"
         lastSimulationOutcome = startMsg
         DeveloperEventLog.shared.record(.callControls, "Simulated Typing Burst Started", detail: startMsg)
-        HUDToast.shared.show(title: "Typing Mute active (\(delayMs) ms restore)", symbol: "keyboard", tint: .orange)
+        HUDToast.shared.show(title: "Typing Mute active (\(delayMs) ms restore)", symbol: "keyboard", tone: .accent(.orange))
 
         simulatedTypingBurstTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
@@ -1145,7 +1145,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             let restoredMsg = "Mic Live - \(current.inputDeviceName) (Typing Restored after \(delayMs) ms)"
             self.lastSimulationOutcome = restoredMsg
             DeveloperEventLog.shared.record(.callControls, "Simulated Typing Burst Restored", detail: restoredMsg)
-            HUDToast.shared.show(title: "Mic Live - \(current.inputDeviceName)", symbol: "mic.fill", tint: .green)
+            HUDToast.shared.show(title: "Mic Live - \(current.inputDeviceName)", symbol: "mic.fill", tone: .success)
         }
     }
 
@@ -1172,7 +1172,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             }()
             lastSimulationOutcome = msg
             DeveloperEventLog.shared.record(.callControls, "Simulated Keybind Pass-Through", detail: msg)
-            HUDToast.shared.show(title: msg, symbol: "arrow.uturn.right.circle", tint: .secondary)
+            HUDToast.shared.show(title: msg, symbol: "arrow.uturn.right.circle", tone: .neutral)
             return
         }
         triggerSimulatedAction(action, fallbackToDefaultIfUnbound: false, respectSimulatedAccessibility: true)
@@ -1196,7 +1196,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Grant Accessibility for \(action.label.lowercased()) keybind (Simulated)",
                 symbol: "lock.shield",
-                tint: .toolboxPermission
+                tone: .permission
             )
             return
         }
@@ -1214,7 +1214,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasInputDevice else {
                     let msg = "No input microphone available"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
+                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tone: .warning)
                     return
                 }
                 sim.isTypingMuted = false
@@ -1227,13 +1227,13 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "\(stateLabel) · \(app.appName)",
                     symbol: sim.isMuted ? "mic.slash.fill" : "mic.fill",
-                    tint: sim.isMuted ? .red : .green
+                    tone: sim.isMuted ? .accent(.red) : .success
                 )
             } else {
                 guard sim.hasCameraDevice else {
                     let msg = "No camera detected"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .toolboxWarning)
+                    HUDToast.shared.show(title: msg, symbol: "video.slash", tone: .warning)
                     return
                 }
                 sim.isCameraActive.toggle()
@@ -1245,7 +1245,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "\(stateLabel) · \(app.appName)",
                     symbol: sim.isCameraActive ? "video.fill" : "video.slash.fill",
-                    tint: sim.isCameraActive ? .green : .red
+                    tone: sim.isCameraActive ? .success : .accent(.red)
                 )
             }
 
@@ -1256,7 +1256,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasInputDevice else {
                     let msg = "No input microphone available"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
+                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tone: .warning)
                     return
                 }
                 sim.isTypingMuted = false
@@ -1270,13 +1270,13 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "\(stateLabel) - \(sim.inputDeviceName) (Synced)",
                     symbol: sim.isMuted ? "mic.slash.fill" : "mic.fill",
-                    tint: sim.isMuted ? .red : .green
+                    tone: sim.isMuted ? .accent(.red) : .success
                 )
             } else {
                 guard sim.hasCameraDevice else {
                     let msg = "No camera detected"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .toolboxWarning)
+                    HUDToast.shared.show(title: msg, symbol: "video.slash", tone: .warning)
                     return
                 }
                 sim.isCameraActive.toggle()
@@ -1289,7 +1289,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: note,
                     symbol: sim.isCameraActive ? "video.fill" : "video.slash.fill",
-                    tint: sim.isCameraActive ? .green : .red
+                    tone: sim.isCameraActive ? .success : .accent(.red)
                 )
             }
 
@@ -1300,7 +1300,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasInputDevice else {
                     let msg = "No input microphone available"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
+                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tone: .warning)
                     return
                 }
                 sim.isTypingMuted = false
@@ -1310,7 +1310,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 let suffix = (mapped != nil && mapped?.enabled == true) ? "" : " (No active call app)"
                 lastSimulationOutcome = label + suffix
                 DeveloperEventLog.shared.record(.callControls, "Simulated Global Mic", detail: lastSimulationOutcome)
-                HUDToast.shared.show(title: label, symbol: sim.isMuted ? "mic.slash.fill" : "mic.fill", tint: sim.isMuted ? .red : .green)
+                HUDToast.shared.show(title: label, symbol: sim.isMuted ? "mic.slash.fill" : "mic.fill", tone: sim.isMuted ? .accent(.red) : .success)
             } else {
                 let unsupported = (mapped?.videoShortcut.isEmpty == true) ? mapped?.appName : nil
                 let bgCapable = (effectiveScope == .activeCallAppOnly && mapped != nil && !(mapped!.videoShortcut.isEmpty) && sim.appPlacement == .background) ? mapped?.appName : nil
@@ -1323,7 +1323,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 )
                 lastSimulationOutcome = msg
                 DeveloperEventLog.shared.record(.callControls, "Simulated Video Blocked", detail: msg)
-                HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .toolboxWarning)
+                HUDToast.shared.show(title: msg, symbol: "video.slash", tone: .warning)
             }
 
         case .passThrough:
@@ -1344,7 +1344,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             }()
             lastSimulationOutcome = msg
             DeveloperEventLog.shared.record(.callControls, "Simulated Keybind Pass-Through", detail: msg)
-            HUDToast.shared.show(title: msg, symbol: "arrow.uturn.right.circle", tint: .secondary)
+            HUDToast.shared.show(title: msg, symbol: "arrow.uturn.right.circle", tone: .neutral)
         }
     }
 
@@ -1543,21 +1543,21 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: "Floating pill enabled (appears when a call starts)",
                 symbol: "capsule.portrait.tophalf.filled",
-                tint: .blue,
+                tone: .info,
                 force: true
             )
         } else {
             showToast(
                 title: next ? "Floating status pill shown" : "Floating status pill hidden",
                 symbol: next ? "capsule.inset.filled" : "eye.slash",
-                tint: .secondary
+                tone: .neutral
             )
         }
     }
 
     func resetFloatingPillPosition() {
         floatingIndicator.resetToDefaultPosition()
-        showToast(title: "Floating pill reset to top-right", symbol: "arrow.up.right.square", tint: .secondary)
+        showToast(title: "Floating pill reset to top-right", symbol: "arrow.up.right.square", tone: .neutral)
     }
 
     func moveMicKeybindToGlobalOSMute() {
@@ -1568,7 +1568,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         showToast(
             title: "Moved \(current.displayString) to Global Mic Mute",
             symbol: "mic.fill",
-            tint: .green,
+            tone: .success,
             force: true
         )
     }
@@ -1725,12 +1725,12 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             overrideScope: config.overrideScope,
             videoCapableSummary: Self.videoCapableAppsSummary(from: config.appShortcutMappings)
         )
-        showToast(title: message, symbol: "video.slash", tint: .toolboxWarning, force: true)
+        showToast(title: message, symbol: "video.slash", tone: .warning, force: true)
     }
 
     func toggleCallVideo() {
         guard PermissionsManager.shared.isAccessibilityGranted else {
-            showToast(title: "Grant Accessibility to toggle video in call apps", symbol: "lock.shield", tint: .toolboxPermission, force: true)
+            showToast(title: "Video toggle needs Accessibility", symbol: "lock.shield", tone: .permission, action: .turnOn(.accessibility), force: true)
             PermissionsManager.shared.promptAndOpenSettings()
             return
         }
@@ -1875,12 +1875,12 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     pendingSmartUnmuteOnly = false
                     if hadHardwareMute {
                         let micName = defaultInputDevice?.name ?? "Microphone"
-                        showToast(title: "Mic Live - \(micName)", symbol: "mic.fill", tint: .green)
+                        showToast(title: "Mic Live - \(micName)", symbol: "mic.fill", tone: .success)
                     }
                 }
             } else {
                 let micName = defaultInputDevice?.name ?? "Microphone"
-                showToast(title: "Mic Live · \(targetAppName) (\(micName))", symbol: "mic.fill", tint: .green)
+                showToast(title: "Mic Live · \(targetAppName) (\(micName))", symbol: "mic.fill", tone: .success)
             }
         } else {
             // User wants to MUTE.
@@ -1900,7 +1900,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     @discardableResult
     func setHardwareMicMuted(_ muted: Bool, announceToast: Bool = true) -> Bool {
         guard defaultInputDevice != nil else {
-            showToast(title: "No input microphone available", symbol: "mic.slash", tint: .toolboxWarning, force: true)
+            showToast(title: "No input microphone available", symbol: "mic.slash", tone: .warning, force: true)
             return false
         }
 
@@ -1912,7 +1912,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         refreshAudioDevices()
 
         guard ok else {
-            showToast(title: "Could not change mic mute", symbol: "exclamationmark.triangle.fill", tint: .toolboxWarning, force: true)
+            showToast(title: "Could not change mic mute", symbol: "exclamationmark.triangle.fill", tone: .warning, force: true)
             return false
         }
 
@@ -1927,7 +1927,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: muted ? "Mic Muted - \(micName)" : "Mic Live - \(micName)",
                 symbol: muted ? "mic.slash.fill" : "mic.fill",
-                tint: muted ? .red : .green
+                tone: muted ? .error : .success
             )
         }
         ModuleRegistry.shared.notifyChanged()
@@ -1944,10 +1944,10 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: "Output -> \(device.name)",
                 symbol: device.transport.symbolName(isInput: false),
-                tint: .blue
+                tone: .info
             )
         } else {
-            showToast(title: "Could not switch output device", symbol: "exclamationmark.triangle.fill", tint: .toolboxWarning, force: true)
+            showToast(title: "Could not switch output device", symbol: "exclamationmark.triangle.fill", tone: .warning, force: true)
         }
         return ok
     }
@@ -1984,10 +1984,10 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: "Input -> \(device.name)",
                 symbol: "mic.circle.fill",
-                tint: .green
+                tone: .success
             )
         } else {
-            showToast(title: "Could not switch input device", symbol: "exclamationmark.triangle.fill", tint: .toolboxWarning, force: true)
+            showToast(title: "Could not switch input device", symbol: "exclamationmark.triangle.fill", tone: .warning, force: true)
         }
         return ok
     }
@@ -1998,7 +1998,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: availableOutputs.isEmpty ? "No output devices found" : "Only 1 output device connected",
                 symbol: "speaker.slash",
-                tint: .toolboxWarning,
+                tone: .warning,
                 force: true
             )
             return
@@ -2017,14 +2017,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         } else if favoriteOutputs.count == 1,
                   let fav = favoriteOutputs.first,
                   defaultOutputDevice?.uid == fav.uid {
-            showToast(title: "Star 2+ output devices to cycle", symbol: "star.circle", tint: .toolboxWarning, force: true)
+            showToast(title: "Star 2+ output devices to cycle", symbol: "star.circle", tone: .warning, force: true)
             return
         } else if favoriteOutputs.count == 1, let fav = favoriteOutputs.first {
             let ok = coreAudio.setDefaultOutputDevice(uid: fav.uid)
             refreshAudioDevices()
             if ok {
                 DeveloperEventLog.shared.record(.callControls, "Switched to favorite output", detail: fav.name)
-                showToast(title: "Output -> \(fav.name)", symbol: fav.transport.symbolName(isInput: false), tint: .blue)
+                showToast(title: "Output -> \(fav.name)", symbol: fav.transport.symbolName(isInput: false), tone: .info)
             }
             return
         } else {
@@ -2046,7 +2046,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: "Output -> \(nextDevice.name)\(hintSuffix)",
                 symbol: nextDevice.transport.symbolName(isInput: false),
-                tint: .blue
+                tone: .info
             )
         }
     }
@@ -2079,7 +2079,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
 
     func resetMappingsToDefaults() {
         ConfigManager.shared.config.callControls.appShortcutMappings = CallAppShortcutMapping.defaults
-        showToast(title: "Call app presets restored", symbol: "arrow.counterclockwise", tint: .green)
+        showToast(title: "Call app presets restored", symbol: "arrow.counterclockwise", tone: .success)
     }
 
     // MARK: - Private Handlers
@@ -2114,7 +2114,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                         self.showToast(
                             title: title,
                             symbol: nextMuted ? "mic.slash.fill" : "mic.fill",
-                            tint: nextMuted ? .red : .green
+                            tone: nextMuted ? .error : .success
                         )
                         self.scheduleCallAppMuteStateRefresh(pid: pid, appName: target.appName)
                     }
@@ -2123,7 +2123,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             }
 
             guard defaultInputDevice != nil else {
-                showToast(title: "No input microphone available", symbol: "mic.slash", tint: .toolboxWarning, force: true)
+                showToast(title: "No input microphone available", symbol: "mic.slash", tone: .warning, force: true)
                 return
             }
             let nextMuted = !hardwareInputMuted
@@ -2134,7 +2134,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: label,
                 symbol: nextMuted ? "mic.slash.fill" : "mic.fill",
-                tint: nextMuted ? .red : .green
+                tone: nextMuted ? .error : .success
             )
 
         case .video:
@@ -2170,7 +2170,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     let title = "Mic Live - \(micName)"
                     lastRelayedActionLabel = title
                     DeveloperEventLog.shared.record(.callControls, title, detail: "\(mapping.appName) idle")
-                    showToast(title: title, symbol: "mic.fill", tint: .green)
+                    showToast(title: title, symbol: "mic.fill", tone: .success)
                     return
                 }
                 if config.overrideScope == .everywhere, defaultInputDevice != nil {
@@ -2183,7 +2183,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                         showToast(
                             title: title,
                             symbol: nextMuted ? "mic.slash.fill" : "mic.fill",
-                            tint: nextMuted ? .red : .green
+                            tone: nextMuted ? .error : .success
                         )
                         return
                     }
@@ -2191,7 +2191,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 let note = "\(mapping.appName) mic is disabled until a call is active"
                 lastRelayedActionLabel = note
                 DeveloperEventLog.shared.record(.callControls, note)
-                showToast(title: note, symbol: "mic.slash", tint: .toolboxWarning, force: true)
+                showToast(title: note, symbol: "mic.slash", tone: .warning, force: true)
                 return
             }
 
@@ -2244,7 +2244,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: title,
                 symbol: targetMuted ? "mic.slash.fill" : "mic.fill",
-                tint: targetMuted ? .red : .green
+                tone: targetMuted ? .error : .success
             )
 
             if let pid = targetPID ?? currentTargetSummary(for: .mic)?.pid {
@@ -2261,7 +2261,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             let note = "\(mapping.appName) \(action.label.lowercased()) is disabled until a call is active"
             lastRelayedActionLabel = note
             DeveloperEventLog.shared.record(.callControls, note)
-            showToast(title: note, symbol: "video.slash", tint: .toolboxWarning, force: true)
+            showToast(title: note, symbol: "video.slash", tone: .warning, force: true)
             return
         }
 
@@ -2273,7 +2273,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         showToast(
             title: stateTitle,
             symbol: expectedCameraOn ? "video.fill" : "video.slash.fill",
-            tint: expectedCameraOn ? .green : .red
+            tone: expectedCameraOn ? .success : .error
         )
         // Refresh call-app AX state promptly so turning camera off keeps the floating pill
         // visible while the call session (e.g. Google Meet) remains open.
@@ -2683,11 +2683,12 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         title: String,
         subtitle: String? = nil,
         symbol: String,
-        tint: Color,
+        tone: HUDToastTone,
+        action: HUDToastAction? = nil,
         force: Bool = false
     ) {
         guard force || config.showToasts else { return }
-        HUDToast.shared.show(title: title, subtitle: subtitle, symbol: symbol, tint: tint)
+        HUDToast.shared.show(title: title, subtitle: subtitle, symbol: symbol, tone: tone, action: action)
     }
 
     // MARK: - App Running Status Tracking

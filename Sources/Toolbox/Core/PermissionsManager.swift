@@ -607,7 +607,7 @@ final class PermissionsManager: ObservableObject {
             HUDToast.shared.show(
                 title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                 symbol: "checkmark.shield.fill",
-                tint: .green
+                tone: .success
             )
         }
     }
@@ -630,13 +630,13 @@ final class PermissionsManager: ObservableObject {
             HUDToast.shared.show(
                 title: "Accessibility allowed. Next, allow Screen Recording.",
                 symbol: "checkmark.shield.fill",
-                tint: .green
+                tone: .success
             )
         } else {
             HUDToast.shared.show(
                 title: "Accessibility allowed. Toolbox is ready.",
                 symbol: "checkmark.shield.fill",
-                tint: .green
+                tone: .success
             )
         }
     }

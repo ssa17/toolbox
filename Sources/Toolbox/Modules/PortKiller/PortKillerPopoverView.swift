@@ -534,12 +534,12 @@ private struct PortPopoverRowView: View, Equatable {
             Button("Copy Port (\(String(entry.port)))") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(String(entry.port), forType: .string)
-                HUDToast.shared.show(title: "Copied port \(entry.port)", symbol: "doc.on.doc", tint: .indigo)
+                HUDToast.shared.show(title: "Copied port \(entry.port)", symbol: "doc.on.doc", tone: .accent(.indigo))
             }
             Button("Copy PID (\(String(entry.pid)))") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(String(entry.pid), forType: .string)
-                HUDToast.shared.show(title: "Copied PID \(entry.pid)", symbol: "doc.on.doc", tint: .indigo)
+                HUDToast.shared.show(title: "Copied PID \(entry.pid)", symbol: "doc.on.doc", tone: .accent(.indigo))
             }
             if let cwd = entry.workingDirectory {
                 Divider()

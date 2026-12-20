@@ -162,7 +162,7 @@ extension SnapshotRunner {
             to: outURL.appendingPathComponent("text_size_large_menubar.png")
         )
         saveViewSnapshot(
-            HUDToast.makeToastView(title: "Copied to clipboard", symbol: "doc.on.clipboard", tint: .green),
+            HUDToast.makeToastView(title: "Copied to clipboard", symbol: "doc.on.clipboard", tone: .success),
             size: NSSize(width: 340, height: 88),
             to: outURL.appendingPathComponent("text_size_large_hud_toast.png")
         )

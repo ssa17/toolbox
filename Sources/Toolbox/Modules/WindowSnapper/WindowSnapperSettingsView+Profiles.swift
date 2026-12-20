@@ -430,7 +430,7 @@ extension WindowSnapperSettingsView {
             title: "Saved \(draft.name)",
             subtitle: "Ready to apply",
             symbol: "checkmark.circle.fill",
-            tint: .green
+            tone: .success
         )
     }
 

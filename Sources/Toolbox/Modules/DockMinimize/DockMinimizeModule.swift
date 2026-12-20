@@ -262,7 +262,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         HUDToast.shared.show(
             title: next ? "Dock Minimize On" : "Dock Minimize Off",
             symbol: "dock.rectangle",
-            tint: next ? .blue : .secondary
+            tone: next ? .info : .neutral
         )
     }
 

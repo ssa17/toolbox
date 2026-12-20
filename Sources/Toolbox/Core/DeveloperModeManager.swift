@@ -1,67 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// Subsections shown under the hidden `Developer` sidebar group when unlocked.
-enum DeveloperSection: String, CaseIterable, Hashable, Identifiable, Sendable {
-    case updates
-    case uiAndModules
-    case permissions
-    case screenOCR
-    case callControls
-    case eventsAndTaps
-    case hotKeysAndConfig
-    case checksAndDiagnostics
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .updates: return "Updates"
-        case .uiAndModules: return "UI & Modules"
-        case .permissions: return "Permissions"
-        case .screenOCR: return "Screen OCR"
-        case .callControls: return "Call Controls"
-        case .eventsAndTaps: return "Events & Taps"
-        case .hotKeysAndConfig: return "HotKeys & Config"
-        case .checksAndDiagnostics: return "Checks & Diagnostics"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .updates:
-            return "Simulate app-wide update states, customize release notes, preview dark Sparkle dialogs, and probe the live appcast feed."
-        case .uiAndModules:
-            return "Trigger toasts and popovers, and inspect or reload modules."
-        case .permissions:
-            return "Simulate grants and preview the permission drag card."
-        case .screenOCR:
-            return "Diagnose the live capture pipeline stage by stage, inspect permission and environment state, and run the offline recognition self-check."
-        case .callControls:
-            return "Simulate Zoom, FaceTime, Slack, or Teams calls, preview and interact with the floating status pill, test keybind routing, and inspect menu bar controls."
-        case .eventsAndTaps:
-            return "Stream internal module events live, inspect the Scroll Direction CGEventTap, and watch the Dock window Z-order stack."
-        case .hotKeysAndConfig:
-            return "Inspect and trigger Carbon global hotkeys, test shortcut collisions, and checkpoint, diff, or reset config sections."
-        case .checksAndDiagnostics:
-            return "Run non-destructive preflight checks, inspect code signing and Gatekeeper status, and manage PIN lock behavior."
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .updates: return "arrow.down.circle"
-        case .uiAndModules: return "square.stack.3d.up"
-        case .permissions: return "lock.shield"
-        case .screenOCR: return "text.viewfinder"
-        case .callControls: return "mic.and.signal.meter"
-        case .eventsAndTaps: return "waveform.path.ecg"
-        case .hotKeysAndConfig: return "keyboard"
-        case .checksAndDiagnostics: return "checkmark.shield"
-        }
-    }
-}
-
 /// Update UI presets that can be simulated in-memory without touching Sparkle feeds or disk state.
 enum UpdateSimulationPreset: String, CaseIterable, Identifiable, Sendable {
     case upToDate
@@ -128,7 +67,10 @@ enum ToastPreviewPreset: String, CaseIterable, Identifiable, Sendable {
     case success
     case info
     case warning
+    case permission
     case error
+    case neutral
+    case accent
 
     var id: String { rawValue }
 
@@ -137,16 +79,30 @@ enum ToastPreviewPreset: String, CaseIterable, Identifiable, Sendable {
         case .success: return "Success"
         case .info: return "Info"
         case .warning: return "Warning"
+        case .permission: return "Permission"
         case .error: return "Error"
+        case .neutral: return "Neutral"
+        case .accent: return "Feature"
+        }
+    }
+
+    var tone: HUDToastTone {
+        switch self {
+        case .success: return .success
+        case .info: return .info
+        case .warning: return .warning
+        case .permission: return .permission
+        case .error: return .error
+        case .neutral: return .neutral
+        case .accent: return .accent(.indigo)
         }
     }
 
     var symbol: String {
         switch self {
-        case .success: return "checkmark.circle.fill"
-        case .info: return "info.circle.fill"
-        case .warning: return "exclamationmark.triangle.fill"
-        case .error: return "xmark.octagon.fill"
+        case .accent: return "rectangle.3.group"
+        case .neutral: return "dock.rectangle"
+        default: return tone.defaultSymbol
         }
     }
 
@@ -154,8 +110,11 @@ enum ToastPreviewPreset: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .success: return "Copied snippet to clipboard"
         case .info: return "Update simulation ready"
-        case .warning: return "Accessibility access recommended"
+        case .warning: return "Shortcut already in use"
+        case .permission: return "Snapping needs Accessibility"
         case .error: return "Could not terminate process"
+        case .neutral: return "Dock Minimize off"
+        case .accent: return "Restored previous layout"
         }
     }
 }
@@ -359,6 +318,7 @@ final class DeveloperModeManager: ObservableObject {
             || PermissionHelperPanelController.shared.isPreview
             || ModuleRegistry.shared.callControls.developerSimulation != nil
             || previewSnapFitDip
+            || HUDToastLab.shared.isCustomized
     }
 
     /// The fit-dip preview only acts while Developer Tools is unlocked.
@@ -510,6 +470,7 @@ final class DeveloperModeManager: ObservableObject {
         PermissionsManager.shared.isPresentingOnboardingModal = false
         ModuleRegistry.shared.callControls.clearDeveloperSimulation()
         previewSnapFitDip = false
+        HUDToastLab.shared.reset()
         objectWillChange.send()
     }
 }
