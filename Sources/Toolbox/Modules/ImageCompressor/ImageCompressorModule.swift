@@ -165,7 +165,7 @@ final class ImageCompressorPopoverUIState: ObservableObject {
 final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NSWindowDelegate {
     let id = "image_compressor"
     let name = "Image Studio"
-    let tagline = "Compress, resize, convert, strip photo metadata, and crop images 100% offline with zero permissions."
+    let tagline = "Compress, resize, and convert images offline."
     let aboutSummary = "Resizable zero-permission Image Studio window for batch compression, resizing (percentage, max side, exact W×H), format conversion, EXIF/GPS stripping, and crop/rotate powered by native ImageIO and CoreImage."
     let featureTips = [
         "Open Image Studio anytime from the Dashboard, menu bar, or optional global shortcut (default ⌃ ⌥ ⌘ I), then drag files, folders, or press ⌘V to paste images.",

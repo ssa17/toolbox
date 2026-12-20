@@ -44,7 +44,7 @@ Students, writers, and developers frequently need to shrink oversized screenshot
 ### Module Metadata
 - `id`: `"image_compressor"`
 - `name`: `"Image Compressor"`
-- `tagline`: `"Compress, resize, strip EXIF/GPS metadata, and crop images 100% offline with zero permissions."`
+- `tagline`: `"Compress, resize, and convert images offline."`
 - `symbolName`: `"photo.badge.arrow.down"`
 - `accentColor`: `Color.teal`
 - `category`: `.productivity`

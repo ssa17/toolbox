@@ -1,435 +1,291 @@
 import AppKit
 import SwiftUI
 
+@MainActor
+final class ImageStudioSettingsUIState: ObservableObject {
+    @Published var selectedTab: ImageStudioSettingsTab
+    @Published var showFineTuning: Bool
+
+    init(selectedTab: ImageStudioSettingsTab = .general, showFineTuning: Bool = false) {
+        self.selectedTab = selectedTab
+        self.showFineTuning = showFineTuning
+    }
+}
+
+/// Image Studio settings: a launch card (Open Image Studio plus the shortcut) and overview
+/// cards for the batch defaults on General, the output defaults on Output, and where
+/// exports go on Saving. `enabled` means "global shortcut is on", so the module has no
+/// header switch; the shortcut quick row carries it.
 struct ImageCompressorSettingsView: View {
     @ObservedObject var module: ImageCompressorModule
-    @ObservedObject private var configManager = ConfigManager.shared
+    @ObservedObject var configManager = ConfigManager.shared
+    @StateObject var uiState: ImageStudioSettingsUIState
 
-    private let maxDimensionOptions = [2048, 1600, 1280, 800]
-    private let percentOptions = [75, 50, 25]
-    private let targetSizeOptionsKB = [100, 200, 500, 1024, 2048, 5120]
+    init(
+        module: ImageCompressorModule,
+        initialTab: ImageStudioSettingsTab = .general,
+        showFineTuning: Bool = false
+    ) {
+        self.module = module
+        _uiState = StateObject(
+            wrappedValue: ImageStudioSettingsUIState(selectedTab: initialTab, showFineTuning: showFineTuning)
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            studioAndShortcutSection
-            formatQualityResizeSection
-            privacyAndTransparencySection
-            saveAndExportSection
-            batchLimitsSection
+        ToolboxTabbedSettingsPage(
+            moduleID: module.id,
+            accentColor: module.accentColor,
+            selection: $uiState.selectedTab
+        ) { tab in
+            switch tab {
+            case .general:
+                generalTab
+            case .output:
+                outputTab
+            case .saving:
+                savingTab
+            }
         }
     }
 
-    // MARK: - Studio & Shortcut
+    func openTab(_ tab: ImageStudioSettingsTab) {
+        withAnimation(.easeInOut(duration: 0.16)) {
+            uiState.selectedTab = tab
+        }
+    }
 
-    private var studioAndShortcutSection: some View {
-        let appEnabled = configManager.config.general.appEnabled
+    // MARK: - General
+
+    @ViewBuilder
+    var generalTab: some View {
         let cfg = configManager.config.imageCompressor
 
-        return FeatureSection(
-            "Studio & Shortcut",
-            subtitle: "Open the resizable Image Studio window anytime with zero macOS permissions required."
-        ) {
-            SettingRow(
-                "Image Studio Window",
-                subtitle: appEnabled
-                    ? "Open Image Studio directly from Dashboard, the menu bar, or its optional shortcut."
-                    : "Resume Toolbox in the top bar before opening Image Studio."
-            ) {
-                HStack(spacing: 8) {
-                    StatusBadge(
-                        text: module.engine.writabilityProbe.supportsAVIF ? "AVIF Supported" : "HEIC / JPEG / PNG",
-                        color: .teal
-                    )
-                    .help(
-                        module.engine.writabilityProbe.supportsAVIF
-                            ? "AV1 Image File Format (AVIF) — modern ultra-compact format supported on this Mac."
-                            : "Supported modern image formats."
-                    )
+        VStack(alignment: .leading, spacing: 18) {
+            launchSection(cfg: cfg)
 
-                    Button {
-                        module.showPopover()
-                    } label: {
-                        Label("Open Image Studio", systemImage: "photo.badge.arrow.down")
-                    }
-                    .buttonStyle(.toolboxProminent(.teal))
-                    .controlSize(.regular)
-                    .disabled(!appEnabled)
-                    .pointerCursor(appEnabled)
+            FeatureCardGridSection(ImageStudioSettingsCopy.defaultsSectionTitle) {
+                ToolboxAdaptiveCardGrid(wideColumns: 2, narrowColumns: 1, wideMinWidth: 560, spacing: 12) {
+                    outputCard(cfg: cfg)
+                    savingCard(cfg: cfg)
                 }
+                privacyCard(cfg: cfg)
             }
 
-            Divider()
-
-            SettingRow(
-                "Global Studio Shortcut",
-                subtitle: "Enable or disable the global shortcut; Image Studio is always available on demand."
+            ToolboxDisclosureCard(
+                title: ImageStudioSettingsCopy.fineTuningTitle,
+                summary: ImageStudioSettingsSummary.fineTuning(cfg),
+                symbol: "slider.horizontal.3",
+                accentColor: module.accentColor,
+                isExpanded: $uiState.showFineTuning
             ) {
-                HStack(alignment: .top, spacing: 10) {
-                    ShortcutRecorderView(
-                        shortcut: cfg.shortcut,
-                        defaultShortcut: ImageCompressorConfig.defaultShortcut,
-                        sourceID: "image_compressor",
-                        registrationKey: module.hotKeyName,
-                        accentColor: module.accentColor
-                    ) { newShortcut in
-                        configManager.config.imageCompressor.shortcut = newShortcut
-                        if !newShortcut.isEmpty && !configManager.config.imageCompressor.enabled {
-                            configManager.config.imageCompressor.enabled = true
-                        }
-                    }
-
-                    Toggle("", isOn: $configManager.config.imageCompressor.enabled)
-                        .labelsHidden()
-                        .toggleStyle(StatusBarSwitchToggleStyle(onColor: .green))
-                        .frame(height: 28)
-                        .help(cfg.enabled ? "Disable global shortcut" : "Enable global shortcut")
-                        .pointerCursor()
-                }
-                .fixedSize(horizontal: true, vertical: false)
+                fineTuningRows
             }
-            .toolboxRowAnchorHighlight(
-                key: AnchorHighlightState.moduleKey(moduleID: module.id, anchor: .shortcuts),
-                color: module.accentColor
-            )
+        }
+    }
 
+    private func launchSection(cfg: ImageCompressorConfig) -> some View {
+        FeatureSection(ImageStudioSettingsCopy.launchSectionTitle) {
+            launchHeader
+            shortcutQuickRow(cfg: cfg)
             HyperKeyHintStrip()
         }
-        .id(ModuleFocusAnchor.shortcuts.rawValue)
     }
 
-    // MARK: - Format, Quality & Resize
+    private var launchHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            ImageStudioCardIcon(symbol: module.symbolName, accentColor: module.accentColor, isOn: true)
 
-    private var formatQualityResizeSection: some View {
-        let cfg = configManager.config.imageCompressor
-        let availableFormats = module.engine.writabilityProbe.availableOutputFormats
-
-        return FeatureSection(
-            "Format, Quality & Resize",
-            subtitle: "Default starting presets when opening a new batch in Image Studio."
-        ) {
-            SettingRow(
-                "Default Output Format",
-                subtitle: "JPEG: small photos · PNG: lossless screenshots · HEIC / AVIF (AV1): modern compact formats · Keep Original converts read-only WebP cleanly."
-            ) {
-                Picker("", selection: $configManager.config.imageCompressor.defaultOutputFormat) {
-                    ForEach(availableFormats, id: \.self) { fmt in
-                        Text(fmt.label).tag(fmt)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 170)
-                .pointerCursor()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ImageStudioSettingsCopy.launchTitle)
+                    .toolboxFont(.callout.weight(.semibold))
+                Text(ImageStudioSettingsCopy.launchDetail)
+                    .toolboxFont(.system(size: 12))
+                    .foregroundStyle(Color.primary.opacity(0.66))
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
 
-            Divider()
+            openButton
+        }
+    }
 
-            SettingRow(
-                "Default Compression Quality",
-                subtitle: cfg.defaultOutputFormat == .png
-                    ? "PNG is lossless; compression quality applies to JPEG, HEIC, and AVIF."
-                    : "Balanced (78%) shrinks screenshots sharply with minimal visible loss."
-            ) {
-                HStack(spacing: 10) {
-                    Slider(
-                        value: $configManager.config.imageCompressor.compressionQuality,
-                        in: 0.10...1.0,
-                        step: 0.01
-                    )
-                    .frame(width: 150)
-                    .tint(.teal)
-                    .disabled(cfg.defaultOutputFormat == .png)
-                    .pointerCursor(cfg.defaultOutputFormat != .png)
+    private var openButton: some View {
+        let appEnabled = configManager.config.general.appEnabled
 
-                    Text("\(Int((cfg.compressionQuality * 100).rounded()))%")
-                        .toolboxFont(.callout.monospacedDigit())
-                        .foregroundStyle(cfg.defaultOutputFormat == .png ? .secondary : .primary)
-                        .frame(width: 40, alignment: .trailing)
-                }
-            }
+        return Button {
+            module.showPopover()
+        } label: {
+            Label(ImageStudioSettingsCopy.openButton, systemImage: "macwindow")
+        }
+        .buttonStyle(.toolboxSecondary(tint: module.accentColor))
+        .controlSize(.regular)
+        .disabled(!appEnabled)
+        .focusEffectDisabled()
+        .help(appEnabled ? ImageStudioSettingsCopy.openHelp : ImageStudioSettingsCopy.openPausedHelp)
+        .pointerCursor(appEnabled)
+        .fixedSize()
+    }
 
-            Divider()
-
-            SettingRow(
-                "Default Resize Mode",
-                subtitle: "Scale by longest side, percentage, exact width × height, or auto-fit under a target file size."
-            ) {
-                HStack(spacing: 8) {
-                    Picker("", selection: $configManager.config.imageCompressor.sizingMode) {
-                        ForEach(ImageSizingMode.allCases, id: \.self) { mode in
-                            Text(mode.label).tag(mode)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 140)
-                    .pointerCursor()
-
-                    switch cfg.sizingMode {
-                    case .noCap:
-                        EmptyView()
-                    case .maxDimension:
-                        Picker("", selection: $configManager.config.imageCompressor.maxDimensionPixels) {
-                            ForEach(maxDimensionOptions, id: \.self) { px in
-                                Text("≤ \(px) px").tag(px)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 110)
-                        .pointerCursor()
-                    case .percentage:
-                        Picker("", selection: $configManager.config.imageCompressor.resizePercent) {
-                            ForEach(percentOptions, id: \.self) { pct in
-                                Text("\(pct)%").tag(pct)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 90)
-                        .pointerCursor()
-                    case .exactDimensions:
-                        HStack(spacing: 4) {
-                            TextField("W", value: $configManager.config.imageCompressor.exactWidthPixels, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 64)
-                            Text("×")
-                                .toolboxFont(.caption)
-                                .foregroundStyle(.secondary)
-                            TextField("H", value: $configManager.config.imageCompressor.exactHeightPixels, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 64)
-                        }
-                    case .targetSize:
-                        Picker("", selection: $configManager.config.imageCompressor.targetSizeBytes) {
-                            ForEach(targetSizeOptionsKB, id: \.self) { kb in
-                                Text(kb >= 1024 ? "≤ \(kb / 1024) MB" : "≤ \(kb) KB").tag(kb * 1024)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 110)
-                        .pointerCursor()
-                    }
-                }
-            }
-
-            if cfg.sizingMode == .exactDimensions {
-                Divider()
-
-                SettingRow(
-                    "Exact Width × Height Options",
-                    subtitle: "Lock aspect ratio to fit within W×H, and optionally allow enlarging smaller images."
-                ) {
-                    HStack(spacing: 12) {
-                        Toggle("Keep Aspect Ratio", isOn: $configManager.config.imageCompressor.exactMaintainAspect)
-                            .toggleStyle(.checkbox)
-                            .pointerCursor()
-                        Toggle("Allow Enlarging", isOn: $configManager.config.imageCompressor.allowUpscale)
-                            .toggleStyle(.checkbox)
-                            .pointerCursor()
-                    }
-                }
+    private func shortcutQuickRow(cfg: ImageCompressorConfig) -> some View {
+        ToolboxShortcutQuickRow(
+            title: ImageStudioSettingsCopy.shortcutTitle,
+            status: ImageStudioSettingsSummary.shortcutStatus(cfg),
+            shortcut: cfg.shortcut,
+            defaultShortcut: ImageCompressorConfig.defaultShortcut,
+            sourceID: "image_compressor",
+            registrationKey: module.hotKeyName,
+            accentColor: module.accentColor,
+            isOn: $configManager.config.imageCompressor.enabled,
+            switchLabel: ImageStudioSettingsCopy.shortcutSwitchLabel,
+            focusModuleID: module.id
+        ) { newShortcut in
+            configManager.config.imageCompressor.shortcut = newShortcut
+            if !newShortcut.isEmpty && !configManager.config.imageCompressor.enabled {
+                configManager.config.imageCompressor.enabled = true
             }
         }
     }
 
-    // MARK: - Privacy & Transparency
-
-    private var privacyAndTransparencySection: some View {
-        let cfg = configManager.config.imageCompressor
-
-        return FeatureSection(
-            "Privacy & Transparency",
-            subtitle: "Control camera/location metadata stripping and transparent background handling."
+    private func outputCard(cfg: ImageCompressorConfig) -> some View {
+        ToolboxFeatureCard(
+            title: ImageStudioSettingsCopy.outputCardTitle,
+            detail: ImageStudioSettingsCopy.outputCardDetail,
+            symbol: ImageStudioSettingsTab.output.symbolName,
+            accentColor: module.accentColor,
+            onOpen: { openTab(.output) }
         ) {
-            SettingRow(
-                "Remove Photo Metadata (EXIF & GPS)",
-                subtitle: "Strips camera model, capture timestamps, and GPS location coordinates before sharing."
-            ) {
-                Toggle("", isOn: $configManager.config.imageCompressor.stripMetadata)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-            }
-
-            Divider()
-
-            SettingRow(
-                "Keep Copyright & Caption (IPTC)",
-                subtitle: "Preserves IPTC title, description, and copyright credit while still removing GPS location and camera details."
-            ) {
-                Toggle("", isOn: $configManager.config.imageCompressor.keepIPTCCopyright)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .disabled(!cfg.stripMetadata)
-                    .pointerCursor(cfg.stripMetadata)
-            }
-
-            Divider()
-
-            SettingRow(
-                "Transparent Background Fill (JPEG)",
-                subtitle: "JPEG does not support transparency. Choose white or black to fill transparent areas when converting PNG or WebP images."
-            ) {
-                Picker("", selection: $configManager.config.imageCompressor.jpegAlphaBackground) {
-                    ForEach(ImageOpaqueBackground.allCases, id: \.self) { bg in
-                        Text(bg.label).tag(bg)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 160)
-                .pointerCursor()
-            }
+            EmptyView()
+        } status: {
+            Text(ImageStudioSettingsSummary.output(cfg))
         }
     }
 
-    // MARK: - Save & Export
-
-    private var saveAndExportSection: some View {
-        let cfg = configManager.config.imageCompressor
-
-        return FeatureSection(
-            "Save & Export",
-            subtitle: "Choose where exported images land and how filenames or overwrites are handled."
+    private func savingCard(cfg: ImageCompressorConfig) -> some View {
+        ToolboxFeatureCard(
+            title: ImageStudioSettingsCopy.savingCardTitle,
+            detail: ImageStudioSettingsCopy.savingCardDetail,
+            symbol: ImageStudioSettingsTab.saving.symbolName,
+            accentColor: module.accentColor,
+            onOpen: { openTab(.saving) }
         ) {
-            SettingRow(
-                "Default Save Action",
-                subtitle: "Overwrite uses an atomic same-volume swap and safely degrades on format changes."
-            ) {
-                Picker("", selection: $configManager.config.imageCompressor.saveBehavior) {
-                    ForEach(ImageSaveBehavior.allCases, id: \.self) { behavior in
-                        Text(behavior.label).tag(behavior)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 220)
-                .pointerCursor()
-            }
-
-            Divider()
-
-            SettingRow(
-                "Filename Suffix",
-                subtitle: "Appended before the output extension when saving alongside or into a folder."
-            ) {
-                TextField("-compressed", text: $configManager.config.imageCompressor.filenameSuffix)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 160)
-                    .onSubmit {
-                        configManager.config.imageCompressor.filenameSuffix =
-                            ImageCompressorConfig.sanitizedSuffix(configManager.config.imageCompressor.filenameSuffix)
-                    }
-            }
-
-            Divider()
-
-            SettingRow(
-                "Default Save Folder",
-                subtitle: cfg.defaultSaveDirectory
-            ) {
-                Button("Choose…") {
-                    chooseDefaultFolder()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .pointerCursor()
-            }
-
-            Divider()
-
-            SettingRow(
-                "Back Up Originals to Trash on Overwrite",
-                subtitle: "Moves the original file to macOS Trash before replacing it."
-            ) {
-                Toggle("", isOn: $configManager.config.imageCompressor.trashBackupOnOverwrite)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .disabled(cfg.saveBehavior != .overwriteOriginals)
-                    .pointerCursor(cfg.saveBehavior == .overwriteOriginals)
-            }
-
-            Divider()
-
-            SettingRow(
-                "Show Confirmation Toast",
-                subtitle: "Displays before and after size savings when exporting or copying images."
-            ) {
-                Toggle("", isOn: $configManager.config.imageCompressor.showToast)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-            }
-
-            Divider()
-
-            SettingRow(
-                "Close Window After Export",
-                subtitle: "Automatically dismisses Image Studio after a clean batch export."
-            ) {
-                Toggle("", isOn: $configManager.config.imageCompressor.closeAfterApply)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
-            }
+            EmptyView()
+        } status: {
+            Text(ImageStudioSettingsSummary.saving(cfg))
         }
     }
 
-    // MARK: - Batch Limits
+    /// Privacy has nothing more to customize, so it is a card without the "Customize ›" footer.
+    private func privacyCard(cfg: ImageCompressorConfig) -> some View {
+        let copyrightReason = ImageStudioSettingsRules.keepCopyrightDisabledReason(cfg)
 
-    private var batchLimitsSection: some View {
-        let cfg = configManager.config.imageCompressor
+        return SectionCard(accentTint: cfg.stripMetadata ? module.accentColor : nil) {
+            HStack(alignment: .top, spacing: 12) {
+                ImageStudioCardIcon(symbol: "hand.raised", accentColor: module.accentColor, isOn: cfg.stripMetadata)
 
-        return FeatureSection(
-            "Batch Limits",
-            subtitle: "Control memory-bounded batch limits and folder traversal."
-        ) {
-            SettingRow(
-                "Max Items Per Batch",
-                subtitle: "Caps simultaneous staged images between 5 and 100 (processed one at a time)."
-            ) {
-                Stepper(
-                    "\(cfg.maxBatchItems) items",
-                    value: $configManager.config.imageCompressor.maxBatchItems,
-                    in: 5...100,
-                    step: 5
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ImageStudioSettingsCopy.privacyTitle)
+                        .toolboxFont(.callout.weight(.semibold))
+                    Text(ImageStudioSettingsCopy.privacyDetail)
+                        .toolboxFont(.system(size: 12))
+                        .foregroundStyle(Color.primary.opacity(0.66))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ToolboxSwitch(
+                    ImageStudioSettingsCopy.privacyTitle,
+                    isOn: $configManager.config.imageCompressor.stripMetadata,
+                    accentColor: module.accentColor
                 )
-                .pointerCursor()
             }
 
-            Divider()
-
-            SettingRow(
-                "Include Subfolders on Folder Drop",
-                subtitle: "Recursively collects images inside nested directories when a folder is dropped."
+            ToolboxCardQuickRow(
+                title: ImageStudioSettingsCopy.keepCopyrightTitle,
+                status: ImageStudioSettingsSummary.keepCopyrightStatus(cfg),
+                symbol: "c.circle",
+                accentColor: module.accentColor,
+                isOn: cfg.stripMetadata && cfg.keepIPTCCopyright,
+                tone: copyrightReason == nil ? .normal : .muted
             ) {
-                Toggle("", isOn: $configManager.config.imageCompressor.recursiveFolderDrop)
-                    .labelsHidden()
-                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: module.accentColor))
-                    .pointerCursor()
+                ToolboxSwitch(
+                    ImageStudioSettingsCopy.keepCopyrightTitle,
+                    isOn: $configManager.config.imageCompressor.keepIPTCCopyright,
+                    accentColor: module.accentColor
+                )
+                .disabled(copyrightReason != nil)
+                .help(copyrightReason ?? "Keep the title, caption and copyright credit")
             }
+            .opacity(copyrightReason == nil ? 1.0 : 0.7)
         }
     }
 
-    private func chooseDefaultFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Use Folder"
-        let expanded = (configManager.config.imageCompressor.defaultSaveDirectory as NSString).expandingTildeInPath
-        panel.directoryURL = URL(fileURLWithPath: expanded, isDirectory: true)
-
-        let applySelection: (NSApplication.ModalResponse) -> Void = { response in
-            guard response == .OK, let url = panel.url else { return }
-            configManager.config.imageCompressor.defaultSaveDirectory = ConfigManager.compactHomePath(url.path)
+    @ViewBuilder
+    private var fineTuningRows: some View {
+        SettingRow(ImageStudioSettingsCopy.batchLimitTitle, subtitle: ImageStudioSettingsCopy.batchLimitSubtitle) {
+            ToolboxChipPicker(
+                ImageStudioSettingsCopy.batchLimitTitle,
+                value: batchLimitBinding,
+                options: ImageStudioPresets.batchLimits.map { limit in
+                    ToolboxChipOption("\(limit)", value: limit, help: "Up to \(limit) images per batch")
+                },
+                accentColor: module.accentColor,
+                custom: ToolboxChipCustomField(
+                    range: ImageStudioPresets.batchLimitRange,
+                    step: 5,
+                    unit: "images",
+                    help: "Pick any limit from 5 to 100"
+                )
+            )
         }
 
-        if let hostWindow = MainWindowController.shared.currentWindow, hostWindow.isVisible {
-            panel.beginSheetModal(for: hostWindow) { response in
-                Task { @MainActor in
-                    applySelection(response)
-                }
-            }
-        } else {
-            applySelection(panel.runModal())
+        Divider()
+
+        SettingRow(ImageStudioSettingsCopy.subfoldersTitle, subtitle: ImageStudioSettingsCopy.subfoldersSubtitle) {
+            ToolboxSwitch(
+                ImageStudioSettingsCopy.subfoldersTitle,
+                isOn: $configManager.config.imageCompressor.recursiveFolderDrop,
+                accentColor: module.accentColor
+            )
+        }
+    }
+
+    private var batchLimitBinding: Binding<Int> {
+        Binding(
+            get: { ImageCompressorConfig.clampedMaxBatchItems(configManager.config.imageCompressor.maxBatchItems) },
+            set: { configManager.config.imageCompressor.maxBatchItems = ImageCompressorConfig.clampedMaxBatchItems($0) }
+        )
+    }
+
+    // MARK: - Shared helpers
+
+    func switchRow(_ title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        SettingRow(title, subtitle: subtitle) {
+            ToolboxSwitch(title, isOn: isOn, accentColor: module.accentColor)
+        }
+    }
+}
+
+/// Rounded icon tile used by the launch header and the Privacy card, matching
+/// `ToolboxFeatureCard`'s icon.
+struct ImageStudioCardIcon: View {
+    let symbol: String
+    let accentColor: Color
+    let isOn: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isOn ? accentColor.opacity(0.17) : Color.primary.opacity(0.065))
+                .frame(width: 32, height: 32)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(isOn ? accentColor.opacity(0.28) : Color.primary.opacity(0.08), lineWidth: 0.75)
+                )
+            Image(systemName: symbol)
+                .toolboxFont(.system(size: 14, weight: .semibold))
+                .foregroundStyle(isOn ? ToolboxTheme.readableAccentText(for: accentColor) : Color.secondary)
         }
     }
 }
