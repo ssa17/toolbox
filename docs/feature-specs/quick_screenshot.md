@@ -48,7 +48,7 @@ macOS's built-in screenshot tool drops files onto the Desktop and offers slow, b
 ### Module Metadata
 - `id`: `"quick_screenshot"`
 - `name`: `"Quick Screenshot"`
-- `tagline`: `"Capture any area or window into a fast floating editor to annotate, redact secrets, copy to clipboard, or share."`
+- `tagline`: `"Capture, mark up, and redact screenshots fast."`
 - `symbolName`: `"camera.viewfinder"`
 - `accentColor`: `Color.red`
 - `category`: `.productivity`
