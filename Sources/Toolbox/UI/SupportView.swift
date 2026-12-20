@@ -201,7 +201,7 @@ struct SupportView: View {
                             }
                         }
 
-                        Text("Built & maintained by one indie developer: free, local-first, with zero ads or tracking. If Toolbox saves you time every day, consider supporting its ongoing development.")
+                        Text("Built by one indie developer. Free, local-first, no ads or tracking.")
                             .toolboxFont(.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -253,7 +253,7 @@ struct SupportView: View {
                             }
                         } label: {
                             Label(
-                                supportState.isSupporterUnlocked ? "Supporter Badge Active" : "I Supported Toolbox!",
+                                supportState.isSupporterUnlocked ? "Supporter badge on" : "I supported Toolbox",
                                 systemImage: supportState.isSupporterUnlocked ? "checkmark.seal.fill" : "sparkles"
                             )
                             .toolboxFont(.callout.weight(.medium))
@@ -262,16 +262,16 @@ struct SupportView: View {
                             .padding(.vertical, 7)
                             .background(
                                 supportState.isSupporterUnlocked
-                                    ? Color.pink.opacity(0.16)
-                                    : Color.primary.opacity(0.07),
+                                    ? Color.pink.opacity(0.08)
+                                    : Color.primary.opacity(0.06),
                                 in: RoundedRectangle(cornerRadius: 8)
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8)
                                     .strokeBorder(
                                         supportState.isSupporterUnlocked
-                                            ? Color.pink.opacity(0.48)
-                                            : Color.primary.opacity(0.14),
+                                            ? Color.pink.opacity(0.24)
+                                            : Color.primary.opacity(0.12),
                                         lineWidth: 1
                                     )
                             )
@@ -288,87 +288,14 @@ struct SupportView: View {
                         Text(status)
                             .toolboxFont(.caption)
                             .foregroundStyle(.secondary)
-                    } else if supportState.isSupporterUnlocked {
-                        Text("Thank you for keeping Toolbox free & open-source! Your gold spanner inlay and curated icon colorways are unlocked in Settings.")
-                            .toolboxFont(.caption)
-                            .foregroundStyle(.secondary)
                     }
+                }
 
-                    supporterIconTeaserStrip
+                SupporterPerksPanel(isUnlocked: supportState.isSupporterUnlocked) {
+                    navState.navigate(toSettingsAnchor: AppearanceAnchorID)
                 }
             }
         }
-    }
-
-    private var supporterIconTeaserStrip: some View {
-        let unlocked = supportState.isSupporterUnlocked
-        let samplePresets: [AppIconPreset] = [.paperLight, .graphiteDark, .muted, .olive]
-
-        return HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                ToolboxAppIconView(
-                    size: 26,
-                    overridePreset: .toyoRed,
-                    overrideSupporter: false,
-                    overrideInlayStyle: .red,
-                    applySupporterGating: false
-                )
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                ToolboxAppIconView(
-                    size: 26,
-                    overridePreset: .toyoRed,
-                    overrideSupporter: true,
-                    overrideInlayStyle: .gold,
-                    applySupporterGating: false
-                )
-            }
-
-            Rectangle()
-                .fill(Color.primary.opacity(0.10))
-                .frame(width: 1, height: 22)
-
-            HStack(spacing: 5) {
-                ForEach(samplePresets) { preset in
-                    ToolboxAppIconView(
-                        size: 22,
-                        overridePreset: preset,
-                        overrideSupporter: true,
-                        overrideInlayStyle: .gold,
-                        applySupporterGating: false
-                    )
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(unlocked ? "Supporter icon perks active" : "Supporter icon perks")
-                    .toolboxFont(.caption.weight(.semibold))
-                Text(unlocked ? "Gold inlay, 12 colorways & Auto Light/Dark in Settings." : "Unlocks Gold inlay, 12 curated colorways & Auto Light/Dark.")
-                    .toolboxFont(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            if unlocked {
-                Button("Customize") {
-                    navState.selection = .settings
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .focusEffectDisabled()
-                .pointerCursor()
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
-        .padding(.top, 4)
     }
 
     private var donateSection: some View {
@@ -503,6 +430,101 @@ struct SupportView: View {
             try? await Task.sleep(for: .seconds(duration + 0.1))
             uiState.bursts.removeAll { $0.id == burstID }
         }
+    }
+}
+
+/// Supporter icon perks showcase on the Support hero card: a fanned hand of
+/// colorway icons, a short perk summary, and a jump to the Settings icon picker.
+private struct SupporterPerksPanel: View {
+    let isUnlocked: Bool
+    let onCustomize: () -> Void
+
+    @StateObject private var hover = SettingsHoverState()
+    @StateObject private var buttonHover = SettingsHoverState()
+
+    private static let handPresets: [AppIconPreset] = [.paperLight, .cobalt, .toyoRed, .amber, .graphiteDark]
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let pinkText = ToolboxTheme.readableAccentText(for: .pink)
+
+        HStack(alignment: .center, spacing: 18) {
+            AppIconFanPreview(
+                presets: Self.handPresets,
+                size: 36,
+                inlayStyle: .gold,
+                spread: true,
+                fanAngle: hover.isHovered ? 9 : 5
+            )
+            .padding(.vertical, 4)
+            .padding(.leading, 4)
+            .animation(.spring(response: 0.36, dampingFraction: 0.68), value: hover.isHovered)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text("Supporter icon perks")
+                        .toolboxFont(.callout.weight(.semibold))
+                    if isUnlocked {
+                        StatusBadge(text: "Unlocked", color: .green)
+                    } else {
+                        Label("Supporter badge", systemImage: "lock.fill")
+                            .labelStyle(.titleAndIcon)
+                            .toolboxFont(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(
+                    isUnlocked
+                        ? "Gold inlay, 12 colorways, and auto Light/Dark."
+                        : "Turn on the badge for Gold inlay and 12 colorways."
+                )
+                .toolboxFont(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(action: onCustomize) {
+                HStack(spacing: 8) {
+                    Text("Customize icons")
+                        .toolboxFont(.callout.weight(.semibold))
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.pink.opacity(buttonHover.isHovered ? 0.24 : 0.16)))
+                        .offset(x: buttonHover.isHovered ? 2 : 0)
+                }
+                .foregroundStyle(pinkText)
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.pink.opacity(buttonHover.isHovered ? 0.14 : 0.09)))
+                .overlay(Capsule().strokeBorder(Color.pink.opacity(0.3), lineWidth: 1))
+                .contentShape(Capsule())
+                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: buttonHover.isHovered)
+            }
+            .buttonStyle(ToolboxPressFeedbackButtonStyle(pressScale: 0.97, pressOpacity: 0.94))
+            .focusEffectDisabled()
+            .disabled(!isUnlocked)
+            .opacity(isUnlocked ? 1 : 0.5)
+            .onHover { buttonHover.isHovered = isUnlocked && $0 }
+            .help(isUnlocked ? "Open the app icon picker in Settings" : "Turn on the supporter badge to customize icons")
+            .pointerCursor(isUnlocked)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            shape.fill(
+                LinearGradient(
+                    colors: [Color.pink.opacity(0.10), Color.orange.opacity(0.06)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+        )
+        .overlay(shape.strokeBorder(Color.pink.opacity(0.18), lineWidth: 1))
+        .onHover { hover.isHovered = $0 }
     }
 }
 

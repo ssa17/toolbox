@@ -77,6 +77,11 @@ extension SnapshotRunner {
             size: NSSize(width: 940, height: 1000),
             to: outURL.appendingPathComponent("settings_icon_picker.png")
         )
+        saveViewSnapshot(
+            SettingsView(menuFeaturesInitiallyExpanded: true),
+            size: NSSize(width: 940, height: 2600),
+            to: outURL.appendingPathComponent("settings_menu_features.png")
+        )
 
         UpdateManager.shared.configureStateForTesting(
             isSparkleAvailable: true,

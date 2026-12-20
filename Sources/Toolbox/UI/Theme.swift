@@ -627,13 +627,23 @@ final class PointerCursorNSView: NSView {
         // after deallocation has started, where `objc_initWeak` aborts with SIGABRT.
         if newWindow == nil, isHovered {
             isHovered = false
-            RunLoop.main.perform(inModes: [.common]) {
-                MainActor.assumeIsolated {
-                    Self.syncVisibleWindowUnderMouseOrResetCursor()
-                }
-            }
+            Self.scheduleCoalescedCursorSync()
         }
         super.viewWillMove(toWindow: newWindow)
+    }
+
+    private static var isCursorSyncScheduled = false
+
+    /// One deferred cursor resync per run-loop pass, however many overlays request it.
+    private static func scheduleCoalescedCursorSync() {
+        guard !isCursorSyncScheduled else { return }
+        isCursorSyncScheduled = true
+        RunLoop.main.perform(inModes: [.common]) {
+            MainActor.assumeIsolated {
+                isCursorSyncScheduled = false
+                syncVisibleWindowUnderMouseOrResetCursor()
+            }
+        }
     }
 
     override func viewDidMoveToWindow() {
@@ -707,13 +717,22 @@ final class PointerCursorNSView: NSView {
             dragCursor.set()
             return
         }
-        guard let window, window.isVisible, Self.isWindowTopmostAtMouse(window) else {
+        guard let window, window.isVisible else {
             isHovered = false
             return
         }
-        let ptInWindow = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        // Local hit test first: SwiftUI calls this on every update of every overlay on the
+        // page, and `isWindowTopmostAtMouse` is a WindowServer round trip. Only the overlay
+        // under (or just leaving) the pointer needs it.
+        let mouse = NSEvent.mouseLocation
+        let ptInWindow = window.convertPoint(fromScreen: mouse)
         let nowHovered = Self.isPoint(ptInWindow, inside: self)
         let wasHovered = isHovered
+        guard nowHovered || wasHovered else { return }
+        guard Self.isWindowTopmostAtMouse(window, screenPoint: mouse) else {
+            isHovered = false
+            return
+        }
         isHovered = nowHovered
         if nowHovered {
             Self.forcePointingHandCursor()

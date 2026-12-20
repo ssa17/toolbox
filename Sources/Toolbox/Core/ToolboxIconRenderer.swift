@@ -630,7 +630,7 @@ enum ToolboxIconRenderer {
         isActive: Bool = true,
         style: MenuBarIconStyle = .gearSpanner
     ) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
+        let size = NSSize(width: 20, height: 20)
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -638,8 +638,8 @@ enum ToolboxIconRenderer {
 
             switch style {
             case .gearSpanner:
-                // Map our 1024-unit gear geometry (extent ~164..860 = 696 units) into ~16pt centered in 18×18pt.
-                let targetSpan: CGFloat = 15.8
+                // Map our 1024-unit gear geometry (extent ~164..860 = 696 units) into 18pt centered in a 20×20pt canvas.
+                let targetSpan: CGFloat = 18.0
                 let gearSpan: CGFloat = 696.0
                 let scale = targetSpan / gearSpan
 
@@ -696,9 +696,9 @@ enum ToolboxIconRenderer {
                 ctx.restoreGState()
 
             case .spannerOnly:
-                // Standalone 45° sculpted C-spanner with rounded box-end tail filling ~15pt in 18×18pt.
+                // Standalone 45° sculpted C-spanner with rounded box-end tail filling ~17pt in a 20×20pt canvas.
                 let spannerSpan: CGFloat = 392.0
-                let scale: CGFloat = 14.8 / spannerSpan
+                let scale: CGFloat = 17.2 / spannerSpan
 
                 ctx.saveGState()
                 ctx.translateBy(x: rect.midX, y: rect.midY)
@@ -1011,7 +1011,10 @@ struct ToolboxAppIconView: View {
         let inlayStyle = overrideInlayStyle ?? configManager.config.general.appIconInlayStyle
         let followsAppearance = overrideFollowsAppearance
             ?? (overridePreset == nil ? configManager.config.general.appIconFollowsAppearance : false)
-        let renderPx = max(64, Int((size * 2.0).rounded()))
+        // The renderer's 1024 canvas carries 100px of macOS squircle padding around the
+        // 824px tile, and the Image below is laid out at size * (1024 / 824). Size the
+        // bitmap to that drawn frame at 2x so the icon stays pixel-crisp on Retina.
+        let renderPx = max(64, Int((size * (1024.0 / 824.0) * 2.0).rounded()))
         let nsImage = ToolboxIconRenderer.cachedAppIcon(
             preset: preset,
             isSupporter: isSupporter,
