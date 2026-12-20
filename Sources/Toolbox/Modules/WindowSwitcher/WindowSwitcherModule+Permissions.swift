@@ -77,7 +77,7 @@ extension WindowSwitcherModule {
             if awaiting && !check.wasGranted && !PermissionsManager.isRunningInDiagnosticMode {
                 recentScreenGrantUntil = Date().addingTimeInterval(60)
                 HUDToast.shared.show(
-                    title: "Screen Recording granted — Window Switcher thumbnails ready",
+                    title: "Screen Recording allowed. Window Switcher thumbnails are ready.",
                     symbol: "checkmark.shield.fill",
                     tint: .green
                 )

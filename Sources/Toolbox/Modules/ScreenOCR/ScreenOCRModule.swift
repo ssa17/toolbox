@@ -496,10 +496,10 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                 let title: String
                 let symbol: String
                 if engineFailed {
-                    title = "Recognition failed — open Developer Tools → Screen OCR"
+                    title = "Recognition failed. See Developer Tools → Screen OCR."
                     symbol = "exclamationmark.triangle.fill"
                 } else if result.looksBlank {
-                    title = "Selection looks black — check Screen Recording permission"
+                    title = "Selection looks black. Check Screen Recording access."
                     symbol = "record.circle.badge.exclamationmark"
                 } else {
                     title = "No text found in selection"

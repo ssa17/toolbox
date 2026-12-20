@@ -18,7 +18,7 @@ final class ToolboxAppListEditorState: ObservableObject {
 
 /// A list of apps chosen by bundle ID (exclusions, allowlists): an **Add App…** button
 /// with the standard `ToolboxAppPickerMenu`, rows with icon, name, bundle ID and a remove
-/// button, a one-line empty state, optional **Reset to Defaults**, and an optional
+/// button, a one-line empty state, optional **Reset to defaults**, and an optional
 /// collapsed mode (a `ToolboxDisclosureCard` whose title shows the count).
 struct ToolboxAppListEditor: View {
     let title: String
@@ -98,7 +98,7 @@ struct ToolboxAppListEditor: View {
 
                 if let defaultBundleIDs {
                     let isDefault = bundleIDs == defaultBundleIDs
-                    Button("Reset to Defaults") {
+                    Button("Reset to defaults") {
                         bundleIDs = defaultBundleIDs
                         state.entryError = nil
                     }
@@ -153,9 +153,12 @@ struct ToolboxAppListEditor: View {
     private func presentPicker() {
         installedApps.loadIfNeeded()
         guard let view = anchor.view else { return }
+        // Apps the page would refuse (e.g. protected apps) are left out of the menu,
+        // so a pick never ends in an error. Typed or Finder-chosen IDs still get the reason.
+        let offerable = Self.offerable(reject: reject)
         let menu = ToolboxAppPickerMenu.makeMenu(
-            runningApps: ToolboxAppCandidate.runningRegularApps(),
-            installedApps: installedApps.apps,
+            runningApps: ToolboxAppCandidate.runningRegularApps().filter(offerable),
+            installedApps: installedApps.apps.filter(offerable),
             disabledBundleIDs: bundleIDs,
             onPick: { app in add(app.bundleIdentifier, validateFormat: false) },
             onChooseInFinder: {
@@ -170,6 +173,11 @@ struct ToolboxAppListEditor: View {
             }
         )
         ToolboxAppPickerMenu.present(menu, in: view)
+    }
+
+    /// Whether the picker menu should offer an app, given the page's `reject` rule.
+    static func offerable(reject: ((String) -> String?)?) -> (ToolboxAppCandidate) -> Bool {
+        { app in reject?(ToolboxBundleID.normalized(app.bundleIdentifier)) == nil }
     }
 
     private func submitManualEntry() {

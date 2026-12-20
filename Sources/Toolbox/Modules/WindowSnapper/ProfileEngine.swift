@@ -2233,7 +2233,7 @@ final class ProfileEngine: ObservableObject {
                 case .askViaHUD:
                     suggestedTopologyProfileID = profile.id
                     HUDToast.shared.show(
-                        title: "Displays matched '\(profile.name)' — Apply from Menu Bar",
+                        title: "Displays match '\(profile.name)'. Apply it from the menu bar.",
                         symbol: "display.2",
                         tint: .indigo,
                         duration: 4.0

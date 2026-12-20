@@ -182,7 +182,7 @@ struct ShortcutPickerPopover: View {
             }
 
             if !shortcut.isEmpty && currentLevel == .custom {
-                Text("Custom modifiers active (\(shortcut.modifiers.map(\.symbol).joined(separator: " "))) — pick Basic or Advanced to switch.")
+                Text("Custom modifiers active (\(shortcut.modifiers.map(\.symbol).joined(separator: " "))). Pick Basic or Advanced to switch.")
                     .toolboxFont(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -331,9 +331,9 @@ struct ShortcutPickerPopover: View {
         let helpText: String = {
             switch usage {
             case .inApp(let owner):
-                return "\(candidate.displayString) — In use by \(owner)"
+                return "\(candidate.displayString): in use by \(owner)"
             case .system(let sys):
-                return "\(candidate.displayString) — macOS: \(sys)"
+                return "\(candidate.displayString): used by macOS (\(sys))"
             case nil:
                 return candidate.displayString
             }

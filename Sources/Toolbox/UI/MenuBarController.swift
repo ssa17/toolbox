@@ -1265,7 +1265,7 @@ struct MenuBarPopoverView: View {
                                 Image(systemName: tempActive ? "timer.circle.fill" : "timer")
                                     .toolboxFont(.caption.weight(.semibold))
                                     .foregroundStyle(tempActive ? .orange : .secondary)
-                                Text("Temp Timer")
+                                Text("Timer")
                                     .toolboxFont(.caption.weight(.medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
@@ -1296,7 +1296,7 @@ struct MenuBarPopoverView: View {
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
-                        .help(keepAwake.isTempSessionActive ? "Turn Temp Timer Off" : "Start Temp Timer")
+                        .help(keepAwake.isTempSessionActive ? "Stop the Keep Awake timer" : "Start the Keep Awake timer")
                         .pointerCursor(isAppEnabled && p.quickActions > 0.99)
                         .menuRowHover(cornerRadius: 8)
                     }

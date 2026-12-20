@@ -559,7 +559,7 @@ final class PermissionsManager: ObservableObject {
             UserDefaults.standard.removeObject(forKey: Self.pendingInputMonitoringReadyToastKey)
             MainWindowController.shared.show(destination: .shortcuts)
             HUDToast.shared.show(
-                title: "Input Monitoring granted — Caps Lock Hyper Key is ready",
+                title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )
@@ -582,13 +582,13 @@ final class PermissionsManager: ObservableObject {
         }
         if needsScreenOCR {
             HUDToast.shared.show(
-                title: "Step 1 complete: Accessibility granted — enable Screen Recording next",
+                title: "Accessibility allowed. Next, allow Screen Recording.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )
         } else {
             HUDToast.shared.show(
-                title: "Accessibility granted — Toolbox is ready",
+                title: "Accessibility allowed. Toolbox is ready.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )

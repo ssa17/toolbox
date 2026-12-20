@@ -109,7 +109,7 @@ extension ScreenOCRModule {
                 MainWindowController.shared.show(destination: nil)
             }
             HUDToast.shared.show(
-                title: "Screen Recording granted — Screen OCR is ready",
+                title: "Screen Recording allowed. Screen OCR is ready.",
                 symbol: "checkmark.shield.fill",
                 tint: .green
             )

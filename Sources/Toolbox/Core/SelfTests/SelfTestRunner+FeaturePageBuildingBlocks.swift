@@ -122,6 +122,15 @@ extension SelfTestRunner {
     /// S5: bundle ID rules and the shared app picker menu, each on a fresh list.
     static func testAppListBundleIDs() {
         do {
+            // The picker menu leaves out apps the page would refuse.
+            let finder = ToolboxAppCandidate(name: "Finder", bundleIdentifier: "com.apple.finder", appURL: nil)
+            let notes = ToolboxAppCandidate(name: "Notes", bundleIdentifier: "com.apple.Notes", appURL: nil)
+            let offerable = ToolboxAppListEditor.offerable(reject: { $0.lowercased() == "com.apple.finder" ? "Finder never quits." : nil })
+            expect(!offerable(finder), "Refused apps are not offered in the picker")
+            expect(offerable(notes), "Other apps are still offered")
+            expect(ToolboxAppListEditor.offerable(reject: nil)(finder), "Without a reject rule every app is offered")
+        }
+        do {
             var list: [String] = []
             expectEqual(ToolboxBundleID.add("  com.apple.Preview \n", to: &list, validateFormat: true), .added("com.apple.Preview"), "Typed IDs are trimmed")
             expectEqual(list, ["com.apple.Preview"], "Trimmed ID is stored")

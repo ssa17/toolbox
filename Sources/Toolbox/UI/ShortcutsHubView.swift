@@ -414,7 +414,7 @@ struct ShortcutsHubView: View {
                 .controlSize(.small)
                 .pointerCursor()
             } else {
-                Text(sysConflict != nil ? "\(shortcut.displayString) — \(sysConflict!)" : "\(shortcut.displayString) is available")
+                Text(sysConflict != nil ? "\(shortcut.displayString): \(sysConflict!)" : "\(shortcut.displayString) is available")
                     .toolboxFont(.caption.weight(.medium))
                     .foregroundStyle(sysConflict != nil ? ToolboxTheme.readableAccentText(for: .orange) : ToolboxTheme.readableAccentText(for: .green))
                     .lineLimit(1)
@@ -599,7 +599,7 @@ struct ShortcutsHubView: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .help("\(spec.displayString) is available — click to assign")
+            .help("\(spec.displayString) is available. Click to assign.")
             .pointerCursor()
         }
     }
