@@ -246,6 +246,12 @@ enum KeepAwakeSettingsSummary {
         persistentEnabled ? "After every wake already starts on open." : "Starts the timer when Toolbox opens."
     }
 
+    static func launchHelp(persistentEnabled: Bool) -> String {
+        persistentEnabled
+            ? "Turn off After every wake to change this."
+            : "Starts the timer when Toolbox opens."
+    }
+
     static let displaySleepTitle = "Display sleep"
 
     /// "10 min now · Never on power · 2 min on battery".

@@ -163,6 +163,7 @@ struct CapsLockHyperKeySectionView: View {
                 .buttonStyle(.toolboxSecondary)
                 .controlSize(.small)
                 .focusEffectDisabled()
+                .help(Copy.openKeyboardSettingsHelp)
                 .pointerCursor()
                 .padding(.top, 6)
             }
@@ -236,6 +237,7 @@ struct CapsLockHyperKeySectionView: View {
             .buttonStyle(.toolboxSecondary)
             .controlSize(.small)
             .focusEffectDisabled()
+            .help(Copy.openKeyboardSettingsHelp)
             .pointerCursor()
         }
 
@@ -246,6 +248,7 @@ struct CapsLockHyperKeySectionView: View {
                 permissionMenuItems
             }
             .controlSize(.small)
+            .help(Copy.permissionsMenuHelp)
         }
 
         Divider()

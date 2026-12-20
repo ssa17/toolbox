@@ -208,6 +208,16 @@ extension SelfTestRunner {
         )
         expectEqual(S.displaySleepSummary(MacPowerSleepInfo()), "Couldn't read the display sleep setting.", "Unknown display sleep")
         expectEqual(S.launchSubtitle(persistentEnabled: true), "After every wake already starts on open.", "Launch row note while after-wake is on")
+        expectEqual(
+            S.launchHelp(persistentEnabled: true),
+            "Turn off After every wake to change this.",
+            "Launch row tooltip while after-wake is on"
+        )
+        expectEqual(
+            S.launchHelp(persistentEnabled: false),
+            "Starts the timer when Toolbox opens.",
+            "Launch row tooltip when after-wake is off"
+        )
     }
 
     private static func testKeepAwakePageCopy() {
@@ -226,7 +236,8 @@ extension SelfTestRunner {
             S.refreshHelp, S.nudgeDisabledSubtitle, S.nudgeDisabledHelp, S.leadTitle, S.leadSubtitle,
             S.fallbackTitle, S.fallbackSubtitle,
             S.stayAwakeSubtitle(persistentEnabled: true), S.stayAwakeSubtitle(persistentEnabled: false),
-            S.launchSubtitle(persistentEnabled: true), S.launchSubtitle(persistentEnabled: false)
+            S.launchSubtitle(persistentEnabled: true), S.launchSubtitle(persistentEnabled: false),
+            S.launchHelp(persistentEnabled: true), S.launchHelp(persistentEnabled: false)
         ]
         for text in copy {
             expect(!text.contains("\u{2014}"), "Em dash in Keep Awake page copy: \(text)")

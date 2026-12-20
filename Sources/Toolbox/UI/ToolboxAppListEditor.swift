@@ -106,6 +106,7 @@ struct ToolboxAppListEditor: View {
                     .toolboxFont(.callout)
                     .foregroundStyle(.secondary)
                     .disabled(isDefault)
+                    .help(isDefault ? "Already using the default list" : "Restore the default app list")
                     .pointerCursor(!isDefault)
                 }
             }
@@ -123,6 +124,7 @@ struct ToolboxAppListEditor: View {
                     Button("Add", action: submitManualEntry)
                         .buttonStyle(.toolboxProminent)
                         .disabled(!hasInput)
+                        .help(hasInput ? "Add this bundle ID" : "Enter a bundle ID first")
                         .pointerCursor(hasInput)
                 }
             }

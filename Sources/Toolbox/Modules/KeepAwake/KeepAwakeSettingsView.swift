@@ -200,6 +200,7 @@ struct KeepAwakeSettingsView: View {
                 accentColor: tint
             )
             .disabled(cfg.persistentEnabled)
+            .help(KeepAwakeSettingsSummary.launchHelp(persistentEnabled: cfg.persistentEnabled))
         }
 
         Divider()

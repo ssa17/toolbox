@@ -123,9 +123,11 @@ enum HyperKeySettingsSummary {
     static let modifierKeysTitle = "Modifier keys"
     static let modifierKeysHint = "In Keyboard settings, keep Caps Lock set to Caps Lock."
     static let openKeyboardSettingsTitle = "Open Keyboard Settings"
+    static let openKeyboardSettingsHelp = "Open System Settings at Keyboard."
 
     static let permissionsTitle = "Permissions"
     static let permissionsMenuTitle = "Manage"
+    static let permissionsMenuHelp = "Open permission settings or reset a permission."
 
     /// One line for the permissions row, from the kinds that are missing.
     static func permissionsStatus(missing: [ModulePermissionNeed.Kind]) -> String {
@@ -195,7 +197,8 @@ enum HyperKeySettingsSummary {
             tapSpeedTitle, customTapHelp, externalWarningTitle, tryItTitle, tryItIdle,
             tryItStatus(isRunning: true), tryItStatus(isRunning: false),
             troubleshootingTitle, modifierKeysTitle, modifierKeysHint, openKeyboardSettingsTitle,
-            permissionsTitle, permissionsMenuTitle, resetConfirmButton, shiftTitle, shiftHint,
+            openKeyboardSettingsHelp, permissionsTitle, permissionsMenuTitle, permissionsMenuHelp,
+            resetConfirmButton, shiftTitle, shiftHint,
             hubSectionTitle, hubRowTitle, hubRowSubtitle, hubButtonTitle
         ]
     }

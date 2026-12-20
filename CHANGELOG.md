@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Settings**: remaining permission actions, Hyper Key help buttons, Keep Awake's launch switch, app list buttons and Window Snapper previews now have explanatory tooltips
 - **Hyper Key**: asks before resetting a permission that is still allowed
 - **Image Studio**: the default target size is 500 KB, so it matches a size chip and the popover's Hard preset
 - **Call Controls**: calmer settings page with General, Shortcuts, Call Apps and Audio tabs: live status and feature cards first, every shortcut on one tab, per-app keys you can edit, and headphones in stereo with the device lists on Audio

@@ -220,6 +220,7 @@ struct ModulePermissionBanner: View {
         .buttonStyle(.toolboxProminent(.orange))
         .controlSize(controlSize)
         .fixedSize(horizontal: true, vertical: false)
+        .help("Ask macOS to allow \(kind.title)")
         .pointerCursor()
     }
 

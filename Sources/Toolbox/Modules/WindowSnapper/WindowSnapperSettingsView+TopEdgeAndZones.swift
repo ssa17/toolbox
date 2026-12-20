@@ -147,12 +147,15 @@ extension WindowSnapperSettingsView {
             // Screen Recording for previews is requested from the page's permission banner.
             SettingRow(
                 "Window previews",
-                subtitle: permissions.isScreenRecordingGranted
-                    ? "Show a live thumbnail on each card."
-                    : "Without Screen Recording, cards show app icons."
+                subtitle: panelCfg.showAppCards
+                    ? (permissions.isScreenRecordingGranted
+                        ? "Show a live thumbnail on each card."
+                        : "Without Screen Recording, cards show app icons.")
+                    : "Turn on Show app cards first."
             ) {
                 ToolboxSwitch("Window previews", isOn: $configManager.config.windowSnapper.topEdgePanel.showWindowThumbnails, accentColor: module.accentColor)
                     .disabled(!panelCfg.showAppCards)
+                    .help(panelCfg.showAppCards ? "Show a live thumbnail on each card" : "Turn on Show app cards first")
             }
         }
 
