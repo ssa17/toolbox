@@ -233,7 +233,7 @@ struct ModulePermissionBanner: View {
                 Button(isResetting ? "Resetting…" : "Reset Permission") {
                     module.resetPermission(kind)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.toolboxSecondary)
                 .controlSize(controlSize)
                 .disabled(isResetting)
                 .fixedSize(horizontal: true, vertical: false)
