@@ -3,21 +3,57 @@ import SwiftUI
 
 @MainActor
 extension SnapshotRunner {
-    /// Port Killer settings page.
+    /// Port Killer settings page: first screen (General), min width, General with
+    /// Fine-tuning open, the Ports tab with sample listeners, and its empty state.
     static func snapshotPortKillerPage(outURL: URL) {
-        let navPortKiller = NavigationState()
-        navPortKiller.selection = .module("port_killer")
-        navPortKiller.isSidebarVisible = true
-        saveViewSnapshot(
-            MainWindowController.makeRootView(navState: navPortKiller),
-            size: NSSize(width: 940, height: 1160),
-            to: outURL.appendingPathComponent("module_port_killer.png")
+        let configManager = ConfigManager.shared
+        let pkModule = ModuleRegistry.shared.portKiller
+        let savedConfig = configManager.config.portKiller
+        let prevPorts = pkModule.ports
+
+        // Shortcut on in the page's config only: reloading would register the global hotkey.
+        configManager.config.portKiller.enabled = true
+        pkModule.replacePortsForTesting(portKillerSamplePorts)
+
+        saveFeaturePageSnapshot(moduleID: "port_killer", file: "module_port_killer", outURL: outURL)
+        saveFeaturePageSnapshot(
+            moduleID: "port_killer",
+            file: "module_port_killer_minwidth",
+            outURL: outURL,
+            size: NSSize(width: 820, height: 1000)
         )
-        saveViewSnapshot(
-            MainWindowController.makeRootView(navState: navPortKiller),
-            size: NSSize(width: 820, height: 1220),
-            to: outURL.appendingPathComponent("module_port_killer_minwidth.png")
+        saveSettingsTabSnapshot(
+            PortKillerSettingsView(module: pkModule, showFineTuning: true),
+            file: "module_port_killer_fine_tuning",
+            outURL: outURL
         )
+
+        saveSettingsTabSnapshot(
+            PortKillerSettingsView(module: pkModule, initialTab: .ports, scansLivePorts: false),
+            file: "module_port_killer_ports",
+            outURL: outURL,
+            height: 1000
+        )
+        saveSettingsTabSnapshot(
+            PortKillerSettingsView(module: pkModule, initialTab: .ports, scansLivePorts: false),
+            file: "module_port_killer_ports_minwidth",
+            outURL: outURL,
+            height: 1000,
+            width: 640
+        )
+
+        configManager.config.portKiller.favoritePorts = []
+        configManager.config.portKiller.enabled = false
+        pkModule.replacePortsForTesting([])
+        saveSettingsTabSnapshot(
+            PortKillerSettingsView(module: pkModule, initialTab: .ports, scansLivePorts: false),
+            file: "module_port_killer_ports_empty",
+            outURL: outURL,
+            height: 620
+        )
+
+        configManager.config.portKiller = savedConfig
+        pkModule.replacePortsForTesting(prevPorts)
     }
 
     /// Port Killer menu bar popover.
@@ -27,7 +63,34 @@ extension SnapshotRunner {
         let pkModule = ModuleRegistry.shared.portKiller
         let prevPorts = pkModule.ports
         let prevFavoritePorts = configManager.config.portKiller.favoritePorts
-        let samplePorts: [ListeningPort] = [
+        let samplePorts = portKillerSamplePorts
+        configManager.config.portKiller.favoritePorts = [3000, 5173]
+        pkModule.reload(with: configManager.config)
+        pkModule.replacePortsForTesting(samplePorts)
+        pkModule.popoverState.resetForOpen(ports: samplePorts)
+        saveViewSnapshot(
+            ZStack(alignment: .topLeading) {
+                PortKillerPopoverView(
+                    module: pkModule,
+                    uiState: pkModule.popoverState,
+                    onClose: {}
+                )
+                .background(Color(nsColor: .windowBackgroundColor))
+
+                PortKillerTooltipBubbleView(text: "Graceful Stop (SIGTERM) on PID 42108 (↩)")
+                    .offset(x: 212, y: 114)
+            },
+            size: NSSize(width: 480, height: 500),
+            to: outURL.appendingPathComponent("popover_port_killer.png")
+        )
+        configManager.config.portKiller.favoritePorts = prevFavoritePorts
+        pkModule.reload(with: configManager.config)
+        pkModule.replacePortsForTesting(prevPorts)
+    }
+
+    /// Sample listeners shared by the settings page and popover snapshots.
+    static var portKillerSamplePorts: [ListeningPort] {
+        [
             ListeningPort(
                 pid: 42108,
                 port: 3000,
@@ -101,27 +164,5 @@ extension SnapshotRunner {
                 seenInLsof: true
             )
         ]
-        configManager.config.portKiller.favoritePorts = [3000, 5173]
-        pkModule.reload(with: configManager.config)
-        pkModule.replacePortsForTesting(samplePorts)
-        pkModule.popoverState.resetForOpen(ports: samplePorts)
-        saveViewSnapshot(
-            ZStack(alignment: .topLeading) {
-                PortKillerPopoverView(
-                    module: pkModule,
-                    uiState: pkModule.popoverState,
-                    onClose: {}
-                )
-                .background(Color(nsColor: .windowBackgroundColor))
-
-                PortKillerTooltipBubbleView(text: "Graceful Stop (SIGTERM) on PID 42108 (↩)")
-                    .offset(x: 212, y: 114)
-            },
-            size: NSSize(width: 480, height: 500),
-            to: outURL.appendingPathComponent("popover_port_killer.png")
-        )
-        configManager.config.portKiller.favoritePorts = prevFavoritePorts
-        pkModule.reload(with: configManager.config)
-        pkModule.replacePortsForTesting(prevPorts)
     }
 }

@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Port Killer**: simpler settings page with General and Ports tabs: open button and shortcut first, a two-way choice for what clicking a port does, favorites and the live list on Ports (refreshing only while that tab is open), and refresh and popover size in Fine-tuning
 - **Custom Commands**: calmer settings page: compact shortcut keys in each row, an Add menu with templates, the app picker for Open app, last output folded away with its status, and the menu bar option in Fine-tuning
 - **Settings**: app pickers only offer apps that can be added, and permission toasts, shortcut hints and the Keep Awake timer use plainer wording
 - **Keep Awake**: simpler settings page: one Keep Awake button with its length up top, After every wake and a Method switch below, shortcut in its own section, timing details folded into Fine-tuning
