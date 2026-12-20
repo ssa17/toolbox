@@ -14,6 +14,12 @@ Instructions and conventions for human contributors and AI coding agents working
 - **Design System (`UI/Theme.swift`)**:
   - Group settings into calm, clearly separated `FeatureSection("TITLE", subtitle: ...)` blocks using `SettingRow` and `Divider()` between rows.
   - Build long main-window pages on `ScrollViewWithTopButton` (`UI/ScrollToTopButton.swift`) instead of a bare `ScrollView`, so they get the floating **Top** button; it hands you the `ScrollViewProxy` for anchor jumps.
+- **Feature page layout** (full rules and rationale: `docs/feature-pages-upgrade-plan.md` §2):
+  - The first screen (940×820) shows the main action or shortcut. Use tabs (`ToolboxTabbedSettingsPage`) only for two or more separate areas, General first; small pages stay one column.
+  - Sub-features get `ToolboxFeatureCard` overview cards; values use chips (`ToolboxChipPicker`, with Custom) and modes use `ToolboxSegmentedControl`, not native `Picker`/`Slider`/`Stepper`/checkboxes. Rarely changed values go in one collapsed **Fine-tuning** `ToolboxDisclosureCard` at the bottom; shortcuts never go there (use `ToolboxShortcutRow` or `ToolboxShortcutQuickRow`).
+  - Copy: sentence-case titles, subtitles about 10 words or fewer, no em dashes. Orange only for permissions; at most one prominent button; key actions stay visible but disabled with a tooltip.
+  - Permission, paused and error notices come only from the module container (`permissionNeeds(in:)`, `ModuleNotices`); pages never add their own.
+  - Page copy and summaries live in a `<Feature>SettingsSummary` enum; deep links map through `<Feature>SettingsTab.tab(focusing:)`; each page has a `SelfTestRunner+<Feature>SettingsLayout.swift` suite and `SnapshotRunner+<Feature>.swift` snapshots.
   - Apply `.pointerCursor()` to every interactive element (`Button`, `Toggle`, `Picker`, `Stepper`, `Menu`, clickable cards, popover rows) so hover feedback works consistently across windows and popovers.
 - **Navigation (`UI/MainWindowController.swift`)**:
   - The sidebar toggle (`sidebar.left`) stays fixed in the top-left window toolbar right beside the traffic lights.

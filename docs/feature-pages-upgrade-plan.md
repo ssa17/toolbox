@@ -196,10 +196,12 @@ Do these first, in one session, in the order listed. Each one fixes a problem at
 Check a page with:
 
 ```bash
-grep -nE 'Picker\(|Slider\(|Stepper\(|toggleStyle\(\.checkbox\)|buttonStyle\(\.bordered\)|DisclosureGroup|Toggle\("",' Sources/Toolbox/Modules/<Feature>/*SettingsView*.swift
+grep -nE '(^|[^A-Za-z])(Picker|Slider|Stepper)\(|toggleStyle\(\.checkbox\)|buttonStyle\(\.bordered\)|DisclosureGroup|Toggle\("",' Sources/Toolbox/Modules/<Feature>/*SettingsView*.swift
 ```
 
-### S11 · Write the rules down (after Phase 1)
+The `(^|[^A-Za-z])` prefix keeps `ToolboxChipPicker(` and similar shared parts from matching.
+
+### S11 · Write the rules down (after Phase 1) ✅ done
 - Add short "Feature page layout" bullets (G1–G12) to `AGENTS.md` → *UI & UX Conventions*, and to item 6 of the shared checklist in `docs/feature-roadmap.md` §3.
 
 **Phase 0 is done when:**
