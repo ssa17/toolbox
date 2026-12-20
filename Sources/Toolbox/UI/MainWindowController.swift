@@ -657,6 +657,7 @@ struct MainSplitView: View {
     @ObservedObject private var callControls = ModuleRegistry.shared.callControls
     @ObservedObject private var screenOCR = ModuleRegistry.shared.screenOCR
     @ObservedObject private var supportState = SupportState.shared
+    @ObservedObject private var permissionHelper = PermissionHelperPanelController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -774,42 +775,38 @@ struct MainSplitView: View {
                 }
             }
         }
+        // While a dialog is up, nothing behind it takes clicks, Tab, shortcuts or VoiceOver.
+        .disabled(activeDialog != nil)
+        .accessibilityHidden(activeDialog != nil)
         .overlay {
-            if permissions.isPresentingOnboardingModal {
-                ZStack {
-                    Color.black.opacity(0.45)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            permissions.dismissOnboardingModal(markSeen: true)
-                        }
-
+            ToolboxDialogHost(active: activeDialog, onBackdropTap: dismissActiveDialog) { dialog in
+                switch dialog {
+                case .accessibilityOnboarding:
                     AccessibilityOnboardingModalView(permissions: permissions)
-                        .environment(\.toolboxInsideModal, true)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color(nsColor: .windowBackgroundColor))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .shadow(color: .black.opacity(0.35), radius: 24, x: 0, y: 10)
-                        .padding(24)
+                case .developerPIN:
+                    DeveloperPinPromptView(
+                        onUnlocked: {
+                            developerMode.dismissPinPrompt()
+                            HUDToast.shared.show(
+                                title: "Developer Tools unlocked",
+                                symbol: "wrench.and.screwdriver.fill",
+                                tint: .toolboxDeveloper
+                            )
+                            MainWindowController.shared.show(destination: .developer(.updates))
+                        },
+                        onCancel: { developerMode.dismissPinPrompt() }
+                    )
+                case .supporterThanks:
+                    SupporterUnlockSheet(
+                        onCustomize: {
+                            supportState.isThankYouPresented = false
+                            navState.selection = .settings
+                        },
+                        onDismiss: { supportState.isThankYouPresented = false }
+                    )
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity)
             }
         }
-        .onAppear {
-            PointerCursorNSView.modalSuppressionActive = permissions.isPresentingOnboardingModal
-        }
-        .onChange(of: permissions.isPresentingOnboardingModal) { _, presenting in
-            PointerCursorNSView.modalSuppressionActive = presenting
-        }
-        .animation(.easeInOut(duration: 0.15), value: permissions.isPresentingOnboardingModal)
         .toolboxDarkAppearance()
     }
 
@@ -999,7 +996,7 @@ struct MainSplitView: View {
                                 Spacer()
                                 if hasShortcutConflicts {
                                     Circle()
-                                        .fill(Color.orange)
+                                        .fill(Color.toolboxWarning)
                                         .overlay {
                                             if isShortcutsSelected {
                                                 Circle()
@@ -1059,8 +1056,8 @@ struct MainSplitView: View {
                                 if !module.isEnabled(in: configManager.config) {
                                     return Color.secondary.opacity(0.35)
                                 }
-                                if module.needsAttention(in: configManager.config) {
-                                    return Color.orange
+                                if let tint = module.attentionTint(in: configManager.config) {
+                                    return tint
                                 }
                                 if !module.supportsEnableToggle {
                                     if module is CleanLockModule {
@@ -1278,18 +1275,37 @@ struct MainSplitView: View {
         .id(destination)
     }
 
+    /// The dialog to show over the window; each owner keeps its own flag.
+    private var activeDialog: ToolboxDialogID? {
+        if permissions.isPresentingOnboardingModal { return .accessibilityOnboarding }
+        if developerMode.isPinPromptPresented { return .developerPIN }
+        if supportState.isThankYouPresented { return .supporterThanks }
+        return nil
+    }
+
+    private func dismissActiveDialog() {
+        switch activeDialog {
+        case .accessibilityOnboarding: permissions.dismissOnboardingModal(markSeen: true)
+        case .developerPIN: developerMode.dismissPinPrompt()
+        case .supporterThanks: supportState.isThankYouPresented = false
+        case nil: break
+        }
+    }
+
     private func developerBadge(for section: DeveloperSection) -> (text: String, color: Color)? {
         switch section {
         case .updates:
             return (updateManager.isSimulatingState || updateManager.isUsingCustomScheduleInterval)
-                ? ("SIM", .orange)
+                ? ("SIM", .toolboxDeveloper)
                 : nil
         case .uiAndModules:
-            return permissions.simulatedAccessibilityGranted != nil ? ("SIM", .orange) : nil
+            return nil
+        case .permissions:
+            return permissions.hasSimulatedGrant || permissionHelper.isPreview ? ("SIM", .toolboxDeveloper) : nil
         case .screenOCR:
-            return screenOCR.isRunningPipelineTest || screenOCR.isRunningSelfCheck ? ("TEST", .orange) : nil
+            return screenOCR.isRunningPipelineTest || screenOCR.isRunningSelfCheck ? ("TEST", .toolboxDeveloper) : nil
         case .callControls:
-            return callControls.developerSimulation != nil ? ("SIM", .orange) : nil
+            return callControls.developerSimulation != nil ? ("SIM", .toolboxDeveloper) : nil
         case .eventsAndTaps:
             return nil
         case .hotKeysAndConfig:

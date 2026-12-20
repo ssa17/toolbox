@@ -163,7 +163,7 @@ struct KeyCap: View {
         case .saved:
             return Color.green.opacity(0.16)
         case .rejected:
-            return Color.orange.opacity(0.18)
+            return Color.toolboxWarning.opacity(0.18)
         }
     }
 
@@ -176,7 +176,7 @@ struct KeyCap: View {
         case .saved:
             return (Color.green.opacity(0.88), 1.25)
         case .rejected:
-            return (Color.orange.opacity(0.90), 1.25)
+            return (Color.toolboxWarning.opacity(0.90), 1.25)
         }
     }
 
@@ -187,7 +187,7 @@ struct KeyCap: View {
         case .saved:
             return (Color.green.opacity(0.26), size == .large ? 6 : 3, 1)
         case .rejected:
-            return (Color.orange.opacity(0.28), size == .large ? 6 : 3, 1)
+            return (Color.toolboxWarning.opacity(0.28), size == .large ? 6 : 3, 1)
         case .neutral:
             return (.clear, 0, 0)
         }

@@ -37,6 +37,8 @@ final class SupportState: ObservableObject {
 
     @Published private(set) var highFiveCount: Int
     @Published private(set) var isSupporterUnlocked: Bool
+    /// The thank-you dialog shown right after unlocking supporter perks.
+    @Published var isThankYouPresented = false
 
     private let userDefaults: UserDefaults?
     private var appearanceObservation: NSKeyValueObservation?

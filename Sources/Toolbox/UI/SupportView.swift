@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct ConfettiParticle: Identifiable {
+struct ConfettiParticle: Identifiable {
     enum ShapeKind {
         case pill
         case circle
@@ -17,7 +17,7 @@ private struct ConfettiParticle: Identifiable {
     let kind: ShapeKind
 }
 
-private struct ConfettiBurst: Identifiable {
+struct ConfettiBurst: Identifiable {
     let id = UUID()
     let createdAt: Date
     let origin: UnitPoint
@@ -42,7 +42,7 @@ private struct ConfettiBurst: Identifiable {
     }
 }
 
-private struct ConfettiBurstOverlay: View {
+struct ConfettiBurstOverlay: View {
     let bursts: [ConfettiBurst]
 
     var body: some View {
@@ -108,7 +108,6 @@ private final class SupportViewUIState: ObservableObject {
     @Published var bursts: [ConfettiBurst] = []
     @Published var highFivePulse = false
     @Published var copiedShareLink = false
-    @Published var showUnlockSheet = false
 }
 
 @MainActor
@@ -133,17 +132,6 @@ struct SupportView: View {
             }
 
             ConfettiBurstOverlay(bursts: uiState.bursts)
-        }
-        .sheet(isPresented: $uiState.showUnlockSheet) {
-            SupporterUnlockSheet(
-                onCustomize: {
-                    uiState.showUnlockSheet = false
-                    navState.selection = .settings
-                },
-                onDismiss: {
-                    uiState.showUnlockSheet = false
-                }
-            )
         }
     }
 
@@ -248,8 +236,8 @@ struct SupportView: View {
                             let willUnlock = !supportState.isSupporterUnlocked
                             supportState.toggleSupporterBadge()
                             if willUnlock {
-                                launchConfetti(at: UnitPoint(x: 0.45, y: 0.26), count: 38)
-                                uiState.showUnlockSheet = true
+                                // The thank-you dialog plays its own confetti above the backdrop.
+                                supportState.isThankYouPresented = true
                             }
                         } label: {
                             Label(
@@ -644,112 +632,105 @@ private struct SupportActionCard: View {
     }
 }
 
+enum SupporterThanksSummary {
+    static let title = "Thanks for supporting Toolbox"
+    static let subtitle = "Your supporter perks are on."
+    static let done = "Done"
+    static let customize = "Customize app icon"
+
+    static let perks: [(symbol: String, tint: Color, title: String, detail: String)] = [
+        ("sparkles", .orange, "Gold spanner inlay", "On your Dock and Dashboard icon now."),
+        ("paintpalette.fill", ToolboxTheme.accentBlue, "12 icon colorways", "Pick one in Settings, with auto light and dark."),
+        ("heart.fill", .pink, "Supporter badge", "Shown in the sidebar and Settings.")
+    ]
+}
+
+@MainActor
+private final class SupporterThanksConfettiState: ObservableObject {
+    @Published var bursts: [ConfettiBurst] = []
+
+    func launch() {
+        let burst = ConfettiBurst.make(at: UnitPoint(x: 0.5, y: 0.22), count: 40)
+        bursts.append(burst)
+        let burstID = burst.id
+        let duration = burst.duration
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(duration + 0.1))
+            self?.bursts.removeAll { $0.id == burstID }
+        }
+    }
+}
+
+/// Shown once right after unlocking supporter perks, with a burst of confetti on top.
 struct SupporterUnlockSheet: View {
     let onCustomize: () -> Void
     let onDismiss: () -> Void
 
+    @StateObject private var confetti = SupporterThanksConfettiState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private let previewPresets: [AppIconPreset] = [.paperLight, .graphiteDark, .muted, .olive, .cobalt]
 
     var body: some View {
-        VStack(spacing: 18) {
-            VStack(spacing: 12) {
-                ToolboxAppIconView(
-                    size: 64,
-                    overridePreset: .toyoRed,
-                    overrideSupporter: true,
-                    overrideInlayStyle: .gold,
-                    applySupporterGating: false
-                )
+        ToolboxDialog(
+            icon: .symbol("heart.fill"),
+            tint: .pink,
+            title: SupporterThanksSummary.title,
+            subtitle: SupporterThanksSummary.subtitle,
+            onClose: onDismiss
+        ) {
+            iconShowcase
 
-                HStack(spacing: 8) {
-                    ForEach(previewPresets) { preset in
-                        ToolboxAppIconView(
-                            size: 28,
-                            overridePreset: preset,
-                            overrideSupporter: true,
-                            overrideInlayStyle: .gold,
-                            applySupporterGating: false
-                        )
-                    }
+            ToolboxDialogGroup {
+                ForEach(Array(SupporterThanksSummary.perks.enumerated()), id: \.offset) { index, perk in
+                    if index > 0 { Divider() }
+                    ToolboxDialogRow(symbol: perk.symbol, tint: perk.tint, title: perk.title, detail: perk.detail)
                 }
             }
-
-            VStack(spacing: 6) {
-                Text("Thank You for Supporting Toolbox!")
-                    .toolboxFont(.title3.bold())
-                Text("Your honor-system Supporter perks are now unlocked.")
-                    .toolboxFont(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.center)
-
-            VStack(alignment: .leading, spacing: 10) {
-                perkRow(
-                    symbol: "sparkles",
-                    tint: .orange,
-                    title: "Metallic Gold Spanner Inlay",
-                    detail: "Active now on your Dock and Dashboard icon. Switch between Gold, Muted, or Red anytime."
-                )
-                perkRow(
-                    symbol: "paintpalette.fill",
-                    tint: ToolboxTheme.accentBlue,
-                    title: "12 Curated Colorways + Auto Light/Dark",
-                    detail: "Now unlocked in Settings → Appearance, including Paper, Graphite, Muted, and Olive."
-                )
-                perkRow(
-                    symbol: "heart.fill",
-                    tint: .pink,
-                    title: "Supporter Badge",
-                    detail: "Displayed in your sidebar and Settings → About Toolbox."
-                )
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-
-            HStack(spacing: 10) {
-                Spacer(minLength: 0)
-                Button("Done") {
-                    onDismiss()
-                }
-                .buttonStyle(.bordered)
+        } footer: {
+            Button(SupporterThanksSummary.done, action: onDismiss)
+                .buttonStyle(.toolboxSecondary)
                 .keyboardShortcut(.cancelAction)
-                .focusEffectDisabled()
                 .pointerCursor()
 
-                Button("Customize App Icon") {
-                    onCustomize()
-                }
+            Button(SupporterThanksSummary.customize, action: onCustomize)
                 .buttonStyle(.toolboxProminent(.accent))
                 .keyboardShortcut(.defaultAction)
-                .focusEffectDisabled()
                 .pointerCursor()
-            }
         }
-        .padding(24)
-        .frame(width: 440)
+        .overlay(
+            // Larger than the dialog so pieces can fly past its edges.
+            ConfettiBurstOverlay(bursts: confetti.bursts)
+                .padding(-120)
+        )
+        .onAppear {
+            guard !reduceMotion, !ToolboxMotion.isAutomatedRun else { return }
+            confetti.launch()
+        }
     }
 
-    private func perkRow(symbol: String, tint: Color, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol)
-                .toolboxFont(.callout.weight(.semibold))
-                .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
-                .frame(width: 22, height: 22)
-                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .toolboxFont(.callout.weight(.semibold))
-                Text(detail)
-                    .toolboxFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var iconShowcase: some View {
+        HStack(spacing: 14) {
+            ToolboxAppIconView(
+                size: 56,
+                overridePreset: .toyoRed,
+                overrideSupporter: true,
+                overrideInlayStyle: .gold,
+                applySupporterGating: false
+            )
+            HStack(spacing: 6) {
+                ForEach(previewPresets) { preset in
+                    ToolboxAppIconView(
+                        size: 30,
+                        overridePreset: preset,
+                        overrideSupporter: true,
+                        overrideInlayStyle: .gold,
+                        applySupporterGating: false
+                    )
+                }
             }
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
     }
 }

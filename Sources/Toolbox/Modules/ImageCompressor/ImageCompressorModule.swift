@@ -486,7 +486,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                     HUDToast.shared.show(
                         title: "Batch capped at \(self.config.maxBatchItems) images",
                         symbol: "exclamationmark.triangle",
-                        tint: .orange
+                        tint: .toolboxWarning
                     )
                 }
             },
@@ -593,7 +593,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
             HUDToast.shared.show(
                 title: "No image found on clipboard",
                 symbol: "doc.on.clipboard",
-                tint: .orange
+                tint: .toolboxWarning
             )
         }
         return false
@@ -764,7 +764,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: "Save failed: \(error.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
         }
@@ -932,7 +932,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: "Compression failed: \(err.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
             return nil
@@ -984,7 +984,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
     @discardableResult
     func compressAndCopy(fileURL: URL) -> ImageProcessingResult? {
         guard let data = try? Data(contentsOf: fileURL) else {
-            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .orange)
+            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .toolboxWarning)
             return nil
         }
         let options = ImageCompressionOptions(config: config)
@@ -1011,7 +1011,7 @@ final class ImageCompressorModule: NSObject, ToolboxModule, ObservableObject, NS
                 HUDToast.shared.show(
                     title: "Compression failed: \(err.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
             return nil

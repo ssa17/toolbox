@@ -448,7 +448,7 @@ final class UpdateManager: NSObject, ObservableObject {
     }
 
     /// Sparkle finished downloading and asks whether to install and relaunch. The user already said
-    /// yes on the update prompt ("Update & Relaunch"), so only ask again when they have not.
+    /// yes on the update prompt ("Update and relaunch"), so only ask again when they have not.
     func handleReadyToInstall(reply: @escaping (SPUUserUpdateChoice) -> Void) {
         guard hasConfirmedInstallThisSession else {
             updateWindowController.showReady(reply: reply)
@@ -846,7 +846,7 @@ final class UpdateManager: NSObject, ObservableObject {
                 guard let self else { return }
                 self.updateWindowController.setExtractionProgress(progress)
                 if step == steps && autoAdvanceToReady {
-                    // Mirrors the real flow: "Update & Relaunch" already confirmed the install.
+                    // Mirrors the real flow: "Update and relaunch" already confirmed the install.
                     self.startSimulatedReadyAndInstall(version: version, askFirst: false)
                 }
             }

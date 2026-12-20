@@ -259,7 +259,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Screen Recording permission is required",
                 symbol: "record.circle",
-                tint: .orange
+                tint: .toolboxPermission
             )
             return
         }
@@ -305,7 +305,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Could not start screen capture",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
         }
     }
@@ -348,7 +348,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Screen capture failed (exit \(exitCode))",
                         symbol: "exclamationmark.triangle.fill",
-                        tint: .orange
+                        tint: .toolboxWarning
                     )
                 }
             }
@@ -372,7 +372,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: outcome.failureMessage ?? "Could not read captured region",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
             return
@@ -505,7 +505,7 @@ final class ScreenOCRModule: NSObject, ToolboxModule, ObservableObject {
                     title = "No text found in selection"
                     symbol = "text.viewfinder"
                 }
-                HUDToast.shared.show(title: title, symbol: symbol, tint: .orange)
+                HUDToast.shared.show(title: title, symbol: symbol, tint: result.looksBlank ? .toolboxPermission : .toolboxWarning)
             }
             return
         }

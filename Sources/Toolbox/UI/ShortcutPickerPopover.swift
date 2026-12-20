@@ -240,7 +240,7 @@ struct ShortcutPickerPopover: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(
                         isPending
-                            ? Color.orange.opacity(0.85)
+                            ? Color.toolboxWarning.opacity(0.85)
                             : (isSelected ? readableAccent.opacity(0.65) : Color.primary.opacity(0.12)),
                         lineWidth: isSelected || isPending ? 1.15 : 0.75
                     )
@@ -341,8 +341,8 @@ struct ShortcutPickerPopover: View {
 
         let dotColor: Color? = {
             switch usage {
-            case .inApp: return .orange
-            case .system: return .orange.opacity(0.72)
+            case .inApp: return .toolboxWarning
+            case .system: return .toolboxWarning.opacity(0.72)
             case nil: return nil
             }
         }()
@@ -364,7 +364,7 @@ struct ShortcutPickerPopover: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .strokeBorder(
                             isPending
-                                ? Color.orange.opacity(0.85)
+                                ? Color.toolboxWarning.opacity(0.85)
                                 : (isSelected ? readableAccent.opacity(0.75) : Color.primary.opacity(0.13)),
                             lineWidth: isSelected || isPending ? 1.15 : 0.65
                         )

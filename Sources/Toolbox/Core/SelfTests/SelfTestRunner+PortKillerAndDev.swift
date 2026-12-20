@@ -232,7 +232,7 @@ extension SelfTestRunner {
         expect(!postLockReload.isUnlocked, "Explicit lock() must require PIN on next launch")
 
         // Developer sections, presets, and release notes templates
-        expect(DeveloperSection.allCases.count == 7 && DeveloperSection.allCases.contains(.screenOCR) && DeveloperSection.allCases.contains(.callControls), "Expected 7 DeveloperSection cases including .screenOCR and .callControls")
+        expect(DeveloperSection.allCases.count == 8 && DeveloperSection.allCases.contains(.screenOCR) && DeveloperSection.allCases.contains(.callControls) && DeveloperSection.allCases.contains(.permissions), "Expected 8 DeveloperSection cases including .screenOCR, .callControls and .permissions")
         expect(
             UpdateSimulationPreset.allCases.allSatisfy { !$0.summary.isEmpty },
             "All UpdateSimulationPreset cases should have non-empty summaries"

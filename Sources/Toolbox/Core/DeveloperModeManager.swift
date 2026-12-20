@@ -5,6 +5,7 @@ import Foundation
 enum DeveloperSection: String, CaseIterable, Hashable, Identifiable, Sendable {
     case updates
     case uiAndModules
+    case permissions
     case screenOCR
     case callControls
     case eventsAndTaps
@@ -17,6 +18,7 @@ enum DeveloperSection: String, CaseIterable, Hashable, Identifiable, Sendable {
         switch self {
         case .updates: return "Updates"
         case .uiAndModules: return "UI & Modules"
+        case .permissions: return "Permissions"
         case .screenOCR: return "Screen OCR"
         case .callControls: return "Call Controls"
         case .eventsAndTaps: return "Events & Taps"
@@ -30,7 +32,9 @@ enum DeveloperSection: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .updates:
             return "Simulate app-wide update states, customize release notes, preview dark Sparkle dialogs, and probe the live appcast feed."
         case .uiAndModules:
-            return "Override Accessibility UI banners, trigger HUD toasts, launch floating popovers, and inspect or reload modules."
+            return "Trigger toasts and popovers, and inspect or reload modules."
+        case .permissions:
+            return "Simulate grants and preview the permission drag card."
         case .screenOCR:
             return "Diagnose the live capture pipeline stage by stage, inspect permission and environment state, and run the offline recognition self-check."
         case .callControls:
@@ -48,6 +52,7 @@ enum DeveloperSection: String, CaseIterable, Hashable, Identifiable, Sendable {
         switch self {
         case .updates: return "arrow.down.circle"
         case .uiAndModules: return "square.stack.3d.up"
+        case .permissions: return "lock.shield"
         case .screenOCR: return "text.viewfinder"
         case .callControls: return "mic.and.signal.meter"
         case .eventsAndTaps: return "waveform.path.ecg"
@@ -350,7 +355,8 @@ final class DeveloperModeManager: ObservableObject {
     var hasActiveSimulation: Bool {
         UpdateManager.shared.isSimulatingState
             || UpdateManager.shared.isUsingCustomScheduleInterval
-            || PermissionsManager.shared.simulatedAccessibilityGranted != nil
+            || PermissionsManager.shared.hasSimulatedGrant
+            || PermissionHelperPanelController.shared.isPreview
             || ModuleRegistry.shared.callControls.developerSimulation != nil
             || previewSnapFitDip
     }
@@ -495,7 +501,12 @@ final class DeveloperModeManager: ObservableObject {
     func resetAllSimulations() {
         UpdateManager.shared.clearSimulation()
         UpdateManager.shared.setDeveloperScheduleInterval(nil)
-        PermissionsManager.shared.setSimulatedAccessibilityGranted(nil)
+        for kind in ModulePermissionNeed.Kind.allCases {
+            PermissionsManager.shared.setSimulatedGrant(kind, nil)
+        }
+        if PermissionHelperPanelController.shared.isPreview {
+            PermissionHelperPanelController.shared.close()
+        }
         PermissionsManager.shared.isPresentingOnboardingModal = false
         ModuleRegistry.shared.callControls.clearDeveloperSimulation()
         previewSnapFitDip = false

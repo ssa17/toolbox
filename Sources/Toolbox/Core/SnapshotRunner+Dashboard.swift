@@ -100,8 +100,8 @@ extension SnapshotRunner {
             to: outURL.appendingPathComponent("dashboard_needs_accessibility_compact.png")
         )
         saveViewSnapshot(
-            AccessibilityOnboardingModalView(permissions: PermissionsManager.shared),
-            size: NSSize(width: 540, height: 470),
+            ToolboxDialogSnapshotFrame { AccessibilityOnboardingModalView(permissions: PermissionsManager.shared) },
+            size: NSSize(width: 520, height: 500),
             to: outURL.appendingPathComponent("accessibility_onboarding_modal.png")
         )
         let navModuleNeedsAX = NavigationState()

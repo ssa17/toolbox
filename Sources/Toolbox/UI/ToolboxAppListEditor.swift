@@ -132,7 +132,7 @@ struct ToolboxAppListEditor: View {
             if let entryError = state.entryError {
                 Label(entryError, systemImage: "exclamationmark.circle.fill")
                     .toolboxFont(.caption)
-                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxWarning))
             }
 
             if bundleIDs.isEmpty {

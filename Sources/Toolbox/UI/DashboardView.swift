@@ -177,7 +177,7 @@ struct DashboardView: View {
                 followsAppearance: configManager.config.general.appIconFollowsAppearance,
                 isDarkAppearance: colorScheme == .dark
             )
-            : .orange
+            : .toolboxWarning
         return SectionCard(accentTint: bannerTint) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
@@ -251,7 +251,7 @@ struct DashboardView: View {
                 : "Paused",
             color: isAppEnabled
                 ? (activeCount > 0 ? .green : .secondary)
-                : .orange
+                : .toolboxWarning
         )
     }
 
@@ -259,7 +259,7 @@ struct DashboardView: View {
         Button("Resume") {
             configManager.config.general.appEnabled = true
         }
-        .buttonStyle(.toolboxProminent(.orange))
+        .buttonStyle(.toolboxProminent(.accent))
         .fixedSize(horizontal: true, vertical: false)
         .pointerCursor()
     }
@@ -518,7 +518,7 @@ private struct DashboardModuleCard: View {
 
     private var badgeColor: Color {
         if !module.isEnabled(in: config) { return .secondary }
-        if module.needsAttention(in: config) { return .orange }
+        if let tint = module.attentionTint(in: config) { return tint }
         if !module.supportsEnableToggle {
             if module is CleanLockModule {
                 return module.isRunning ? .red : .blue
@@ -746,154 +746,64 @@ private struct DashboardModuleCard: View {
     }
 }
 
+/// Copy for the first-run Accessibility dialog.
+enum AccessibilityOnboardingSummary {
+    static let title = "Turn on Accessibility"
+    static let subtitle = "Toolbox needs it for clicks, scrolling and shortcuts."
+    static let privacy = "Runs on this Mac only. No keystrokes are logged or sent."
+    static let notNow = "Not now"
+    static let openSettings = "Open System Settings"
+
+    static let rows: [(symbol: String, tint: Color, title: String, detail: String)] = [
+        ("dock.rectangle", .blue, "Window and mouse tools", "Dock click to minimize, scroll direction, keyboard lock."),
+        ("mic.fill", .green, "Call shortcuts", "One mic and camera shortcut for every call app."),
+        ("doc.on.clipboard", .teal, "Clipboard paste", "Pastes the item you pick into your current app.")
+    ]
+}
+
 struct AccessibilityOnboardingModalView: View {
     @ObservedObject var permissions: PermissionsManager
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .center, spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.orange.opacity(0.24), Color.accentColor.opacity(0.16)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 48, height: 48)
-                        Image(systemName: "hand.raised.fill")
-                            .toolboxFont(.title2.weight(.semibold))
-                            .foregroundStyle(.orange)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Enable Accessibility Access")
-                            .toolboxFont(.title3.bold())
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.shield.fill")
-                                .toolboxFont(.caption.weight(.semibold))
-                                .foregroundStyle(.green)
-                            Text("100% Local · Zero Keystroke Logging · Zero Network Access")
-                                .toolboxFont(.caption.weight(.semibold))
-                                .foregroundStyle(ToolboxTheme.readableAccentText(for: .green))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.green.opacity(0.12), in: Capsule())
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Button {
-                        permissions.dismissOnboardingModal(markSeen: true)
-                    } label: {
-                        Image(systemName: "xmark")
-                            .toolboxFont(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .background(Color.primary.opacity(0.08), in: Circle())
-                            .menuRowHover(cornerRadius: 14)
-                    }
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
-                    .accessibilityLabel("Close")
-                    .help("Close")
-                    .pointerCursor()
+        ToolboxDialog(
+            icon: .symbol(PermissionHelperSummary.symbol(for: .accessibility)),
+            tint: .toolboxPermission,
+            title: AccessibilityOnboardingSummary.title,
+            subtitle: AccessibilityOnboardingSummary.subtitle,
+            badge: ToolboxDialogBadge(text: PermissionHelperSummary.badge(granted: false), color: .toolboxPermission),
+            onClose: { permissions.dismissOnboardingModal(markSeen: true) }
+        ) {
+            ToolboxDialogGroup {
+                ForEach(Array(AccessibilityOnboardingSummary.rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Divider() }
+                    ToolboxDialogRow(symbol: row.symbol, tint: row.tint, title: row.title, detail: row.detail)
                 }
+            }
 
-                Text("In System Settings → Privacy & Security → Device Control and Data Access (Accessibility), toggle on Toolbox.app to enable features that react to Dock clicks, scroll events, or global shortcuts:")
-                    .toolboxFont(.callout)
-                    .foregroundStyle(Color.primary.opacity(0.84))
-                    .fixedSize(horizontal: false, vertical: true)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    onboardingFeatureRow(
-                        symbol: "dock.rectangle",
-                        tint: .blue,
-                        title: "Window & Mouse Utilities",
-                        detail: "Dock Click to Minimize, Scroll Direction inversion, and Keyboard Lock."
-                    )
-                    Divider()
-                    onboardingFeatureRow(
-                        symbol: "mic.fill",
-                        tint: .green,
-                        title: "Unified Call Keybinds",
-                        detail: "Single Mic & Video shortcut across Teams, Zoom, Slack & Meet, plus Auto-Mute While Typing."
-                    )
-                    Divider()
-                    onboardingFeatureRow(
-                        symbol: "doc.on.clipboard",
-                        tint: .teal,
-                        title: "Clipboard Auto-Paste",
-                        detail: "Automatically send ⌘ V into your active app when selecting a clipboard item."
-                    )
-                }
-                .padding(14)
-                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                )
-
-                Text("One toggle covers all Accessibility & Input Monitoring shortcuts. If Screen OCR is enabled, Toolbox will guide you to Screen Recording next.")
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.shield.fill")
+                    .toolboxFont(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxSuccess))
+                Text(AccessibilityOnboardingSummary.privacy)
                     .toolboxFont(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 12) {
-                    Button("Skip for Now") {
-                        permissions.dismissOnboardingModal(markSeen: true)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .keyboardShortcut(.cancelAction)
-                    .pointerCursor()
-
-                    Spacer()
-
-                    Button("Grant Accessibility Access…") {
-                        permissions.dismissOnboardingModal(markSeen: true)
-                        permissions.promptAndOpenSettings()
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                    .pointerCursor()
-                }
             }
-            .padding(22)
-        }
-        .frame(maxWidth: 520, maxHeight: 520)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func onboardingFeatureRow(
-        symbol: String,
-        tint: Color,
-        title: String,
-        detail: String
-    ) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(tint.opacity(0.15))
-                    .frame(width: 28, height: 28)
-                Image(systemName: symbol)
-                    .toolboxFont(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(tint)
+        } footer: {
+            Button(AccessibilityOnboardingSummary.notNow) {
+                permissions.dismissOnboardingModal(markSeen: true)
             }
+            .buttonStyle(.toolboxSecondary)
+            .keyboardShortcut(.cancelAction)
+            .pointerCursor()
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .toolboxFont(.callout.weight(.semibold))
-                Text(detail)
-                    .toolboxFont(.system(size: 12))
-                    .foregroundStyle(Color.primary.opacity(0.75))
-                    .fixedSize(horizontal: false, vertical: true)
+            Button(AccessibilityOnboardingSummary.openSettings) {
+                permissions.dismissOnboardingModal(markSeen: true)
+                permissions.promptAndOpenSettings()
             }
+            .buttonStyle(.toolboxProminent(.orange))
+            .keyboardShortcut(.defaultAction)
+            .pointerCursor()
         }
     }
 }

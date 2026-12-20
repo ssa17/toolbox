@@ -664,7 +664,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 title: "\(appName) is using the headset mic",
                 subtitle: "Set its microphone to \"Same as System\" to keep stereo",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
         }
     }
@@ -763,7 +763,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: "No Bluetooth headset connected",
                 symbol: "dot.radiowaves.left.and.right",
-                tint: .orange,
+                tint: .toolboxWarning,
                 force: true
             )
             return
@@ -777,7 +777,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     title: "Could not switch to \(target.name) mic",
                     subtitle: "The microphone stayed where it was",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .orange,
+                    tint: .toolboxWarning,
                     force: true
                 )
                 return
@@ -811,14 +811,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 title: "Mic switch paused",
                 subtitle: "An app keeps re-opening the headset mic - retrying shortly",
                 symbol: "pause.circle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
         case .suppressedByNoFallback, .revertFailed:
             showToast(
                 title: "No other microphone available",
                 subtitle: "The headset's mic has to be used",
                 symbol: "mic.slash",
-                tint: .orange,
+                tint: .toolboxWarning,
                 force: true
             )
         case .idle:
@@ -1093,7 +1093,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         guard sim.hasInputDevice else {
             let msg = "No input microphone available"
             lastSimulationOutcome = msg
-            HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .orange)
+            HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
             return
         }
         sim.isTypingMuted = false
@@ -1113,7 +1113,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         guard var sim = developerSimulation else { return }
         guard sim.hasInputDevice else {
             lastSimulationOutcome = "Typing Burst skipped — No input microphone available"
-            HUDToast.shared.show(title: "No input microphone available", symbol: "mic.slash", tint: .orange)
+            HUDToast.shared.show(title: "No input microphone available", symbol: "mic.slash", tint: .toolboxWarning)
             return
         }
         if sim.isMuted && !sim.isTypingMuted {
@@ -1196,7 +1196,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Grant Accessibility for \(action.label.lowercased()) keybind (Simulated)",
                 symbol: "lock.shield",
-                tint: .orange
+                tint: .toolboxPermission
             )
             return
         }
@@ -1214,7 +1214,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasInputDevice else {
                     let msg = "No input microphone available"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .orange)
+                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
                     return
                 }
                 sim.isTypingMuted = false
@@ -1233,7 +1233,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasCameraDevice else {
                     let msg = "No camera detected"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .orange)
+                    HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .toolboxWarning)
                     return
                 }
                 sim.isCameraActive.toggle()
@@ -1256,7 +1256,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasInputDevice else {
                     let msg = "No input microphone available"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .orange)
+                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
                     return
                 }
                 sim.isTypingMuted = false
@@ -1276,7 +1276,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasCameraDevice else {
                     let msg = "No camera detected"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .orange)
+                    HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .toolboxWarning)
                     return
                 }
                 sim.isCameraActive.toggle()
@@ -1300,7 +1300,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 guard sim.hasInputDevice else {
                     let msg = "No input microphone available"
                     lastSimulationOutcome = msg
-                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .orange)
+                    HUDToast.shared.show(title: msg, symbol: "mic.slash", tint: .toolboxWarning)
                     return
                 }
                 sim.isTypingMuted = false
@@ -1323,7 +1323,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 )
                 lastSimulationOutcome = msg
                 DeveloperEventLog.shared.record(.callControls, "Simulated Video Blocked", detail: msg)
-                HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .orange)
+                HUDToast.shared.show(title: msg, symbol: "video.slash", tint: .toolboxWarning)
             }
 
         case .passThrough:
@@ -1725,12 +1725,12 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             overrideScope: config.overrideScope,
             videoCapableSummary: Self.videoCapableAppsSummary(from: config.appShortcutMappings)
         )
-        showToast(title: message, symbol: "video.slash", tint: .orange, force: true)
+        showToast(title: message, symbol: "video.slash", tint: .toolboxWarning, force: true)
     }
 
     func toggleCallVideo() {
         guard PermissionsManager.shared.isAccessibilityGranted else {
-            showToast(title: "Grant Accessibility to toggle video in call apps", symbol: "lock.shield", tint: .orange, force: true)
+            showToast(title: "Grant Accessibility to toggle video in call apps", symbol: "lock.shield", tint: .toolboxPermission, force: true)
             PermissionsManager.shared.promptAndOpenSettings()
             return
         }
@@ -1900,7 +1900,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     @discardableResult
     func setHardwareMicMuted(_ muted: Bool, announceToast: Bool = true) -> Bool {
         guard defaultInputDevice != nil else {
-            showToast(title: "No input microphone available", symbol: "mic.slash", tint: .orange, force: true)
+            showToast(title: "No input microphone available", symbol: "mic.slash", tint: .toolboxWarning, force: true)
             return false
         }
 
@@ -1912,7 +1912,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         refreshAudioDevices()
 
         guard ok else {
-            showToast(title: "Could not change mic mute", symbol: "exclamationmark.triangle.fill", tint: .orange, force: true)
+            showToast(title: "Could not change mic mute", symbol: "exclamationmark.triangle.fill", tint: .toolboxWarning, force: true)
             return false
         }
 
@@ -1947,7 +1947,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 tint: .blue
             )
         } else {
-            showToast(title: "Could not switch output device", symbol: "exclamationmark.triangle.fill", tint: .orange, force: true)
+            showToast(title: "Could not switch output device", symbol: "exclamationmark.triangle.fill", tint: .toolboxWarning, force: true)
         }
         return ok
     }
@@ -1987,7 +1987,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 tint: .green
             )
         } else {
-            showToast(title: "Could not switch input device", symbol: "exclamationmark.triangle.fill", tint: .orange, force: true)
+            showToast(title: "Could not switch input device", symbol: "exclamationmark.triangle.fill", tint: .toolboxWarning, force: true)
         }
         return ok
     }
@@ -1998,7 +1998,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             showToast(
                 title: availableOutputs.isEmpty ? "No output devices found" : "Only 1 output device connected",
                 symbol: "speaker.slash",
-                tint: .orange,
+                tint: .toolboxWarning,
                 force: true
             )
             return
@@ -2017,7 +2017,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         } else if favoriteOutputs.count == 1,
                   let fav = favoriteOutputs.first,
                   defaultOutputDevice?.uid == fav.uid {
-            showToast(title: "Star 2+ output devices to cycle", symbol: "star.circle", tint: .orange, force: true)
+            showToast(title: "Star 2+ output devices to cycle", symbol: "star.circle", tint: .toolboxWarning, force: true)
             return
         } else if favoriteOutputs.count == 1, let fav = favoriteOutputs.first {
             let ok = coreAudio.setDefaultOutputDevice(uid: fav.uid)
@@ -2123,7 +2123,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             }
 
             guard defaultInputDevice != nil else {
-                showToast(title: "No input microphone available", symbol: "mic.slash", tint: .orange, force: true)
+                showToast(title: "No input microphone available", symbol: "mic.slash", tint: .toolboxWarning, force: true)
                 return
             }
             let nextMuted = !hardwareInputMuted
@@ -2191,7 +2191,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 let note = "\(mapping.appName) mic is disabled until a call is active"
                 lastRelayedActionLabel = note
                 DeveloperEventLog.shared.record(.callControls, note)
-                showToast(title: note, symbol: "mic.slash", tint: .orange, force: true)
+                showToast(title: note, symbol: "mic.slash", tint: .toolboxWarning, force: true)
                 return
             }
 
@@ -2261,7 +2261,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             let note = "\(mapping.appName) \(action.label.lowercased()) is disabled until a call is active"
             lastRelayedActionLabel = note
             DeveloperEventLog.shared.record(.callControls, note)
-            showToast(title: note, symbol: "video.slash", tint: .orange, force: true)
+            showToast(title: note, symbol: "video.slash", tint: .toolboxWarning, force: true)
             return
         }
 

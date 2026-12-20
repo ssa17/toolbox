@@ -141,16 +141,16 @@ struct ModulePermissionBanner: View {
     private func requiredBanner(_ need: ModulePermissionNeed) -> some View {
         switch style {
         case .card:
-            SectionCard(accentTint: .orange) {
+            SectionCard(accentTint: .toolboxPermission) {
                 requiredContent(need, iconSize: 40, controlSize: .regular)
             }
         case .embedded:
             requiredContent(need, iconSize: 32, controlSize: .small)
                 .padding(12)
-                .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                .background(Color.toolboxPermission.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
                 .overlay(
                     RoundedRectangle(cornerRadius: 9)
-                        .strokeBorder(Color.orange.opacity(0.28), lineWidth: 0.75)
+                        .strokeBorder(Color.toolboxPermission.opacity(0.28), lineWidth: 0.75)
                 )
         }
     }
@@ -161,18 +161,18 @@ struct ModulePermissionBanner: View {
             HStack(alignment: .top, spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.orange.opacity(0.16))
+                        .fill(Color.toolboxPermission.opacity(0.16))
                         .frame(width: iconSize, height: iconSize)
                     Image(systemName: "lock.shield")
                         .toolboxFont(.title3.weight(.semibold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.toolboxPermission)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text("Allow \(kind.title)")
                             .toolboxFont(.headline)
                         if state.isAwaiting(kind) {
-                            StatusBadge(text: "Waiting…", color: .orange)
+                            StatusBadge(text: "Waiting…", color: .toolboxPermission)
                         }
                     }
                     Text(need.reason)
@@ -263,14 +263,14 @@ struct ModulePermissionBanner: View {
         return HStack(spacing: 10) {
             Image(systemName: "lock.shield")
                 .toolboxFont(.callout.weight(.semibold))
-                .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxPermission))
                 .frame(width: 18)
             Text(need.reason)
                 .toolboxFont(.callout)
                 .foregroundStyle(Color.primary.opacity(0.82))
                 .fixedSize(horizontal: false, vertical: true)
             if state.isAwaiting(kind) {
-                StatusBadge(text: "Waiting…", color: .orange)
+                StatusBadge(text: "Waiting…", color: .toolboxPermission)
             }
             Spacer(minLength: 8)
             resetControls(kind, controlSize: .small)

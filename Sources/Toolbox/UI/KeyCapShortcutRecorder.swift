@@ -142,7 +142,7 @@ struct KeyCapShortcutRecorder: View {
             if isRecording {
                 Text(compactRecordingCaption)
                     .toolboxFont(.caption2)
-                    .foregroundStyle(coordinator.bareKeyHint != nil ? ToolboxTheme.readableAccentText(for: .orange) : .secondary)
+                    .foregroundStyle(coordinator.bareKeyHint != nil ? ToolboxTheme.readableAccentText(for: .toolboxWarning) : .secondary)
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -4)))
                     .id(compactRecordingCaption)
             }
@@ -426,14 +426,14 @@ struct KeyCapShortcutRecorder: View {
     private var fieldFill: Color {
         if isRecording { return Color.primary.opacity(0.085) }
         if anim.showsSavedFlash { return Color.green.opacity(0.10) }
-        if hasIssue { return Color.orange.opacity(0.09) }
+        if hasIssue { return Color.toolboxWarning.opacity(0.09) }
         return Color.primary.opacity(0.065)
     }
 
     private var borderColor: Color {
         if isRecording { return readableAccent }
         if anim.showsSavedFlash { return ToolboxTheme.readableAccentText(for: .green).opacity(0.8) }
-        if hasIssue { return Color.orange.opacity(0.62) }
+        if hasIssue { return Color.toolboxWarning.opacity(0.62) }
         return Color.primary.opacity(0.14)
     }
 

@@ -100,7 +100,7 @@ final class CleanLockModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Resume Toolbox to use Keyboard Lock",
                 symbol: "pause.circle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
             return false
         }
@@ -119,7 +119,7 @@ final class CleanLockModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Could not start Keyboard Lock",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
             DeveloperEventLog.shared.record(.cleanLock, "Event tap installation failed")
             return false

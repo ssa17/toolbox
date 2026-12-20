@@ -18,7 +18,7 @@ struct PermissionStatusCard<Actions: View>: View {
     @StateObject private var hover = SettingsHoverState()
 
     var body: some View {
-        let tint: Color = isGranted ? .green : .orange
+        let tint: Color = isGranted ? .toolboxSuccess : .toolboxPermission
         let shape = RoundedRectangle(cornerRadius: ToolboxTheme.cardCornerRadius, style: .continuous)
 
         HStack(alignment: .center, spacing: 12) {
@@ -67,14 +67,14 @@ struct PermissionStatusCard<Actions: View>: View {
                     ? AnyShapeStyle(Color.primary.opacity(0.03))
                     : AnyShapeStyle(
                         LinearGradient(
-                            colors: [Color.orange.opacity(0.12), Color.orange.opacity(0.04)],
+                            colors: [Color.toolboxPermission.opacity(0.12), Color.toolboxPermission.opacity(0.04)],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
                     )
             )
         )
-        .overlay(shape.strokeBorder(isGranted ? Color.primary.opacity(0.08) : Color.orange.opacity(0.32), lineWidth: 1))
+        .overlay(shape.strokeBorder(isGranted ? Color.primary.opacity(0.08) : Color.toolboxPermission.opacity(0.32), lineWidth: 1))
         .onHover { hover.isHovered = $0 }
         .animation(.spring(response: 0.34, dampingFraction: 0.82), value: isGranted)
     }

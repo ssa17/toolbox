@@ -883,7 +883,7 @@ struct ZoneOverlayPreviewCanvasView: View {
                     bannerPill(
                         icon: "keyboard",
                         text: hintBannerText,
-                        tint: minSizeWarning != nil ? .orange : style.tintColor.swatchColor
+                        tint: minSizeWarning != nil ? .toolboxWarning : style.tintColor.swatchColor
                     )
                 }
 
@@ -1097,11 +1097,11 @@ struct ZoneOverlayPreviewCanvasView: View {
         let localY = clampedFrameAX.minY - displayFrameAX.minY
         let width = max(20, clampedFrameAX.width)
         let height = max(20, clampedFrameAX.height)
-        let readableOrange = ToolboxTheme.readableAccentText(for: .orange)
+        let readableOrange = ToolboxTheme.readableAccentText(for: .toolboxWarning)
 
         return ZStack(alignment: .bottomTrailing) {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.orange.opacity(0.08))
+                .fill(Color.toolboxWarning.opacity(0.08))
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(
                     readableOrange.opacity(0.85),
@@ -1133,7 +1133,7 @@ struct ZoneOverlayPreviewCanvasView: View {
         let width = max(20, zone.frameInAX.width)
         let height = max(20, zone.frameInAX.height)
         let hasWarning = isHighlighted && minSizeWarning != nil
-        let tint: Color = hasWarning ? .orange : baseTint(style: style)
+        let tint: Color = hasWarning ? .toolboxWarning : baseTint(style: style)
         let fillAlpha: Double = {
             if style.fillOpacity <= 0.001 {
                 return 0.0
@@ -1145,7 +1145,7 @@ struct ZoneOverlayPreviewCanvasView: View {
         let radius = CGFloat(style.cornerRadiusPoints)
         let strokeWidth = CGFloat(isHighlighted ? max(1.0, style.borderWidthPoints) : max(1.0, style.borderWidthPoints * 0.7))
         let readableTint = hasWarning
-            ? ToolboxTheme.readableAccentText(for: .orange)
+            ? ToolboxTheme.readableAccentText(for: .toolboxWarning)
             : style.tintColor.readableStrokeColor
 
         return ZStack {
@@ -1194,7 +1194,7 @@ struct ZoneOverlayPreviewCanvasView: View {
                     if hasWarning, let minSizeWarning {
                         Label(minSizeWarning.badgeText, systemImage: "exclamationmark.triangle.fill")
                             .toolboxFont(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                            .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxWarning))
                     }
                 }
                 .padding(.horizontal, 12)
@@ -1202,7 +1202,7 @@ struct ZoneOverlayPreviewCanvasView: View {
                 .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder((hasWarning ? Color.orange : Color.white).opacity(0.24), lineWidth: 0.75)
+                        .strokeBorder((hasWarning ? Color.toolboxWarning : Color.white).opacity(0.24), lineWidth: 0.75)
                 )
             }
         }

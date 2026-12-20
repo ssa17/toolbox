@@ -53,7 +53,7 @@ struct DeveloperCallControlsView: View {
                     HStack {
                         StatusBadge(
                             text: isSimulating ? "Simulated State" : "Live Hardware",
-                            color: isSimulating ? .orange : .green
+                            color: isSimulating ? .toolboxDeveloper : .green
                         )
 
                         Spacer()
@@ -171,7 +171,7 @@ struct DeveloperCallControlsView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(.orange)
+                        .tint(Color.toolboxDeveloper)
                         .pointerCursor()
                     }
                 }
@@ -448,10 +448,10 @@ struct DeveloperCallControlsView: View {
                     HStack(spacing: 8) {
                         if !permissions.actualAccessibilityGranted {
                             Image(systemName: "lock.shield")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.toolboxPermission)
                             Text("Grant real Accessibility in System Settings to press physical keybinds during simulation (buttons & pill clicks work anytime).")
                                 .toolboxFont(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.toolboxPermission)
                         } else if callControls.isRemapperTapInstalled {
                             Image(systemName: "keyboard.badge.eye")
                                 .foregroundStyle(.green)
@@ -469,7 +469,7 @@ struct DeveloperCallControlsView: View {
                     }
                     .padding(8)
                     .background(
-                        (!permissions.actualAccessibilityGranted ? Color.orange : Color.primary).opacity(0.06),
+                        (!permissions.actualAccessibilityGranted ? Color.toolboxPermission : Color.primary).opacity(0.06),
                         in: RoundedRectangle(cornerRadius: 7)
                     )
 
@@ -572,7 +572,7 @@ struct DeveloperCallControlsView: View {
         if action == .mic && sim?.hasInputDevice == false {
             return (
                 "No Microphone",
-                .orange,
+                .toolboxWarning,
                 "Audio & Camera profile has no microphone connected — mic actions show unavailable feedback."
             )
         }
@@ -580,7 +580,7 @@ struct DeveloperCallControlsView: View {
         if action == .video && sim?.hasCameraDevice == false {
             return (
                 "No Camera",
-                .orange,
+                .toolboxWarning,
                 "Audio & Camera profile has no camera connected — video controls stay monitor-disabled."
             )
         }
@@ -596,7 +596,7 @@ struct DeveloperCallControlsView: View {
         if !simAccessibility {
             return (
                 "Needs Accessibility",
-                .orange,
+                .toolboxPermission,
                 "Simulated Accessibility is unchecked — physical \(action.label.lowercased()) keybind is blocked until permission is granted."
             )
         }
@@ -621,7 +621,7 @@ struct DeveloperCallControlsView: View {
             if action == .video {
                 return (
                     "Video Blocked",
-                    .orange,
+                    .toolboxWarning,
                     "\(mapped?.appName ?? "Current scenario") has no video shortcut and macOS has no global camera mute."
                 )
             }
@@ -645,7 +645,7 @@ struct DeveloperCallControlsView: View {
                !title.localizedCaseInsensitiveContains(req) {
                 return (
                     "Tab Not Matched",
-                    .orange,
+                    .toolboxWarning,
                     "\(mapped.appName) requires \"\(req)\" in tab title; current tab is \"\(title)\"."
                 )
             }
@@ -721,7 +721,7 @@ struct DeveloperCallControlsView: View {
                     if !inspected.accessibilityGranted {
                         Text("Accessibility permission is required for live AXMenuBar scanning.")
                             .toolboxFont(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.toolboxPermission)
                     } else if !inspected.isRunning {
                         Text("\(uiState.scannedAppName) is not currently running.")
                             .toolboxFont(.caption)

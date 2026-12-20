@@ -141,7 +141,7 @@ extension CallControlsSettingsView {
     private var accessibilityLine: some View {
         HStack(spacing: 8) {
             Image(systemName: "lock.shield")
-                .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxPermission))
             Text(Copy.addNeedsAccessibility)
                 .toolboxFont(.caption)
                 .foregroundStyle(.secondary)

@@ -28,6 +28,19 @@ extension SnapshotRunner {
             to: outURL.appendingPathComponent("developer_ui_modules.png")
         )
 
+        let permissions = PermissionsManager.shared
+        let savedScreenSim = permissions.simulatedGrant(.screenRecording)
+        permissions.setSimulatedGrant(.screenRecording, false)
+        let navDevPermissions = NavigationState()
+        navDevPermissions.selection = .developer(.permissions)
+        navDevPermissions.isSidebarVisible = true
+        saveViewSnapshot(
+            MainWindowController.makeRootView(navState: navDevPermissions),
+            size: NSSize(width: 940, height: 1100),
+            to: outURL.appendingPathComponent("developer_permissions.png")
+        )
+        permissions.setSimulatedGrant(.screenRecording, savedScreenSim)
+
         registry.callControls.applyDeveloperSimulationPreset(.zoomCall)
         let navDevCallControls = NavigationState()
         navDevCallControls.selection = .developer(.callControls)
@@ -115,8 +128,8 @@ extension SnapshotRunner {
         DeveloperModeManager.shared.lock()
 
         saveViewSnapshot(
-            DeveloperPinPromptView(onUnlocked: {}, onCancel: {}),
-            size: NSSize(width: 360, height: 220),
+            ToolboxDialogSnapshotFrame { DeveloperPinPromptView(onUnlocked: {}, onCancel: {}) },
+            size: NSSize(width: 460, height: 300),
             to: outURL.appendingPathComponent("developer_pin_prompt.png")
         )
     }

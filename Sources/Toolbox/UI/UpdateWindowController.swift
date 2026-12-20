@@ -250,68 +250,25 @@ private final class UpdateDialogViewModel: ObservableObject {
     @Published var primaryTitle: String?
 }
 
+/// The update window uses the app's own surface and text colours, like every other dialog.
 private enum UpdateDialogPalette {
-    static let panelBgNS = NSColor(red: 0.071, green: 0.082, blue: 0.114, alpha: 1)    // #12151d
-    static let panelBg = Color(red: 0.071, green: 0.082, blue: 0.114)
-    static let cardBg = Color(red: 0.090, green: 0.106, blue: 0.145)                   // #171b25
-    static let border = Color(red: 0.137, green: 0.165, blue: 0.220)                   // #232a38
-    static let textPrimary = Color(red: 0.910, green: 0.925, blue: 0.957)              // #e8ecf4
-    static let textBody = Color(red: 0.785, green: 0.812, blue: 0.868)
-    static let textDim = Color(red: 0.545, green: 0.580, blue: 0.655)                  // #8b94a7
-    static let accentBlue = Color(red: 0.231, green: 0.510, blue: 0.965)               // #3b82f6
-    static let accentBlueText = Color(red: 0.45, green: 0.69, blue: 1.0)
-    static let codeTint = Color(red: 0.58, green: 0.78, blue: 1.0)
+    static var panelBgNS: NSColor { .windowBackgroundColor }
+    static let panelBg = Color(nsColor: .windowBackgroundColor)
+    static let cardBg = Color.primary.opacity(0.04)
+    static let border = Color.primary.opacity(0.09)
+    static let textPrimary = Color.primary
+    static let textBody = Color.primary.opacity(0.84)
+    static let textDim = Color.primary.opacity(0.55)
+    static let accentBlue = ToolboxTheme.accentBlue
+    static let accentBlueText = ToolboxTheme.readableAccentText(for: .blue)
+    static let codeTint = ToolboxTheme.readableAccentText(for: .blue)
 }
 
 // MARK: - SwiftUI Views
 
-private final class UpdateSecondaryHoverState: ObservableObject {
-    @Published var isHovered = false
-}
-
-private struct UpdateSecondaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        UpdateSecondaryButtonBody(configuration: configuration)
-    }
-}
-
-private struct UpdateSecondaryButtonBody: View {
-    let configuration: ButtonStyleConfiguration
-    @StateObject private var hoverState = UpdateSecondaryHoverState()
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        let isPressed = configuration.isPressed
-        configuration.label
-            .toolboxFont(.callout.weight(.semibold))
-            .foregroundStyle(UpdateDialogPalette.textPrimary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6.5)
-            .background {
-                ZStack {
-                    shape.fill(UpdateDialogPalette.cardBg)
-                    if hoverState.isHovered && !isPressed {
-                        shape.fill(Color.white.opacity(0.06))
-                    }
-                    if isPressed {
-                        shape.fill(Color.black.opacity(0.18))
-                    }
-                }
-            }
-            .overlay(
-                shape.strokeBorder(
-                    hoverState.isHovered ? Color.white.opacity(0.18) : UpdateDialogPalette.border,
-                    lineWidth: 1
-                )
-            )
-            .scaleEffect(isPressed ? 0.97 : 1.0)
-            .animation(.easeOut(duration: 0.12), value: hoverState.isHovered)
-            .onHover { hoverState.isHovered = $0 }
-    }
-}
-
 private struct UpdateDialogView: View {
     @ObservedObject var model: UpdateDialogViewModel
+    @Environment(\.toolboxTextSize) private var textSize
     let onPrimary: () -> Void
     let onSecondary: () -> Void
     let onOpenReleaseNotes: () -> Void
@@ -354,24 +311,9 @@ private struct UpdateDialogView: View {
                 )
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(model.badgeText)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: model.badgeTint))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            Capsule()
-                                .fill(model.badgeTint.opacity(0.16))
-                        )
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(model.badgeTint.opacity(0.38), lineWidth: 0.75)
-                        )
-                }
-
+                StatusBadge(text: model.badgeText, color: model.badgeTint)
                 Text(model.title)
-                    .font(.system(size: 16.5, weight: .bold))
+                    .toolboxFont(.system(size: 16, weight: .semibold))
                     .foregroundStyle(UpdateDialogPalette.textPrimary)
                     .lineLimit(1)
 
@@ -383,13 +325,13 @@ private struct UpdateDialogView: View {
                             Text(from)
                                 .foregroundStyle(UpdateDialogPalette.textDim)
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .toolboxFont(.system(size: 9.5, weight: .semibold))
                                 .foregroundStyle(UpdateDialogPalette.textDim)
                             Text(to)
                                 .fontWeight(.semibold)
                                 .foregroundStyle(UpdateDialogPalette.accentBlueText)
                         }
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .toolboxFont(.system(size: 11.5, design: .monospaced))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2.5)
                         .background(
@@ -403,14 +345,14 @@ private struct UpdateDialogView: View {
 
                         if let size = model.sizeText {
                             Text(size)
-                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                .toolboxFont(.system(size: 11.5, weight: .medium, design: .monospaced))
                                 .foregroundStyle(UpdateDialogPalette.textDim)
                         }
                     }
                     .padding(.top, 1)
                 } else {
                     Text(model.subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .toolboxFont(.system(size: 12, weight: .medium))
                         .foregroundStyle(UpdateDialogPalette.textDim)
                         .lineLimit(1)
                 }
@@ -441,7 +383,7 @@ private struct UpdateDialogView: View {
 
                         if model.sections.isEmpty {
                             Text("A new signed release of Toolbox is ready to download and install.")
-                                .font(.system(size: 12.5))
+                                .toolboxFont(.system(size: 12.5))
                                 .foregroundStyle(UpdateDialogPalette.textBody)
                         } else {
                             ForEach(model.sections) { section in
@@ -457,17 +399,16 @@ private struct UpdateDialogView: View {
                 .onChange(of: model.notesSessionID) { _, _ in
                     proxy.scrollTo("notes-top", anchor: .top)
                 }
+                // Fade the last lines out so it reads as "more below", on any background.
+                .mask(
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: model.mode == .updateAvailable ? 18 : 0)
+                    }
+                )
             }
 
-            if model.mode == .updateAvailable {
-                LinearGradient(
-                    colors: [UpdateDialogPalette.cardBg.opacity(0), UpdateDialogPalette.cardBg.opacity(0.92)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 18)
-                .allowsHitTesting(false)
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
@@ -498,13 +439,13 @@ private struct UpdateDialogView: View {
                                 .frame(width: 5, height: 5)
                                 .offset(y: -1.5)
                             styledInlineText(raw)
-                                .font(.system(size: 12.5))
+                                .toolboxFont(.system(size: 12.5))
                                 .lineSpacing(3)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     case .paragraph(let raw):
                         styledInlineText(raw)
-                            .font(.system(size: 12.5))
+                            .toolboxFont(.system(size: 12.5))
                             .lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -520,9 +461,9 @@ private struct UpdateDialogView: View {
             let tint = sectionAccentColor(kind)
             HStack(spacing: 5) {
                 Image(systemName: sectionSymbol(kind))
-                    .font(.system(size: 10, weight: .semibold))
+                    .toolboxFont(.system(size: 10, weight: .semibold))
                 Text(heading.uppercased())
-                    .font(.system(size: 10.5, weight: .bold))
+                    .toolboxFont(.system(size: 10.5, weight: .bold))
                     .tracking(0.5)
             }
             .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
@@ -538,7 +479,7 @@ private struct UpdateDialogView: View {
             )
         case .general:
             Text(heading)
-                .font(.system(size: 13.5, weight: .semibold))
+                .toolboxFont(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(UpdateDialogPalette.textPrimary)
         }
     }
@@ -583,7 +524,7 @@ private struct UpdateDialogView: View {
                     .foregroundColor(UpdateDialogPalette.textPrimary)
             case .code(let s):
                 return acc + Text(s)
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .font(ToolboxFont.system(size: 11.5, weight: .medium, design: .monospaced).resolved(for: textSize))
                     .foregroundColor(UpdateDialogPalette.codeTint)
             }
         }
@@ -609,7 +550,7 @@ private struct UpdateDialogView: View {
             .frame(height: 8)
 
             Text(model.progressLabel)
-                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                .toolboxFont(.system(size: 11.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(UpdateDialogPalette.textDim)
         }
         .padding(.top, 4)
@@ -622,9 +563,9 @@ private struct UpdateDialogView: View {
                     HStack(spacing: 4) {
                         Text("Full release notes on GitHub")
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 10, weight: .semibold))
+                            .toolboxFont(.system(size: 10, weight: .semibold))
                     }
-                    .font(.system(size: 11.5, weight: .medium))
+                    .toolboxFont(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(UpdateDialogPalette.accentBlueText)
                 }
                 .buttonStyle(.plain)
@@ -636,7 +577,7 @@ private struct UpdateDialogView: View {
 
             if let secondaryTitle = model.secondaryTitle {
                 Button(secondaryTitle, action: onSecondary)
-                    .buttonStyle(UpdateSecondaryButtonStyle())
+                    .buttonStyle(.toolboxSecondary)
                     .controlSize(.large)
                     .focusEffectDisabled()
                     .frame(minWidth: 86)
@@ -691,6 +632,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         window.title = ""
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
+        // The controller plays the shared entrance; AppKit's own window animation would double it.
+        window.animationBehavior = .none
         ToolboxTheme.applyDarkAppearance(to: window)
         window.backgroundColor = UpdateDialogPalette.panelBgNS
         window.isReleasedWhenClosed = false
@@ -780,13 +723,33 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
 
     private func present() {
         NotificationCenter.default.post(name: .toolboxWillPresentUpdateWindow, object: nil)
-        if !window.isVisible {
+        let isAppearing = !window.isVisible
+        if isAppearing {
             // Background checks can pop this up while you're in another app; remember where to go back.
             focusOrigin = MainWindowController.shared.stackGuard.captureFocusOrigin()
             centerOverAppOrScreen()
         }
+        guard isAppearing, !ToolboxMotion.isAutomatedRun else {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        // Same entrance as the other dialogs: fade in while rising a few points (fade only
+        // with Reduce Motion).
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let target = window.frame
+        window.alphaValue = 0
+        if !reduceMotion {
+            window.setFrame(target.offsetBy(dx: 0, dy: -ToolboxDialogHost<EmptyView>.entranceRise), display: false)
+        }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = reduceMotion ? ToolboxMotion.fast : ToolboxMotion.slow
+            context.timingFunction = ToolboxMotion.easeOutTimingFunction
+            window.animator().alphaValue = 1
+            if !reduceMotion { window.animator().setFrame(target, display: true) }
+        }
     }
 
     /// Hands focus back to where the dialog was opened from instead of letting AppKit raise the Dashboard.
@@ -811,10 +774,10 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         clearCallbacks()
         permReply = reply
         model.mode = .permission
-        model.badgeText = "Automatic Updates"
+        model.badgeText = "Automatic updates"
         model.badgeTint = .blue
-        model.title = "Check for Updates Automatically?"
-        model.subtitle = "Keeps Toolbox up to date in the background"
+        model.title = "Check for updates automatically?"
+        model.subtitle = "Keeps Toolbox up to date in the background."
         model.versionFrom = nil
         model.versionTo = nil
         model.sizeText = nil
@@ -824,8 +787,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
             format: "plain-text"
         )
         model.notesSessionID = UUID()
-        model.secondaryTitle = "Not Now"
-        model.primaryTitle = "Enable Checks"
+        model.secondaryTitle = "Not now"
+        model.primaryTitle = "Turn on checks"
         resize(width: 540, height: 256, resizable: false)
         present()
     }
@@ -845,9 +808,9 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         let sizeSuffix = sizeText.map { " · \($0)" } ?? ""
 
         model.mode = .updateAvailable
-        model.badgeText = "New Update Available"
+        model.badgeText = "Update available"
         model.badgeTint = .blue
-        model.title = "Toolbox v\(newVer) Available"
+        model.title = "Toolbox v\(newVer) is available"
         model.subtitle = "Current version: v\(currentVersion)\(sizeSuffix)"
         model.versionFrom = "v\(currentVersion)"
         model.versionTo = "v\(newVer)"
@@ -864,7 +827,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         }
         model.notesSessionID = UUID()
         model.secondaryTitle = "Later"
-        model.primaryTitle = state.stage == .downloaded ? "Install & Relaunch" : "Update & Relaunch"
+        model.primaryTitle = state.stage == .downloaded ? "Install and relaunch" : "Update and relaunch"
         resize(width: 580, height: 480, resizable: true)
         present()
     }
@@ -875,7 +838,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         guard model.mode == .updateAvailable else { return }
         clearCallbacks()
         verifyingCancel = onCancel
-        model.primaryTitle = "Checking for Newer Version…"
+        model.primaryTitle = "Checking for a newer version…"
         model.secondaryTitle = "Cancel"
     }
 
@@ -887,9 +850,9 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         let sizeSuffix = sizeText.map { " · \($0)" } ?? ""
 
         model.mode = .updateAvailable
-        model.badgeText = "New Update Available"
+        model.badgeText = "Update available"
         model.badgeTint = .blue
-        model.title = "Toolbox v\(version) Available"
+        model.title = "Toolbox v\(version) is available"
         model.subtitle = "Current version: v\(currentVersion)\(sizeSuffix)"
         model.versionFrom = "v\(currentVersion)"
         model.versionTo = "v\(version)"
@@ -898,7 +861,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.sections = ReleaseNotesParser.parse(text: notes, format: nil)
         model.notesSessionID = UUID()
         model.secondaryTitle = "Later"
-        model.primaryTitle = "Update & Relaunch"
+        model.primaryTitle = "Update and relaunch"
         updateReply = { [weak self] _ in self?.dismiss() }
         resize(width: 580, height: 480, resizable: true)
     }
@@ -940,8 +903,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.mode = .downloading
         model.badgeText = "Downloading"
         model.badgeTint = .blue
-        model.title = "Downloading Update…"
-        model.subtitle = "Signature will be verified before installation"
+        model.title = "Downloading update…"
+        model.subtitle = "The signature is checked before it installs."
         model.versionFrom = nil
         model.versionTo = nil
         model.sizeText = nil
@@ -982,8 +945,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.mode = .extracting
         model.badgeText = "Verifying"
         model.badgeTint = .blue
-        model.title = "Preparing Update…"
-        model.subtitle = "Extracting archive and verifying signature"
+        model.title = "Preparing update…"
+        model.subtitle = "Unpacking and checking the signature."
         model.versionFrom = nil
         model.versionTo = nil
         model.sizeText = nil
@@ -1008,8 +971,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.mode = .ready
         model.badgeText = "Ready"
         model.badgeTint = .green
-        model.title = "Ready to Install"
-        model.subtitle = "Toolbox will relaunch automatically to complete installation"
+        model.title = "Ready to install"
+        model.subtitle = "Toolbox relaunches to finish installing."
         model.versionFrom = nil
         model.versionTo = nil
         model.sizeText = nil
@@ -1017,7 +980,7 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.progressFraction = 1.0
         model.progressLabel = "Download verified ✓"
         model.secondaryTitle = "Later"
-        model.primaryTitle = "Restart & Update"
+        model.primaryTitle = "Restart and update"
         resize(width: 540, height: 210, resizable: false)
         present()
     }
@@ -1027,8 +990,8 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         model.mode = .installing
         model.badgeText = "Installing"
         model.badgeTint = .blue
-        model.title = "Installing Update…"
-        model.subtitle = "Toolbox will reopen in a moment"
+        model.title = "Installing update…"
+        model.subtitle = "Toolbox reopens in a moment."
         model.versionFrom = nil
         model.versionTo = nil
         model.sizeText = nil
@@ -1045,10 +1008,10 @@ final class ToolboxUpdateWindowController: NSObject, NSWindowDelegate {
         clearCallbacks()
         errorAck = acknowledgement
         model.mode = .error
-        model.badgeText = "Update Error"
+        model.badgeText = "Update error"
         model.badgeTint = .red
-        model.title = "Update Couldn't Complete"
-        model.subtitle = "Your current version is unchanged"
+        model.title = "Update couldn't finish"
+        model.subtitle = "Your current version is unchanged."
         model.versionFrom = nil
         model.versionTo = nil
         model.sizeText = nil

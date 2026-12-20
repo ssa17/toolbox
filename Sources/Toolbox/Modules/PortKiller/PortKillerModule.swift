@@ -410,7 +410,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Process on :\(entry.port) already exited or changed",
                 symbol: "arrow.triangle.2.circlepath",
-                tint: .orange
+                tint: .toolboxWarning
             )
             refreshPorts()
             return
@@ -448,7 +448,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Failed to stop :\(entry.port) (\(msg))",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
         }
     }
@@ -515,7 +515,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: "Process on :\(entry.port) already exited or changed",
                         symbol: "arrow.triangle.2.circlepath",
-                        tint: .orange
+                        tint: .toolboxWarning
                     )
                     self.refreshPorts()
                 }
@@ -539,7 +539,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
                     HUDToast.shared.show(
                         title: message,
                         symbol: "lock.trianglebadge.exclamationmark",
-                        tint: .orange
+                        tint: .toolboxWarning
                     )
                 }
                 // A settled kill closes the popover; a cancel or failure keeps it

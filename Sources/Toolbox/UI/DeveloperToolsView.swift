@@ -27,6 +27,8 @@ struct DeveloperToolsView: View {
     @ObservedObject private var registry = ModuleRegistry.shared
     @ObservedObject private var hotKeys = HotKeyManager.shared
     @ObservedObject private var healthChecks = DeveloperHealthCheckRunner.shared
+    // hasActiveSimulation reads the drag card preview; observe it so the header refreshes.
+    @ObservedObject private var permissionHelper = PermissionHelperPanelController.shared
     @StateObject private var uiState = DeveloperToolsUIState()
 
     private var diagnostics: RuntimeDiagnosticsSnapshot {
@@ -52,6 +54,8 @@ struct DeveloperToolsView: View {
                     uiFeedbackSection
                     DeveloperWindowSnapperPreviewSection()
                     moduleInspectorSection
+                case .permissions:
+                    DeveloperPermissionsView()
                 case .screenOCR:
                     DeveloperScreenOCRView()
                 case .callControls:
@@ -100,8 +104,8 @@ struct DeveloperToolsView: View {
                         Text(section.title)
                             .toolboxFont(.title3.bold())
                         StatusBadge(
-                            text: developerMode.hasActiveSimulation ? "Simulation Active" : "Developer",
-                            color: developerMode.hasActiveSimulation ? .orange : .purple
+                            text: developerMode.hasActiveSimulation ? "Simulation active" : "Developer",
+                            color: .toolboxDeveloper
                         )
                     }
                     Text(section.subtitle)
@@ -114,10 +118,10 @@ struct DeveloperToolsView: View {
 
                 VStack(alignment: .trailing, spacing: 6) {
                     if developerMode.hasActiveSimulation {
-                        Button("Reset Simulations") {
+                        Button("Reset simulations") {
                             developerMode.resetAllSimulations()
                         }
-                        .buttonStyle(.toolboxProminent(.orange))
+                        .buttonStyle(.toolboxProminent(.purple))
                         .controlSize(.small)
                         .pointerCursor()
                     }
@@ -246,7 +250,7 @@ struct DeveloperToolsView: View {
                         Spacer()
                         StatusBadge(
                             text: updateManager.isSimulatingState ? "Simulated" : "Live",
-                            color: updateManager.isSimulatingState ? .orange : .green
+                            color: updateManager.isSimulatingState ? .toolboxDeveloper : .green
                         )
                     }
 
@@ -300,7 +304,7 @@ struct DeveloperToolsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SettingRow(
                     "Interactive Update Flow",
-                    subtitle: "Opens the release-notes dialog. Clicking \"Update & Relaunch\" simulates download, verification, and restart safely."
+                    subtitle: "Opens the release-notes dialog. Clicking \"Update and relaunch\" simulates download, verification, and restart safely."
                 ) {
                     HStack(spacing: 8) {
                         Button("Dismiss Dialog") {
@@ -458,7 +462,7 @@ struct DeveloperToolsView: View {
                             text: updateManager.isUsingCustomScheduleInterval
                                 ? "Every \(intervalLabel) (Dev)"
                                 : "Every \(intervalLabel)",
-                            color: updateManager.isUsingCustomScheduleInterval ? .orange : (updateManager.automaticallyChecksForUpdates ? .green : .secondary)
+                            color: updateManager.isUsingCustomScheduleInterval ? .toolboxDeveloper : (updateManager.automaticallyChecksForUpdates ? .green : .secondary)
                         )
                     }
 
@@ -537,7 +541,7 @@ struct DeveloperToolsView: View {
                                     ? "Sparkle background check triggered"
                                     : "Sparkle requires running from Toolbox.app",
                                 symbol: "arrow.clockwise.circle.fill",
-                                tint: updateManager.isSparkleAvailable ? .blue : .orange
+                                tint: updateManager.isSparkleAvailable ? .blue : .toolboxWarning
                             )
                         }
                         .buttonStyle(.toolboxProminent)
@@ -576,7 +580,7 @@ struct DeveloperToolsView: View {
                     HStack(spacing: 10) {
                         StatusBadge(
                             text: probe.errorMessage == nil ? "HTTP \(probe.httpStatus ?? 200)" : "Error",
-                            color: probe.errorMessage == nil ? .green : .orange
+                            color: probe.errorMessage == nil ? .green : .toolboxWarning
                         )
 
                         if let latest = probe.latestVersion {
@@ -589,7 +593,7 @@ struct DeveloperToolsView: View {
                         } else if let err = probe.errorMessage {
                             Text(err)
                                 .toolboxFont(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.toolboxWarning)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                         }
@@ -602,215 +606,146 @@ struct DeveloperToolsView: View {
     // MARK: - UI & Modules Section
 
     private var uiFeedbackSection: some View {
-        FeatureSection(
-            "UI States & Feedback",
-            subtitle: "Test permission banners, HUD toasts, and floating module popovers."
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                SettingRow(
-                    "Accessibility Banner Override",
-                    subtitle: "Overrides UI permission banners without altering macOS TCC trust or background event taps."
-                ) {
-                    Picker("", selection: Binding<Int>(
-                        get: {
-                            switch permissions.simulatedAccessibilityGranted {
-                            case nil: return 0
-                            case true: return 1
-                            case false: return 2
-                            }
-                        },
-                        set: { idx in
-                            switch idx {
-                            case 1: permissions.setSimulatedAccessibilityGranted(true)
-                            case 2: permissions.setSimulatedAccessibilityGranted(false)
-                            default: permissions.setSimulatedAccessibilityGranted(nil)
-                            }
-                        }
-                    )) {
-                        Text("Live (\(permissions.actualAccessibilityGranted ? "On" : "Off"))").tag(0)
-                        Text("Force Granted").tag(1)
-                        Text("Force Denied").tag(2)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 280)
-                    .pointerCursor()
+        VStack(alignment: .leading, spacing: 20) {
+            toastSection
+            floatingSurfacesSection
+        }
+    }
+
+    private var toastSection: some View {
+        FeatureSection("Toasts", subtitle: "Preview HUD toasts and their edge cases.") {
+            SettingRow("Style", subtitle: "Tint and symbol.") {
+                ToolboxSegmentedControl(
+                    options: ToastPreviewPreset.allCases,
+                    selection: $uiState.selectedToastPreset,
+                    label: \.label,
+                    symbol: { $0.symbol }
+                )
+                .fixedSize()
+            }
+
+            Divider()
+
+            SettingRow("Duration", subtitle: "How long it stays up.") {
+                ToolboxSegmentedControl(
+                    options: [HUDToast.defaultDuration, TimeInterval(5.0)],
+                    selection: $uiState.selectedToastDuration,
+                    label: { "\(Int($0)) s" }
+                )
+                .fixedSize()
+            }
+
+            Divider()
+
+            HStack(spacing: 8) {
+                ToolboxTextField(
+                    placeholder: "Toast message",
+                    text: $developerMode.toastPreviewMessage,
+                    symbolName: "text.bubble"
+                )
+
+                Button("Dismiss") {
+                    uiState.cancelToastSequence()
+                    HUDToast.shared.dismiss()
                 }
+                .buttonStyle(.toolboxSecondary)
+                .pointerCursor()
 
-                Divider()
-
-                SettingRow(
-                    "First-Open Permission Prompt & Banner",
-                    subtitle: "Preview the first-launch Accessibility explanation modal, inspect the Dashboard banner, or reset the seen flag."
-                ) {
-                    HStack(spacing: 8) {
-                        Button("Preview Prompt") {
-                            permissions.presentOnboardingModal()
-                        }
-                        .buttonStyle(.toolboxProminent)
-                        .controlSize(.small)
-                        .pointerCursor()
-
-                        Button("Dashboard Banner") {
-                            permissions.setSimulatedAccessibilityGranted(false)
-                            MainWindowController.shared.show(destination: .dashboard)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
-
-                        Button("Reset Seen Flag") {
-                            configManager.config.general.hasSeenAccessibilityOnboarding = false
-                            HUDToast.shared.show(
-                                title: "First-open permission prompt reset",
-                                symbol: "arrow.counterclockwise",
-                                tint: .blue
-                            )
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(!configManager.config.general.hasSeenAccessibilityOnboarding)
-                        .pointerCursor(configManager.config.general.hasSeenAccessibilityOnboarding)
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
+                Button("Show toast") {
+                    uiState.cancelToastSequence()
+                    let message = developerMode.toastPreviewMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+                    HUDToast.shared.show(
+                        title: message.isEmpty ? uiState.selectedToastPreset.defaultMessage : message,
+                        symbol: uiState.selectedToastPreset.symbol,
+                        tint: toastColor(uiState.selectedToastPreset),
+                        duration: uiState.selectedToastDuration
+                    )
                 }
+                .buttonStyle(.toolboxProminent)
+                .pointerCursor()
+            }
+            .onChange(of: uiState.selectedToastPreset) { _, newPreset in
+                let current = developerMode.toastPreviewMessage
+                let isDefaultText = current.isEmpty
+                    || current == "Simulated action completed"
+                    || ToastPreviewPreset.allCases.contains(where: { $0.defaultMessage == current })
+                if isDefaultText {
+                    developerMode.toastPreviewMessage = newPreset.defaultMessage
+                }
+            }
 
-                Divider()
+            Divider()
 
-                VStack(alignment: .leading, spacing: 8) {
-                    SettingRow(
-                        "HUD Toast Preview",
-                        subtitle: "Trigger live toasts, test sizing/truncation edge cases, or run a rapid replacement sequence."
-                    ) {
-                        HStack(spacing: 8) {
-                            Picker("", selection: $uiState.selectedToastPreset) {
-                                ForEach(ToastPreviewPreset.allCases) { preset in
-                                    Text(preset.label).tag(preset)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 108)
-                            .pointerCursor()
-
-                            Picker("", selection: $uiState.selectedToastDuration) {
-                                Text("2s").tag(HUDToast.defaultDuration)
-                                Text("5s").tag(TimeInterval(5.0))
-                            }
-                            .labelsHidden()
-                            .frame(width: 68)
-                            .pointerCursor()
-                        }
-                    }
-
-                    HStack(spacing: 8) {
-                        TextField("Toast message", text: $developerMode.toastPreviewMessage)
-                            .textFieldStyle(.roundedBorder)
-                            .toolboxFont(.callout)
-
-                        Button("Show Toast") {
+            SettingRow("Edge cases", subtitle: "Text lengths and rapid replacement.") {
+                HStack(spacing: 6) {
+                    ForEach(ToastTestScenario.allCases) { scenario in
+                        Button(scenario.label) {
                             uiState.cancelToastSequence()
-                            let message = developerMode.toastPreviewMessage.trimmingCharacters(in: .whitespacesAndNewlines)
                             HUDToast.shared.show(
-                                title: message.isEmpty ? uiState.selectedToastPreset.defaultMessage : message,
-                                symbol: uiState.selectedToastPreset.symbol,
-                                tint: toastColor(uiState.selectedToastPreset),
+                                title: scenario.title,
+                                symbol: scenario.symbol,
+                                tint: toastColor(scenario.preset),
                                 duration: uiState.selectedToastDuration
                             )
                         }
-                        .buttonStyle(.toolboxProminent)
+                        .buttonStyle(.toolboxSecondary)
                         .pointerCursor()
-
-                        Button("Dismiss") {
+                    }
+                    Button(uiState.isRunningToastSequence ? "Stop" : "Run sequence") {
+                        if uiState.isRunningToastSequence {
                             uiState.cancelToastSequence()
                             HUDToast.shared.dismiss()
-                        }
-                        .buttonStyle(.bordered)
-                        .pointerCursor()
-                    }
-                    .onChange(of: uiState.selectedToastPreset) { _, newPreset in
-                        let current = developerMode.toastPreviewMessage
-                        let isDefaultText = current.isEmpty
-                            || current == "Simulated action completed"
-                            || ToastPreviewPreset.allCases.contains(where: { $0.defaultMessage == current })
-                        if isDefaultText {
-                            developerMode.toastPreviewMessage = newPreset.defaultMessage
+                        } else {
+                            runToastSequence()
                         }
                     }
-
-                    HStack(spacing: 8) {
-                        Text("Visual Tests")
-                            .toolboxFont(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        ForEach(ToastTestScenario.allCases) { scenario in
-                            Button(scenario.label) {
-                                uiState.cancelToastSequence()
-                                HUDToast.shared.show(
-                                    title: scenario.title,
-                                    symbol: scenario.symbol,
-                                    tint: toastColor(scenario.preset),
-                                    duration: uiState.selectedToastDuration
-                                )
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .pointerCursor()
-                        }
-                        Button(uiState.isRunningToastSequence ? "Stop Sequence" : "Run Sequence") {
-                            if uiState.isRunningToastSequence {
-                                uiState.cancelToastSequence()
-                                HUDToast.shared.dismiss()
-                            } else {
-                                runToastSequence()
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
-                    }
+                    .buttonStyle(.toolboxSecondary(tint: .purple))
+                    .pointerCursor()
                 }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+    }
 
-                Divider()
+    private var floatingSurfacesSection: some View {
+        let appEnabled = configManager.config.general.appEnabled
 
-                SettingRow(
-                    "Quick Surface Triggers",
-                    subtitle: "Open floating popovers, preview the floating call pill, or toggle master pause state."
-                ) {
-                    HStack(spacing: 8) {
-                        Button("Clipboard") {
-                            registry.clipboard.showPopover()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
-
-                        Button("Port Killer") {
-                            registry.portKiller.showPopover()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
-
-                        Button(registry.callControls.isFloatingPillVisible ? "Hide Pill" : "Call Pill") {
-                            if registry.callControls.developerSimulation != nil {
-                                registry.callControls.clearDeveloperSimulation()
-                            } else {
-                                registry.callControls.applyDeveloperSimulationPreset(.zoomCall)
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
-
-                        Button(configManager.config.general.appEnabled ? "Pause App" : "Resume App") {
-                            configManager.config.general.appEnabled.toggle()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .pointerCursor()
+        return FeatureSection("Floating surfaces", subtitle: "Open popovers and the call pill.") {
+            SettingRow("Popovers", subtitle: "Shown where they normally appear.") {
+                HStack(spacing: 6) {
+                    Button("Clipboard") {
+                        registry.clipboard.showPopover()
                     }
-                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(.toolboxSecondary)
+                    .pointerCursor()
+
+                    Button("Port Killer") {
+                        registry.portKiller.showPopover()
+                    }
+                    .buttonStyle(.toolboxSecondary)
+                    .pointerCursor()
+
+                    Button(registry.callControls.developerSimulation != nil ? "Hide call pill" : "Call pill") {
+                        if registry.callControls.developerSimulation != nil {
+                            registry.callControls.clearDeveloperSimulation()
+                        } else {
+                            registry.callControls.applyDeveloperSimulationPreset(.zoomCall)
+                        }
+                    }
+                    .buttonStyle(.toolboxSecondary)
+                    .pointerCursor()
                 }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+
+            Divider()
+
+            SettingRow("Pause", subtitle: appEnabled ? "Toolbox is running." : "Toolbox is paused.") {
+                Button(appEnabled ? "Pause app" : "Resume app") {
+                    configManager.config.general.appEnabled.toggle()
+                }
+                .buttonStyle(.toolboxSecondary)
+                .pointerCursor()
             }
         }
     }
@@ -851,7 +786,7 @@ struct DeveloperToolsView: View {
                         .toolboxFont(.callout.weight(.medium))
                     StatusBadge(
                         text: status,
-                        color: module.isRunning ? .green : (isEnabled ? .orange : .secondary)
+                        color: module.isRunning ? .green : (isEnabled ? .toolboxWarning : .secondary)
                     )
                 }
                 Text("id: \(module.id) · running: \(module.isRunning ? "true" : "false")")
@@ -893,7 +828,7 @@ struct DeveloperToolsView: View {
                 HStack(spacing: 8) {
                     StatusBadge(text: "\(healthChecks.passCount) Passed", color: .green)
                     if healthChecks.warningCount > 0 {
-                        StatusBadge(text: "\(healthChecks.warningCount) Warning\(healthChecks.warningCount == 1 ? "" : "s")", color: .orange)
+                        StatusBadge(text: "\(healthChecks.warningCount) Warning\(healthChecks.warningCount == 1 ? "" : "s")", color: .toolboxWarning)
                     }
                     if healthChecks.failCount > 0 {
                         StatusBadge(text: "\(healthChecks.failCount) Failed", color: .red)
@@ -904,7 +839,7 @@ struct DeveloperToolsView: View {
                         HUDToast.shared.show(
                             title: healthChecks.failCount == 0 ? "All critical checks passed" : "\(healthChecks.failCount) check(s) failed",
                             symbol: healthChecks.failCount == 0 ? "checkmark.shield.fill" : "exclamationmark.triangle.fill",
-                            tint: healthChecks.failCount == 0 ? .green : .orange
+                            tint: healthChecks.failCount == 0 ? .green : .toolboxWarning
                         )
                     }
                     .buttonStyle(.toolboxProminent)
@@ -1009,7 +944,7 @@ struct DeveloperToolsView: View {
                     Spacer(minLength: 12)
                     StatusBadge(
                         text: signing.isHardenedRuntime ? "Hardened Runtime On" : "Hardened Runtime Off",
-                        color: signing.isHardenedRuntime ? .green : .orange
+                        color: signing.isHardenedRuntime ? .green : .toolboxWarning
                     )
                     StatusBadge(
                         text: signing.isSandboxed ? "Sandboxed" : "Unsandboxed",
@@ -1033,7 +968,7 @@ struct DeveloperToolsView: View {
                 diagnosticRow(
                     "Quarantine & Translocation",
                     value: quarantineText,
-                    valueColor: (diag.isAppTranslocated || diag.hasQuarantineAttribute) ? .orange : .secondary
+                    valueColor: (diag.isAppTranslocated || diag.hasQuarantineAttribute) ? .toolboxWarning : .secondary
                 )
                 Divider()
                 diagnosticRow(
@@ -1100,7 +1035,7 @@ struct DeveloperToolsView: View {
                             HStack(spacing: 8) {
                                 StatusBadge(
                                     text: probe.accepted ? "Accepted" : "Rejected",
-                                    color: probe.accepted ? .green : .orange
+                                    color: probe.accepted ? .green : .toolboxWarning
                                 )
                                 Text(probe.sourceLabel)
                                     .toolboxFont(.caption.weight(.medium))
@@ -1175,7 +1110,7 @@ struct DeveloperToolsView: View {
                 diagnosticRow(
                     "Live Accessibility",
                     value: diag.actualAccessibilityGranted ? "Granted (AXIsProcessTrusted)" : "Not Granted",
-                    valueColor: diag.actualAccessibilityGranted ? .secondary : .orange
+                    valueColor: diag.actualAccessibilityGranted ? .secondary : .toolboxPermission
                 )
                 Divider()
                 diagnosticRow(
@@ -1187,7 +1122,7 @@ struct DeveloperToolsView: View {
                 diagnosticRow(
                     "HotKey Errors",
                     value: diag.hotkeyErrorCount == 0 ? "None" : "\(diag.hotkeyErrorCount) conflict(s)",
-                    valueColor: diag.hotkeyErrorCount == 0 ? .secondary : .orange
+                    valueColor: diag.hotkeyErrorCount == 0 ? .secondary : .toolboxWarning
                 )
                 Divider()
                 diagnosticRow(
@@ -1276,7 +1211,7 @@ struct DeveloperToolsView: View {
     private func severityColor(_ severity: HealthCheckSeverity) -> Color {
         switch severity {
         case .pass: return .green
-        case .warning: return .orange
+        case .warning: return .toolboxWarning
         case .fail: return .red
         }
     }
@@ -1286,7 +1221,7 @@ struct DeveloperToolsView: View {
         case .upToDate: return .green
         case .checking: return .blue
         case .updateAvailable: return .blue
-        case .checkFailed: return .orange
+        case .checkFailed: return .toolboxWarning
         case .neverChecked: return .secondary
         }
     }
@@ -1295,7 +1230,7 @@ struct DeveloperToolsView: View {
         switch preset {
         case .success: return .green
         case .info: return .blue
-        case .warning: return .orange
+        case .warning: return .toolboxWarning
         case .error: return .red
         }
     }
@@ -1306,7 +1241,7 @@ struct DeveloperToolsView: View {
         let finalDuration = uiState.selectedToastDuration
         let steps: [(String, String, Color, TimeInterval)] = [
             ("Hi", "checkmark.circle.fill", .green, 2.0),
-            ("Accessibility access recommended", "exclamationmark.triangle.fill", .orange, 2.0),
+            ("Accessibility access recommended", "exclamationmark.triangle.fill", .toolboxPermission, 2.0),
             ("Focus Zoom or switch scope to Everywhere to toggle camera", "video.slash", .blue, 2.0),
             ("All HUD toast sizes verified", "checkmark.seal.fill", .green, finalDuration)
         ]

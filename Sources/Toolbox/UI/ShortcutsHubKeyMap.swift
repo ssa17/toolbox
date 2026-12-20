@@ -32,7 +32,7 @@ enum ShortcutsHubKeyMap {
     static var legend: some View {
         HStack(spacing: 10) {
             legendItem(color: .indigo, label: "Assigned")
-            legendItem(color: .orange, label: "System")
+            legendItem(color: .toolboxWarning, label: "System")
             legendItem(color: .secondary, label: "Available")
         }
     }

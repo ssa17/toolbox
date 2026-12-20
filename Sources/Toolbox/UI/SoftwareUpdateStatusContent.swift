@@ -28,7 +28,7 @@ struct SoftwareUpdateStatusContent: View {
 
                     Text(updateSubtitleText)
                         .toolboxFont(.caption)
-                        .foregroundStyle(updateManager.lastCheckFailed && !updateManager.isChecking ? .orange : .secondary)
+                        .foregroundStyle(updateManager.lastCheckFailed && !updateManager.isChecking ? .toolboxWarning : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -125,7 +125,7 @@ struct SoftwareUpdateStatusContent: View {
             color = ToolboxTheme.accentBlue
         } else if updateManager.lastCheckFailed {
             symbol = "exclamationmark.triangle.fill"
-            color = .orange
+            color = .toolboxWarning
         } else {
             symbol = "checkmark.seal.fill"
             color = updateManager.lastCheckedAt != nil ? .green : .secondary
@@ -161,7 +161,7 @@ struct SoftwareUpdateStatusContent: View {
             return .blue
         }
         if updateManager.lastCheckFailed {
-            return .orange
+            return .toolboxWarning
         }
         if updateManager.lastCheckedAt != nil {
             return .green

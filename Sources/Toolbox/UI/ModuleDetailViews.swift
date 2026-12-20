@@ -38,7 +38,7 @@ struct ModuleDetailContainerView: View {
 
     private var statusBadgeColor: Color {
         if !isEnabled { return .secondary }
-        if module.needsAttention(in: configManager.config) { return .orange }
+        if let tint = module.attentionTint(in: configManager.config) { return tint }
         if !module.supportsEnableToggle {
             if module is CleanLockModule {
                 return module.isRunning ? .red : .blue

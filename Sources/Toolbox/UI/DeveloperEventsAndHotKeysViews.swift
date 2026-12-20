@@ -282,7 +282,7 @@ struct DeveloperEventsAndTapsView: View {
                                 StatusBadge(text: "Frontmost", color: .blue)
                             }
                             if item.isHidden {
-                                StatusBadge(text: "Hidden", color: .orange)
+                                StatusBadge(text: "Hidden", color: .secondary)
                             }
                         }
                     }
@@ -362,10 +362,10 @@ struct DeveloperHotKeysAndConfigView: View {
                     ForEach(hotKeys.registrationErrors.sorted(by: { $0.key < $1.key }), id: \.key) { name, message in
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.toolboxWarning)
                             Text("\(name): \(message)")
                                 .toolboxFont(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.toolboxWarning)
                         }
                     }
                     Divider()
@@ -388,7 +388,7 @@ struct DeveloperHotKeysAndConfigView: View {
                                         .toolboxFont(.callout.weight(.medium))
                                     StatusBadge(
                                         text: reg.isArmed ? "Armed" : "Suspended",
-                                        color: reg.isArmed ? .green : .orange
+                                        color: reg.isArmed ? .green : .toolboxWarning
                                     )
                                 }
                                 Text("ID #\(reg.id) · keyCode: \(reg.shortcut.carbonKeyCode.map(String.init) ?? "n/a")")
@@ -450,17 +450,17 @@ struct DeveloperHotKeysAndConfigView: View {
                                 .toolboxFont(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
-                            StatusBadge(text: "Conflict", color: .orange)
+                            StatusBadge(text: "Conflict", color: .toolboxWarning)
                             VStack(alignment: .leading, spacing: 2) {
                                 if let inAppConflict {
                                     Text("In-App: \(inAppConflict)")
                                         .toolboxFont(.caption)
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.toolboxWarning)
                                 }
                                 if let systemConflict {
                                     Text("macOS / Menu: \(systemConflict)")
                                         .toolboxFont(.caption)
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.toolboxWarning)
                                 }
                             }
                         }
@@ -546,7 +546,7 @@ struct DeveloperHotKeysAndConfigView: View {
                                     Spacer(minLength: 8)
                                     Text("\(item.baselineValue) → \(item.currentValue)")
                                         .toolboxFont(.caption2.monospaced())
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.toolboxWarning)
                                         .textSelection(.enabled)
                                 }
                             }
@@ -582,7 +582,7 @@ struct DeveloperHotKeysAndConfigView: View {
                             HUDToast.shared.show(
                                 title: "Reset \(uiState.selectedResetSection.label) defaults",
                                 symbol: "arrow.counterclockwise",
-                                tint: .orange
+                                tint: .toolboxInfo
                             )
                         }
                         .buttonStyle(.bordered)

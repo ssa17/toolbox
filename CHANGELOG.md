@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Added
+- **Permissions**: when System Settings opens on Accessibility, Input Monitoring, or Screen Recording, a small card appears under the app list; drag Toolbox from it into the list if it is missing, and it shows a check once the permission is on
+
 ### Changed
 - **Settings**: App icon and menu bar icon now sit together under Appearance; the menu bar icon picker shows each icon, and the colorway picker opens with a smooth cascade
 - **Settings**: Displayed features folds away behind an Edit button, with bigger feature icons, menu position numbers, and one-line descriptions
@@ -16,6 +19,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 - **Dashboard**: permission banners use the same slim rows, module cards have larger icons and cascade in on first open
 - **Support**: a redesigned supporter perks panel with a fanned icon preview and a shortcut to the icon picker
 - **Navigation**: pages fade in smoothly when you switch between them
+- **Dialogs**: the first-run Accessibility prompt and the supporter thank-you share one layout with shorter wording and rise gently into place; the update window now uses the app's colors and text size and opens the same way
+- **Colors**: orange status colors now only mean a missing permission; warnings like failed actions, shortcut conflicts, and a paused Toolbox are yellow
 
 ### Fixed
 - **Performance**: Settings and Dashboard open faster, and animations no longer stutter once a second while permissions are checked

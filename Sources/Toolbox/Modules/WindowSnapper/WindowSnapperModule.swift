@@ -1615,7 +1615,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "\(window.appName) hit min size (\(actualW)×\(actualH))",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange,
+                tint: .toolboxWarning,
                 duration: 2.4
             )
         }
@@ -1659,7 +1659,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
             HUDToast.shared.show(
                 title: "Grant Accessibility access to snap windows",
                 symbol: "hand.raised.fill",
-                tint: .orange
+                tint: .toolboxPermission
             )
             return false
         }
@@ -1675,7 +1675,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Exit fullscreen to snap window",
                     symbol: "arrow.down.right.and.arrow.up.left",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
             return nil
@@ -2059,7 +2059,7 @@ final class WindowSnapperModule: ToolboxModule, ObservableObject {
                 HUDToast.shared.show(
                     title: "Couldn't move \(candidate.appName) window",
                     symbol: "exclamationmark.triangle",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
         }
