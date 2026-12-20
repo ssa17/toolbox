@@ -24,6 +24,14 @@ enum ScreenCapturePermission {
         return true
     }
 
+    /// `isGranted` with the preflight already read (off the main thread by the permission poll).
+    static func resolvedGrant(preflight: Bool) -> Bool {
+        if let liveProbedValue {
+            return liveProbedValue
+        }
+        return preflight
+    }
+
     static func probeUncachedAsync(completion: @escaping @MainActor (Bool) -> Void) {
         guard !PermissionsManager.isRunningInDiagnosticMode,
               let executableURL = Bundle.main.executableURL else {

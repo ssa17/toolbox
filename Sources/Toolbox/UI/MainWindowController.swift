@@ -55,6 +55,9 @@ struct PendingModuleFocus: Equatable, Sendable {
 /// Scroll anchor used for the Status Bar Menu customizer section on the Settings page.
 let StatusBarMenuAnchorID = "toolbox.anchor.statusBarMenu"
 
+/// Scroll anchor for the Appearance section (app icon + menu bar icon) on the Settings page.
+let AppearanceAnchorID = "toolbox.anchor.appearance"
+
 /// Scroll anchor used for the Software Updates section on the Settings page.
 let SoftwareUpdatesAnchorID = "toolbox.anchor.softwareUpdates"
 
@@ -654,6 +657,7 @@ struct MainSplitView: View {
     @ObservedObject private var callControls = ModuleRegistry.shared.callControls
     @ObservedObject private var screenOCR = ModuleRegistry.shared.screenOCR
     @ObservedObject private var supportState = SupportState.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -867,6 +871,7 @@ struct MainSplitView: View {
 
             if navState.selection != .dashboard {
                 detailTopBar
+                    .transition(.opacity)
             }
 
             Group {
@@ -902,7 +907,26 @@ struct MainSplitView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // One page identity per destination, so a switch fades the old page out and
+            // settles the new one in (see `pageTransition`).
+            .id(navState.selection)
+            .transition(pageTransition)
         }
+        .animation(ToolboxMotion.isAutomatedRun ? nil : pageAnimation, value: navState.selection)
+    }
+
+    /// Page switch: the new page fades in while lifting 8 pt into place; the old one
+    /// fades out quickly. Reduce Motion keeps only the fade.
+    private var pageTransition: AnyTransition {
+        guard !ToolboxMotion.isAutomatedRun else { return .identity }
+        return .asymmetric(
+            insertion: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)),
+            removal: .opacity.animation(.easeOut(duration: 0.1))
+        )
+    }
+
+    private var pageAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .easeOut(duration: 0.22)
     }
 
     private var sidebarView: some View {

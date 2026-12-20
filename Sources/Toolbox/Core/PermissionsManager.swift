@@ -210,7 +210,7 @@ final class PermissionsManager: ObservableObject {
 
         let bgTimer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refresh()
+                self?.refreshInBackground()
             }
         }
         RunLoop.main.add(bgTimer, forMode: .common)
@@ -249,23 +249,69 @@ final class PermissionsManager: ObservableObject {
         }
     }
 
+    /// Raw system grant reads. Each is a blocking TCC / IOHID / CoreGraphics call of a few
+    /// milliseconds, so the 1 Hz poll takes them off the main thread (`refreshInBackground`).
+    private struct SystemGrantProbe: Sendable {
+        let tccAccessibility: Bool?
+        /// `AXIsProcessTrusted()`; nil when skipped (TCC answered and the HIServices holdoff is active).
+        let axCached: Bool?
+        let inputMonitoring: Bool
+        let screenRecordingPreflight: Bool
+
+        nonisolated static func read(includeAXCache: Bool) -> SystemGrantProbe {
+            let tcc = PermissionsManager.tccCheckAccessibilityGranted()
+            let ax: Bool? = (tcc == nil || includeAXCache) ? AXIsProcessTrusted() : nil
+            return SystemGrantProbe(
+                tccAccessibility: tcc,
+                axCached: ax,
+                inputMonitoring: PermissionsManager.checkInputMonitoringGranted(),
+                screenRecordingPreflight: CGPreflightScreenCaptureAccess()
+            )
+        }
+    }
+
+    private static let pollQueue = DispatchQueue(label: "toolbox.permissions.poll", qos: .utility)
+    private var isBackgroundPollInFlight = false
+
+    /// Synchronous refresh for explicit callers that need the answer now.
     func refresh() {
-        let actual: Bool
-        if let tcc = Self.tccCheckAccessibilityGranted() {
-            actual = tcc
-            if Date() >= axNotificationHoldoffUntil {
-                let axCached = AXIsProcessTrusted()
-                if axCached != tcc {
-                    scheduleHIServicesCacheResync()
+        apply(SystemGrantProbe.read(includeAXCache: Date() >= axNotificationHoldoffUntil))
+    }
+
+    /// Background poll: reads grants on a utility queue and applies them on the main actor,
+    /// so the periodic check never stalls scrolling or animations.
+    func refreshInBackground() {
+        guard !isBackgroundPollInFlight else { return }
+        isBackgroundPollInFlight = true
+        let includeAXCache = Date() >= axNotificationHoldoffUntil
+        Self.pollQueue.async { [weak self] in
+            let probe = SystemGrantProbe.read(includeAXCache: includeAXCache)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isBackgroundPollInFlight = false
+                    self.apply(probe)
                 }
             }
+        }
+    }
+
+    private func apply(_ probe: SystemGrantProbe) {
+        let actual: Bool
+        if let tcc = probe.tccAccessibility {
+            actual = tcc
+            if let axCached = probe.axCached,
+               Date() >= axNotificationHoldoffUntil,
+               axCached != tcc {
+                scheduleHIServicesCacheResync()
+            }
         } else {
-            actual = AXIsProcessTrusted()
+            actual = probe.axCached ?? AXIsProcessTrusted()
         }
         Self.cachedLiveTrustedState = actual
         applyAccessibilityCheck(actual)
-        applyInputMonitoringCheck(actualInputMonitoringGranted)
-        refreshScreenRecording()
+        applyInputMonitoringCheck(liveProbedInputMonitoringValue ?? probe.inputMonitoring)
+        applyScreenRecordingCheck(ScreenCapturePermission.resolvedGrant(preflight: probe.screenRecordingPreflight))
     }
 
     private func applyInputMonitoringCheck(_ actual: Bool) {

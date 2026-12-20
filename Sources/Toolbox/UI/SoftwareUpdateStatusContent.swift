@@ -209,7 +209,7 @@ struct SoftwareUpdateStatusContent: View {
             .disabled(!updateManager.isSparkleAvailable)
             .pointerCursor(updateManager.isSparkleAvailable)
         } else {
-            Button("Check for Updates") {
+            Button("Check for updates") {
                 updateManager.checkForUpdates()
             }
             .buttonStyle(.bordered)

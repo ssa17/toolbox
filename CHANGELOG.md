@@ -9,6 +9,17 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Settings**: App icon and menu bar icon now sit together under Appearance; the menu bar icon picker shows each icon, and the colorway picker opens with a smooth cascade
+- **Settings**: Displayed features folds away behind an Edit button, with bigger feature icons, menu position numbers, and one-line descriptions
+- **Settings**: Dock options sit under "Show in Dock" and only appear when it's on; permissions are slim rows showing which features use them; shorter, sentence-case wording throughout; the config file path now lives only on the JSON Config page
+- **Dashboard**: permission banners use the same slim rows, module cards have larger icons and cascade in on first open
+- **Support**: a redesigned supporter perks panel with a fanned icon preview and a shortcut to the icon picker
+- **Navigation**: pages fade in smoothly when you switch between them
+
+### Fixed
+- **Performance**: Settings and Dashboard open faster, and animations no longer stutter once a second while permissions are checked
+
 ## [1.6.18] - 2026-12-20
 
 ### Added

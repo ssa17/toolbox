@@ -19,6 +19,22 @@ enum DashboardLayoutMetrics: Sendable {
     }
 }
 
+/// Plays the module-card cascade once per app session (the first time the Dashboard
+/// appears); later visits show the cards immediately so navigation never feels slow.
+@MainActor
+private final class DashboardIntroState: ObservableObject {
+    private static var hasPlayed = ToolboxMotion.isAutomatedRun
+    @Published private(set) var cardsRevealed = DashboardIntroState.hasPlayed
+
+    func play() {
+        guard !cardsRevealed else { return }
+        Self.hasPlayed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.cardsRevealed = true
+        }
+    }
+}
+
 struct DashboardView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
@@ -29,6 +45,7 @@ struct DashboardView: View {
     @ObservedObject private var supportState = SupportState.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @StateObject private var intro = DashboardIntroState()
 
     let onSelectModule: (String) -> Void
 
@@ -91,10 +108,10 @@ struct DashboardView: View {
                             }
                         }
 
-                        VStack(alignment: .leading, spacing: gridSpacing) {
-                            ForEach(Array(rows.enumerated()), id: \.offset) { _, rowModules in
+                        LazyVStack(alignment: .leading, spacing: gridSpacing) {
+                            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, rowModules in
                                 HStack(alignment: .top, spacing: gridSpacing) {
-                                    ForEach(rowModules, id: \.id) { module in
+                                    ForEach(Array(rowModules.enumerated()), id: \.element.id) { columnIndex, module in
                                         DashboardModuleCard(
                                             module: module,
                                             config: configManager.config,
@@ -106,6 +123,13 @@ struct DashboardView: View {
                                         )
                                         .id(module.id)
                                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                        .disclosureReveal(
+                                            intro.cardsRevealed,
+                                            order: rowIndex + columnIndex,
+                                            step: 0.045,
+                                            scale: 0.96,
+                                            lift: 12
+                                        )
                                     }
 
                                     if rowModules.count < columnCount {
@@ -125,8 +149,9 @@ struct DashboardView: View {
             }
         }
         .onAppear {
-            permissions.refresh()
+            permissions.refreshInBackground()
             windowSnapper.refreshSequoiaConflictStatus()
+            intro.play()
         }
     }
 
@@ -201,8 +226,8 @@ struct DashboardView: View {
             }
             Text(
                 isAppEnabled
-                    ? "Lightweight, config-driven utilities tailored to how you use your Mac."
-                    : "Toolbox is paused. Resume to reactivate your enabled modules."
+                    ? "Small utilities, tuned to how you use your Mac."
+                    : "Paused. Resume to turn your features back on."
             )
             .toolboxFont(.callout)
             .foregroundStyle(Color.primary.opacity(0.76))
@@ -240,90 +265,42 @@ struct DashboardView: View {
     }
 
     private var accessibilityBanner: some View {
-        SectionCard(accentTint: .orange) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.orange.opacity(0.16))
-                            .frame(width: 40, height: 40)
-                        Image(systemName: "hand.raised.fill")
-                            .toolboxFont(.title3.weight(.semibold))
-                            .foregroundStyle(.orange)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                Text("Enable Accessibility for Input & Window Shortcuts")
-                                    .toolboxFont(.headline)
-                                accessibilityBannerBadges
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Enable Accessibility for Input & Window Shortcuts")
-                                    .toolboxFont(.headline)
-                                accessibilityBannerBadges
-                            }
-                        }
-
-                        Text("Turn on Toolbox.app in Privacy & Security → Accessibility for Dock Minimize, Scroll Direction, Call Keybinds, Keyboard Lock, and Auto-Paste. Runs 100% locally.")
-                            .toolboxFont(.system(size: 12.5))
-                            .foregroundStyle(Color.primary.opacity(0.78))
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
-                            Text("Already enabled in System Settings? Click Reset Permission to clear any stale entry and re-authorize.")
-                                .toolboxFont(.system(size: 12))
-                                .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .textSelection(.enabled)
+        PermissionStatusCard(
+            title: "Accessibility",
+            symbol: "hand.raised.fill",
+            isGranted: false,
+            isWaiting: permissions.isAwaitingAccessibilityGrant,
+            summary: (permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess)
+                ? "Already on in System Settings? Reset to re-authorize."
+                : "Needed for window, mouse, and shortcut features.",
+            features: dashboardModules.filter(\.requiresAccessibility)
+        ) {
+            if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
+                Button(permissions.isResettingAccessibility ? "Resetting…" : "Reset") {
+                    permissions.resetAndRegrantAccessibility()
                 }
-
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-
-                    if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
-                        Button {
-                            permissions.resetAndRegrantAccessibility()
-                        } label: {
-                            Label(
-                                permissions.isResettingAccessibility ? "Resetting…" : "Reset Permission",
-                                systemImage: "arrow.counterclockwise"
-                            )
-                            .toolboxFont(.callout.weight(.medium))
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(permissions.isResettingAccessibility)
-                        .help("Re-bind Accessibility permission if already enabled in System Settings from an earlier build.")
-                        .pointerCursor(!permissions.isResettingAccessibility)
-                    }
-
-                    Button {
-                        permissions.presentOnboardingModal()
-                    } label: {
-                        Label("Why This Is Needed", systemImage: "questionmark.circle")
-                            .toolboxFont(.callout.weight(.medium))
-                    }
-                    .buttonStyle(.bordered)
-                    .pointerCursor()
-
-                    Button {
-                        permissions.promptAndOpenSettings()
-                    } label: {
-                        Label(
-                            permissions.isAwaitingAccessibilityGrant ? "Open Settings…" : "Grant Access…",
-                            systemImage: "hand.raised.fill"
-                        )
-                        .toolboxFont(.callout.weight(.semibold))
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .pointerCursor()
-                }
+                .buttonStyle(ToolboxQuietPillButtonStyle())
+                .focusEffectDisabled()
+                .disabled(permissions.isResettingAccessibility)
+                .help("Clear a stale grant from an earlier build and ask again")
+                .pointerCursor(!permissions.isResettingAccessibility)
             }
+
+            Button("Why?") {
+                permissions.presentOnboardingModal()
+            }
+            .buttonStyle(ToolboxQuietPillButtonStyle())
+            .focusEffectDisabled()
+            .help("What Accessibility is used for")
+            .pointerCursor()
+
+            Button(permissions.isAwaitingAccessibilityGrant ? "Open Settings…" : "Grant access…") {
+                permissions.promptAndOpenSettings()
+            }
+            .buttonStyle(.toolboxProminent(.orange))
+            .pointerCursor()
         }
+        .transition(.settingsDisclosurePanel)
     }
 
     private var needsScreenOCRPermission: Bool {
@@ -338,98 +315,50 @@ struct DashboardView: View {
         needsScreenOCRPermission || needsQuickScreenshotPermission
     }
 
-    @ViewBuilder
-    private var accessibilityBannerBadges: some View {
-        HStack(spacing: 6) {
-            if needsScreenRecordingBanner {
-                StatusBadge(text: "Step 1 of 2", color: .orange)
-            }
-            if permissions.isAwaitingAccessibilityGrant {
-                StatusBadge(text: "Waiting for permission…", color: .orange)
-            }
-        }
-    }
-
     private var screenRecordingBanner: some View {
-        let bothNeed = needsScreenOCRPermission && needsQuickScreenshotPermission
         let onlyQuickShot = !needsScreenOCRPermission && needsQuickScreenshotPermission
-        let featureTitle = bothNeed
-            ? "Screen Capture Modules"
-            : (onlyQuickShot ? "Quick Screenshot" : "Screen OCR")
         let targetModuleID = onlyQuickShot ? "quick_screenshot" : "screen_ocr"
         let isAwaiting = screenOCR.isAwaitingScreenPermission || quickScreenshot.isAwaitingScreenPermission
+        let neededIDs: Set<String> = [
+            needsScreenOCRPermission ? "screen_ocr" : nil,
+            needsQuickScreenshotPermission ? "quick_screenshot" : nil
+        ].compactMap { $0 }.reduce(into: []) { $0.insert($1) }
 
-        return SectionCard(accentTint: .orange) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.orange.opacity(0.16))
-                            .frame(width: 42, height: 42)
-                        Image(systemName: onlyQuickShot ? "camera.viewfinder" : "text.viewfinder")
-                            .toolboxFont(.title3.weight(.semibold))
-                            .foregroundStyle(.orange)
+        return PermissionStatusCard(
+            title: "Screen Recording",
+            symbol: onlyQuickShot ? "camera.viewfinder" : "text.viewfinder",
+            isGranted: false,
+            isWaiting: isAwaiting,
+            summary: "Needed to capture the region or window you pick.",
+            features: dashboardModules.filter { neededIDs.contains($0.id) }
+        ) {
+            Button(onlyQuickShot ? "Quick Screenshot" : "Screen OCR") {
+                onSelectModule(targetModuleID)
+            }
+            .buttonStyle(ToolboxQuietPillButtonStyle())
+            .focusEffectDisabled()
+            .help("Open the feature's settings")
+            .pointerCursor()
+
+            Button(isAwaiting ? "Open Settings…" : "Grant access…") {
+                if isAwaiting {
+                    if onlyQuickShot {
+                        quickScreenshot.openScreenSettings()
+                    } else {
+                        screenOCR.openScreenSettings()
                     }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text("Enable Screen Recording for \(featureTitle)")
-                                .toolboxFont(.headline)
-                            StatusBadge(
-                                text: isAwaiting ? "Waiting for permission…" : "Step 2 of 2",
-                                color: .orange
-                            )
-                        }
-                        Text("Accessibility is active. Next, in System Settings → Privacy & Security → Screen & System Audio Recording, turn on Toolbox.app so \(featureTitle) can capture screen regions offline.")
-                            .toolboxFont(.system(size: 13))
-                            .foregroundStyle(Color.primary.opacity(0.78))
-                            .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    if onlyQuickShot {
+                        quickScreenshot.requestScreenAccess()
+                    } else {
+                        screenOCR.requestScreenAccess()
                     }
-                    .textSelection(.enabled)
-                }
-
-                HStack(spacing: 10) {
-                    Spacer(minLength: 0)
-
-                    Button {
-                        onSelectModule(targetModuleID)
-                    } label: {
-                        Label("\(onlyQuickShot ? "Quick Screenshot" : "Screen OCR") Settings", systemImage: "slider.horizontal.3")
-                            .toolboxFont(.callout.weight(.medium))
-                            .padding(.horizontal, 4)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .pointerCursor()
-
-                    Button {
-                        if isAwaiting {
-                            if onlyQuickShot {
-                                quickScreenshot.openScreenSettings()
-                            } else {
-                                screenOCR.openScreenSettings()
-                            }
-                        } else {
-                            if onlyQuickShot {
-                                quickScreenshot.requestScreenAccess()
-                            } else {
-                                screenOCR.requestScreenAccess()
-                            }
-                        }
-                    } label: {
-                        Label(
-                            isAwaiting ? "Open Settings…" : "Grant Screen Access…",
-                            systemImage: onlyQuickShot ? "camera.viewfinder" : "text.viewfinder"
-                        )
-                        .toolboxFont(.callout.weight(.semibold))
-                        .padding(.horizontal, 6)
-                    }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.large)
-                    .pointerCursor()
                 }
             }
+            .buttonStyle(.toolboxProminent(.orange))
+            .pointerCursor()
         }
+        .transition(.settingsDisclosurePanel)
     }
 
     private func enabledBinding(for module: any ToolboxModule) -> Binding<Bool> {
@@ -613,18 +542,32 @@ private struct DashboardModuleCard: View {
         Button(action: onSelect) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 8) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(module.accentColor.opacity(isTinted ? (isHighlighted ? 0.22 : 0.17) : (isHighlighted ? 0.16 : 0.12)))
-                            .frame(width: 30, height: 30)
-                        Image(systemName: module.symbolName)
-                            .toolboxFont(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(
-                                isTinted || isHighlighted
-                                    ? ToolboxTheme.readableAccentText(for: module.accentColor)
-                                    : ToolboxTheme.readableAccentText(for: module.accentColor).opacity(0.85)
-                            )
-                    }
+                    Image(systemName: module.symbolName)
+                        .toolboxFont(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(
+                            isTinted || isHighlighted
+                                ? ToolboxTheme.readableAccentText(for: module.accentColor)
+                                : ToolboxTheme.readableAccentText(for: module.accentColor).opacity(0.85)
+                        )
+                        .frame(width: 34, height: 34)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            module.accentColor.opacity(isTinted ? 0.30 : 0.18),
+                                            module.accentColor.opacity(isTinted ? 0.15 : 0.08)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(module.accentColor.opacity(isTinted ? 0.34 : 0.16), lineWidth: 1)
+                        )
+                        .scaleEffect(isHighlighted ? 1.06 : 1)
 
                     Text(module.name)
                         .toolboxFont(.system(size: 13, weight: .semibold))
@@ -637,7 +580,7 @@ private struct DashboardModuleCard: View {
                     Color.clear
                         .frame(width: module.supportsEnableToggle ? 44 : 88, height: 1)
                 }
-                .frame(minHeight: 30)
+                .frame(minHeight: 34)
 
                 CollapsibleContainer(progress: showDetails ? 1 : 0, reduceMotion: reduceMotion) {
                     Text(module.tagline)

@@ -1,11 +1,6 @@
 import ServiceManagement
 import SwiftUI
 
-@MainActor
-private final class SettingsIconPickerState: ObservableObject {
-    @Published var isExpanded = false
-}
-
 struct SettingsView: View {
     @ObservedObject private var configManager = ConfigManager.shared
     @ObservedObject private var permissions = PermissionsManager.shared
@@ -16,11 +11,14 @@ struct SettingsView: View {
     @ObservedObject private var developerMode = DeveloperModeManager.shared
     @ObservedObject private var supportState = SupportState.shared
     @StateObject private var dragState = VerticalDragReorderState<String>()
-    @StateObject private var iconPickerState = SettingsIconPickerState()
+    @StateObject private var iconPickerState = SettingsDisclosureState()
+    @StateObject private var menuFeaturesState = SettingsDisclosureState()
     private let iconPickerInitiallyExpanded: Bool
+    private let menuFeaturesInitiallyExpanded: Bool
 
-    init(iconPickerInitiallyExpanded: Bool = false) {
+    init(iconPickerInitiallyExpanded: Bool = false, menuFeaturesInitiallyExpanded: Bool = false) {
         self.iconPickerInitiallyExpanded = iconPickerInitiallyExpanded
+        self.menuFeaturesInitiallyExpanded = menuFeaturesInitiallyExpanded
     }
 
     private var versionString: String {
@@ -37,7 +35,7 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollViewWithTopButton { scrollProxy in
-            VStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: 22) {
                 SectionCard(accentTint: ToolboxTheme.accentBlue) {
                     HStack(spacing: 14) {
                         ZStack {
@@ -56,7 +54,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Settings & About")
                                 .toolboxFont(.title3.bold())
-                            Text("Manage appearance, app presence, menu bar layout, permissions, and updates.")
+                            Text("Appearance, startup, menu bar, permissions, and updates.")
                                 .toolboxFont(.callout)
                                 .foregroundStyle(Color.primary.opacity(0.74))
                         }
@@ -68,9 +66,9 @@ struct SettingsView: View {
 
                 FeatureSection(
                     "Appearance",
-                    subtitle: supportState.isSupporterUnlocked
-                        ? "Customize the app icon colorway and text size across windows, popovers, and HUDs."
-                        : "Adjust text size across windows, popovers, and floating HUDs."
+                    subtitle: "Text size, app icon, and menu bar icon.",
+                    highlightKey: AnchorHighlightState.settingsKey(AppearanceAnchorID),
+                    highlightColor: ToolboxTheme.accentBlue
                 ) {
                     SettingRow(
                         "Text size",
@@ -89,16 +87,37 @@ struct SettingsView: View {
 
                         appIconCustomizer
                     }
+
+                    Divider()
+
+                    SettingRow(
+                        "Menu bar icon",
+                        subtitle: "Shown in the macOS menu bar."
+                    ) {
+                        HStack(spacing: 12) {
+                            ForEach(MenuBarIconStyle.allCases) { style in
+                                MenuBarIconStyleTile(
+                                    style: style,
+                                    isSelected: configManager.config.general.menuBarIconStyle == style
+                                ) {
+                                    configManager.config.general.menuBarIconStyle = style
+                                }
+                            }
+                        }
+                    }
                 }
+                .id(AppearanceAnchorID)
 
                 FeatureSection("App Presence & Startup", subtitle: "Choose where Toolbox appears and when it opens.") {
-                    SettingRow("Show icon in Menu Bar", subtitle: "Quick toggles and shortcuts from the top status bar.") {
+                    SettingRow("Show in menu bar", subtitle: "Quick toggles and shortcuts from the menu bar.") {
                         Toggle("", isOn: Binding(
                             get: { configManager.config.general.showInMenuBar },
                             set: { newVal in
-                                configManager.config.general.showInMenuBar = newVal
-                                if !newVal && !configManager.config.general.showInDock {
-                                    configManager.config.general.showInDock = true
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                                    configManager.config.general.showInMenuBar = newVal
+                                    if !newVal && !configManager.config.general.showInDock {
+                                        configManager.config.general.showInDock = true
+                                    }
                                 }
                             }
                         ))
@@ -109,13 +128,15 @@ struct SettingsView: View {
 
                     Divider()
 
-                    SettingRow("Show icon in Dock", subtitle: "Switch quickly with ⌘ Tab or click the Dock icon to reopen.") {
+                    SettingRow("Show in Dock", subtitle: "Switch with ⌘ Tab or click to reopen.") {
                         Toggle("", isOn: Binding(
                             get: { configManager.config.general.showInDock },
                             set: { newVal in
-                                configManager.config.general.showInDock = newVal
-                                if !newVal && !configManager.config.general.showInMenuBar {
-                                    configManager.config.general.showInMenuBar = true
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                                    configManager.config.general.showInDock = newVal
+                                    if !newVal && !configManager.config.general.showInMenuBar {
+                                        configManager.config.general.showInMenuBar = true
+                                    }
                                 }
                             }
                         ))
@@ -124,9 +145,14 @@ struct SettingsView: View {
                         .pointerCursor()
                     }
 
+                    if configManager.config.general.showInDock {
+                        dockOptionsGroup
+                            .transition(.settingsDisclosurePanel)
+                    }
+
                     Divider()
 
-                    SettingRow("Open Dashboard on launch", subtitle: "Show the Dashboard window when Toolbox starts.") {
+                    SettingRow("Open Dashboard on launch", subtitle: "Show the Dashboard when Toolbox starts.") {
                         Toggle("", isOn: $configManager.config.general.openDashboardOnLaunch)
                             .labelsHidden()
                             .toggleStyle(ToolboxSwitchToggleStyle(onColor: ToolboxTheme.accentBlue))
@@ -135,42 +161,7 @@ struct SettingsView: View {
 
                     Divider()
 
-                    let dockEnabled = configManager.config.general.showInDock
-                    SettingRow(
-                        "Open Dashboard on Dock click",
-                        subtitle: dockEnabled
-                            ? "Reopen the window when clicking the Dock icon while Toolbox runs in the background."
-                            : "Reopen the window when clicking the Dock icon. Requires \"Show icon in Dock\" above."
-                    ) {
-                        Toggle("", isOn: $configManager.config.general.openDashboardOnDockClick)
-                            .labelsHidden()
-                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: ToolboxTheme.accentBlue))
-                            .pointerCursor(dockEnabled)
-                    }
-                    .disabled(!dockEnabled)
-                    .opacity(dockEnabled ? 1.0 : 0.48)
-
-                    Divider()
-
-                    SettingRow(
-                        "When clicking Quit on Dock",
-                        subtitle: dockEnabled
-                            ? "Close the Dashboard window when open (keep running in background), or quit Toolbox."
-                            : "Choose Dock Quit behavior. Requires \"Show icon in Dock\" above."
-                    ) {
-                        ToolboxSegmentedControl(
-                            options: [DockQuitBehavior.closeWindow, DockQuitBehavior.quitApp],
-                            selection: $configManager.config.general.dockQuitBehavior,
-                            accentColor: ToolboxTheme.accentBlue,
-                            label: { $0 == .closeWindow ? "Close Window" : "Quit Toolbox" }
-                        )
-                    }
-                    .disabled(!dockEnabled)
-                    .opacity(dockEnabled ? 1.0 : 0.48)
-
-                    Divider()
-
-                    SettingRow("Launch Toolbox at login") {
+                    SettingRow("Open at login", subtitle: "Start Toolbox when you log in.") {
                         Toggle("", isOn: Binding(
                             get: { configManager.config.general.launchAtLogin },
                             set: { newVal in
@@ -186,56 +177,27 @@ struct SettingsView: View {
 
                 FeatureSection(
                     "Status Bar Menu",
-                    subtitle: "Choose the menu bar icon and which features appear in the popover.",
+                    subtitle: "Choose which features appear in the popover.",
                     highlightKey: AnchorHighlightState.settingsKey(StatusBarMenuAnchorID),
                     highlightColor: ToolboxTheme.accentBlue
                 ) {
-                    SettingRow(
-                        "Menu bar icon",
-                        subtitle: "Choose the monochrome silhouette shown in the macOS menu bar."
-                    ) {
-                        HStack(spacing: 10) {
-                            Image(nsImage: MenuBarController.makeStatusBarIcon(
-                                isActive: true,
-                                style: configManager.config.general.menuBarIconStyle
-                            ))
-                            .renderingMode(.template)
-                            .foregroundStyle(.primary)
-                            .frame(width: 22, height: 22)
-                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-
-                            ToolboxSegmentedControl(
-                                options: MenuBarIconStyle.allCases,
-                                selection: $configManager.config.general.menuBarIconStyle,
-                                accentColor: ToolboxTheme.accentBlue,
-                                label: { $0.label }
-                            )
-                        }
-                    }
-
-                    Divider()
-
                     statusBarMenuCustomizer
                 }
                 .id(StatusBarMenuAnchorID)
 
-                FeatureCardGridSection("Permissions", subtitle: "System access used locally on your Mac.") {
-                    Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-                        GridRow {
-                            accessibilityPermissionCard
-                            screenRecordingPermissionCard
-                        }
+                FeatureCardGridSection("Permissions", subtitle: "System access, used only on your Mac.") {
+                    VStack(spacing: 10) {
+                        accessibilityPermissionCard
+                        screenRecordingPermissionCard
                         if shouldShowInputMonitoringCard {
-                            GridRow {
-                                inputMonitoringPermissionCard
-                            }
+                            inputMonitoringPermissionCard
                         }
                     }
                 }
 
                 FeatureSection(
                     "Software Updates",
-                    subtitle: "Checks GitHub Releases silently in the background.",
+                    subtitle: "Checks GitHub Releases in the background.",
                     highlightKey: AnchorHighlightState.settingsKey(SoftwareUpdatesAnchorID),
                     highlightColor: ToolboxTheme.accentBlue
                 ) {
@@ -244,7 +206,7 @@ struct SettingsView: View {
                     if updateManager.isSparkleAvailable {
                         Divider()
 
-                        SettingRow("Automatically check for updates", subtitle: "Checks hourly in the background and alerts you when an update is ready.") {
+                        SettingRow("Check for updates automatically", subtitle: "Hourly, with an alert when one is ready.") {
                             Toggle("", isOn: Binding(
                                 get: { updateManager.automaticallyChecksForUpdates },
                                 set: { updateManager.automaticallyChecksForUpdates = $0 }
@@ -293,22 +255,6 @@ struct SettingsView: View {
                                 .toolboxFont(.caption)
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
-                            HStack(spacing: 6) {
-                                Text("Config file: \(configManager.configURL.path)")
-                                    .toolboxFont(.system(.caption2, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(configManager.configURL.path)
-                                    .textSelection(.enabled)
-                                Button("Reveal") {
-                                    NSWorkspace.shared.activateFileViewerSelecting([configManager.configURL])
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .focusEffectDisabled()
-                                .pointerCursor()
-                            }
                             Button {
                                 SupportLinks.open(SupportLinks.githubReleaseNotesURL(version: latestVersion))
                             } label: {
@@ -325,9 +271,12 @@ struct SettingsView: View {
             }
             .padding(22)
             .onAppear {
-                permissions.refresh()
+                permissions.refreshInBackground()
                 if iconPickerInitiallyExpanded {
-                    iconPickerState.isExpanded = true
+                    iconPickerState.setExpanded(true, animated: false, reduceMotion: true)
+                }
+                if menuFeaturesInitiallyExpanded {
+                    menuFeaturesState.setExpanded(true, animated: false, reduceMotion: true)
                 }
                 handlePendingSettingsAnchor(scrollProxy: scrollProxy)
             }
@@ -357,6 +306,14 @@ struct SettingsView: View {
         let targetID = pending.anchorID
         let requestID = pending.id
         let highlightKey = AnchorHighlightState.settingsKey(targetID)
+        switch targetID {
+        case StatusBarMenuAnchorID:
+            menuFeaturesState.setExpanded(true, animated: false, reduceMotion: true)
+        case AppearanceAnchorID where supportState.isSupporterUnlocked:
+            iconPickerState.setExpanded(true, animated: false, reduceMotion: true)
+        default:
+            break
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             MainActor.assumeIsolated {
                 withAnimation(.easeInOut(duration: 0.24)) {
@@ -367,6 +324,37 @@ struct SettingsView: View {
                     navState.pendingSettingsAnchor = nil
                 }
             }
+        }
+    }
+
+    /// Dock-only options, nested under "Show in Dock" and shown only while it is on.
+    private var dockOptionsGroup: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingRow("Reopen on Dock click", subtitle: "Show the Dashboard when you click the icon.") {
+                Toggle("", isOn: $configManager.config.general.openDashboardOnDockClick)
+                    .labelsHidden()
+                    .toggleStyle(ToolboxSwitchToggleStyle(onColor: ToolboxTheme.accentBlue))
+                    .pointerCursor()
+            }
+
+            Divider()
+
+            SettingRow("Quit from Dock", subtitle: "Close the window or quit the app.") {
+                ToolboxSegmentedControl(
+                    options: [DockQuitBehavior.closeWindow, DockQuitBehavior.quitApp],
+                    selection: $configManager.config.general.dockQuitBehavior,
+                    accentColor: ToolboxTheme.accentBlue,
+                    label: { $0 == .closeWindow ? "Close window" : "Quit app" }
+                )
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.vertical, 2)
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(ToolboxTheme.accentBlue.opacity(0.35))
+                .frame(width: 2)
+                .padding(.vertical, 4)
         }
     }
 
@@ -384,317 +372,212 @@ struct SettingsView: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                ToolboxAppIconView(size: 36)
+            SettingsDisclosureHeader(
+                state: iconPickerState,
+                expandHelp: "Show app icon colorways and inlays",
+                collapseHelp: "Hide app icon options"
+            ) { isHovered in
+                HStack(alignment: .center, spacing: 12) {
+                    ToolboxAppIconView(size: 36)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text("App icon")
-                            .toolboxFont(.body.weight(.medium))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text("App icon")
+                                .toolboxFont(.body.weight(.medium))
 
-                        Text(followsAppearance ? "Auto (Light/Dark)" : activePreset.label)
-                            .toolboxFont(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            Text(followsAppearance ? "Auto (Light/Dark)" : activePreset.label)
+                                .toolboxFont(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
 
-                        if activeInlay == .gold {
-                            StatusBadge(text: "Gold Inlay", color: .orange)
-                        } else if activeInlay == .muted {
-                            StatusBadge(text: "Muted Inlay", color: .gray)
+                            if activeInlay == .gold {
+                                StatusBadge(text: "Gold inlay", color: .orange)
+                            } else if activeInlay == .muted {
+                                StatusBadge(text: "Muted inlay", color: .gray)
+                            }
                         }
+
+                        Text(
+                            followsAppearance
+                                ? "Paper in Light Mode, Graphite in Dark Mode."
+                                : "12 colorways with a Red, Muted, or Gold inlay."
+                        )
+                        .toolboxFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Text(
-                        followsAppearance
-                            ? "Automatically uses Paper in Light Mode and Graphite in Dark Mode."
-                            : "Choose from 12 curated colorways and Red, Muted, or Gold spanner inlay."
-                    )
-                    .toolboxFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
+                    Spacer(minLength: 8)
 
-                Spacer(minLength: 8)
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        iconPickerState.isExpanded.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(iconPickerState.isExpanded ? "Hide" : "Customize")
-                            .toolboxFont(.caption.weight(.semibold))
-                        Image(systemName: iconPickerState.isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                    SettingsDisclosurePill(
+                        isExpanded: iconPickerState.isExpanded,
+                        isHovered: isHovered
+                    ) { spread in
+                        AppIconFanPreview(
+                            inlayStyle: configManager.config.general.appIconInlayStyle,
+                            spread: spread
+                        )
                     }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .focusEffectDisabled()
-                .pointerCursor()
             }
 
             if iconPickerState.isExpanded {
                 VStack(alignment: .leading, spacing: 12) {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                        ForEach(AppIconPreset.allCases) { preset in
-                            let isSelected = !followsAppearance && activePreset == preset
-
-                            Button {
+                        ForEach(Array(AppIconPreset.allCases.enumerated()), id: \.element) { index, preset in
+                            AppIconColorwayTile(
+                                preset: preset,
+                                isSelected: !followsAppearance && activePreset == preset,
+                                inlayStyle: configManager.config.general.appIconInlayStyle,
+                                revealOrder: index % 6 + index / 6,
+                                isRevealed: iconPickerState.contentRevealed
+                            ) {
                                 configManager.config.general.appIconFollowsAppearance = false
                                 configManager.config.general.appIconPreset = preset
-                            } label: {
-                                VStack(spacing: 4) {
-                                    ZStack(alignment: .bottomTrailing) {
-                                        ToolboxAppIconView(
-                                            size: 40,
-                                            overridePreset: preset,
-                                            overrideSupporter: true,
-                                            overrideInlayStyle: configManager.config.general.appIconInlayStyle,
-                                            applySupporterGating: false
-                                        )
-                                        .padding(4)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .fill(isSelected ? ToolboxTheme.accentBlue.opacity(0.14) : Color.primary.opacity(0.04))
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .strokeBorder(
-                                                    isSelected ? ToolboxTheme.accentBlue : Color.primary.opacity(0.10),
-                                                    lineWidth: isSelected ? 2 : 1
-                                                )
-                                        )
-
-                                        if isSelected {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 8, weight: .bold))
-                                                .foregroundStyle(.white)
-                                                .padding(3.5)
-                                                .background(Circle().fill(ToolboxTheme.accentBlue))
-                                                .offset(x: 2, y: 2)
-                                        }
-                                    }
-
-                                    Text(preset.label)
-                                        .toolboxFont(.caption2.weight(isSelected ? .semibold : .regular))
-                                        .foregroundStyle(isSelected ? .primary : .secondary)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
-                            .focusEffectDisabled()
-                            .help("Use \(preset.label) app icon colorway.")
-                            .pointerCursor()
                         }
                     }
                     .opacity(followsAppearance ? 0.45 : 1.0)
 
-                    Divider()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Divider()
 
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Match system appearance")
-                                .toolboxFont(.callout.weight(.medium))
-                            Text("Automatically switch between Paper (Light) and Graphite (Dark).")
-                                .toolboxFont(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Toggle("", isOn: $configManager.config.general.appIconFollowsAppearance)
-                            .labelsHidden()
-                            .toggleStyle(ToolboxSwitchToggleStyle(onColor: ToolboxTheme.accentBlue))
-                            .pointerCursor()
-                    }
-
-                    Divider()
-
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Spanner inlay")
-                                .toolboxFont(.callout.weight(.medium))
-                            Text("Switch between signature Red, understated Muted, or Supporter Gold.")
-                                .toolboxFont(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        if !followsAppearance && configManager.config.general.appIconPreset != .toyoRed {
-                            Button("Reset Color") {
-                                configManager.config.general.appIconPreset = .toyoRed
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Match system appearance")
+                                    .toolboxFont(.callout.weight(.medium))
+                                Text("Paper in Light Mode, Graphite in Dark Mode.")
+                                    .toolboxFont(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .focusEffectDisabled()
-                            .pointerCursor()
+
+                            Spacer(minLength: 8)
+
+                            Toggle("", isOn: $configManager.config.general.appIconFollowsAppearance)
+                                .labelsHidden()
+                                .toggleStyle(ToolboxSwitchToggleStyle(onColor: ToolboxTheme.accentBlue))
+                                .pointerCursor()
                         }
 
-                        ToolboxSegmentedControl(
-                            options: AppIconInlayStyle.allCases,
-                            selection: $configManager.config.general.appIconInlayStyle,
-                            accentColor: activeInlay == .gold ? .orange : ToolboxTheme.accentBlue,
-                            label: { $0.label }
-                        )
+                        Divider()
+
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Spanner inlay")
+                                    .toolboxFont(.callout.weight(.medium))
+                                Text("Red, Muted, or Gold.")
+                                    .toolboxFont(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            if !followsAppearance && configManager.config.general.appIconPreset != .toyoRed {
+                                Button("Reset color") {
+                                    configManager.config.general.appIconPreset = .toyoRed
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .focusEffectDisabled()
+                                .pointerCursor()
+                            }
+
+                            ToolboxSegmentedControl(
+                                options: AppIconInlayStyle.allCases,
+                                selection: $configManager.config.general.appIconInlayStyle,
+                                accentColor: activeInlay == .gold ? .orange : ToolboxTheme.accentBlue,
+                                label: { $0.label }
+                            )
+                        }
                     }
+                    .disclosureReveal(iconPickerState.contentRevealed, order: 7, step: 0.03, lift: 6)
                 }
                 .padding(.top, 4)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.settingsDisclosurePanel)
             }
         }
     }
 
     private var accessibilityPermissionCard: some View {
         let granted = permissions.isAccessibilityGranted
-        let tint: Color = granted ? .green : .orange
 
-        return SectionCard(accentTint: tint) {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9)
-                        .fill(tint.opacity(0.15))
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "hand.raised.fill")
-                        .toolboxFont(.body.weight(.semibold))
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
+        return PermissionStatusCard(
+            title: "Accessibility",
+            symbol: "hand.raised.fill",
+            isGranted: granted,
+            isWaiting: permissions.isAwaitingAccessibilityGrant,
+            summary: granted
+                ? "Window, mouse, and shortcut features are allowed."
+                : "Needed for window, mouse, and shortcut features.",
+            features: registry.modules.filter(\.requiresAccessibility)
+        ) {
+            if granted {
+                Button("Open Settings") {
+                    permissions.openAccessibilitySettings()
+                }
+                .buttonStyle(ToolboxQuietPillButtonStyle())
+                .focusEffectDisabled()
+                .help("Open Accessibility in System Settings")
+                .pointerCursor()
+            } else {
+                if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
+                    Button(permissions.isResettingAccessibility ? "Resetting…" : "Reset") {
+                        permissions.resetAndRegrantAccessibility()
+                    }
+                    .buttonStyle(ToolboxQuietPillButtonStyle())
+                    .focusEffectDisabled()
+                    .disabled(permissions.isResettingAccessibility)
+                    .help("Clear the stale grant and ask again")
+                    .pointerCursor(!permissions.isResettingAccessibility)
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Accessibility")
-                        .toolboxFont(.callout.weight(.semibold))
-                    StatusBadge(
-                        text: granted
-                            ? "Granted"
-                            : (permissions.isAwaitingAccessibilityGrant ? "Waiting…" : "Not Granted"),
-                        color: tint
-                    )
+                Button(permissions.isAwaitingAccessibilityGrant ? "Open Settings…" : "Grant access…") {
+                    permissions.promptAndOpenSettings()
                 }
-
-                Spacer(minLength: 0)
-            }
-
-            Text(
-                granted
-                    ? "All Accessibility-powered features (window and mouse control, shortcut interception, auto-paste, and Caps Lock Hyper Key) are authorized."
-                    : "Used locally for Dock Click to Minimize, Scroll Direction, Keyboard Lock, Auto-Paste (⌘ V), call keybind relays, Finder Enhancer, Window Switcher, Window Snapper, and Caps Lock Hyper Key."
-            )
-            .toolboxFont(.caption)
-            .foregroundStyle(Color.primary.opacity(0.72))
-            .lineSpacing(1.5)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-
-            Spacer(minLength: 0)
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    accessibilityPermissionButtons(granted: granted)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    accessibilityPermissionButtons(granted: granted)
-                }
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder
-    private func accessibilityPermissionButtons(granted: Bool) -> some View {
-        if granted {
-            Button("Open Settings…") {
-                permissions.openAccessibilitySettings()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .pointerCursor()
-        } else {
-            if permissions.isAdHocSigned || permissions.hasAttemptedGrantWithoutSuccess {
-                Button(permissions.isResettingAccessibility ? "Resetting…" : "Reset Permission") {
-                    permissions.resetAndRegrantAccessibility()
-                }
-                .buttonStyle(.bordered)
+                .buttonStyle(.toolboxProminent(.orange))
                 .controlSize(.regular)
-                .disabled(permissions.isResettingAccessibility)
-                .pointerCursor(!permissions.isResettingAccessibility)
+                .pointerCursor()
             }
-
-            Button(permissions.isAwaitingAccessibilityGrant ? "Open Settings…" : "Grant Access…") {
-                permissions.promptAndOpenSettings()
-            }
-            .buttonStyle(.toolboxProminent(.orange))
-            .controlSize(.regular)
-            .pointerCursor()
         }
     }
+
+    private static let screenRecordingFeatureIDs: Set<String> = [
+        "screen_ocr", "quick_screenshot", "window_switcher", "window_snapper"
+    ]
 
     private var screenRecordingPermissionCard: some View {
         let granted = screenOCR.screenRecordingGranted
-        let tint: Color = granted ? .green : .orange
 
-        return SectionCard(accentTint: tint) {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9)
-                        .fill(tint.opacity(0.15))
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "text.viewfinder")
-                        .toolboxFont(.body.weight(.semibold))
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
+        return PermissionStatusCard(
+            title: "Screen Recording",
+            symbol: "text.viewfinder",
+            isGranted: granted,
+            isWaiting: screenOCR.isAwaitingScreenPermission,
+            summary: granted
+                ? "Captures only the region or window you pick."
+                : "Needed to capture the region or window you pick.",
+            features: registry.modules.filter { Self.screenRecordingFeatureIDs.contains($0.id) }
+        ) {
+            if granted {
+                Button("Open Settings") {
+                    ScreenCapturePermission.openSystemSettings()
                 }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Screen Recording")
-                        .toolboxFont(.callout.weight(.semibold))
-                    StatusBadge(
-                        text: granted
-                            ? "Granted"
-                            : (screenOCR.isAwaitingScreenPermission ? "Waiting…" : "Not Granted"),
-                        color: tint
-                    )
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            Text(
-                granted
-                    ? "Screen capture features (Screen OCR, Quick Screenshot, and optional window thumbnails) are authorized to capture only what you select."
-                    : "Used locally by Screen OCR, Quick Screenshot, and optional Window Switcher / Window Snapper thumbnails to capture the region or window you select."
-            )
-            .toolboxFont(.caption)
-            .foregroundStyle(Color.primary.opacity(0.72))
-            .lineSpacing(1.5)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 8) {
-                if !granted {
-                    Button(screenOCR.isAwaitingScreenPermission ? "Open Settings…" : "Grant Screen Access…") {
-                        if screenOCR.isAwaitingScreenPermission {
-                            screenOCR.openScreenSettings()
-                        } else {
-                            screenOCR.requestScreenAccess()
-                        }
+                .buttonStyle(ToolboxQuietPillButtonStyle())
+                .focusEffectDisabled()
+                .help("Open Screen Recording in System Settings")
+                .pointerCursor()
+            } else {
+                Button(screenOCR.isAwaitingScreenPermission ? "Open Settings…" : "Grant access…") {
+                    if screenOCR.isAwaitingScreenPermission {
+                        screenOCR.openScreenSettings()
+                    } else {
+                        screenOCR.requestScreenAccess()
                     }
-                    .buttonStyle(.toolboxProminent(.orange))
-                    .controlSize(.regular)
-                    .pointerCursor()
-                } else {
-                    Button("Open Settings…") {
-                        ScreenCapturePermission.openSystemSettings()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .pointerCursor()
                 }
+                .buttonStyle(.toolboxProminent(.orange))
+                .controlSize(.regular)
+                .pointerCursor()
             }
         }
-        .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var shouldShowInputMonitoringCard: Bool {
@@ -709,74 +592,36 @@ struct SettingsView: View {
     /// still requires a separate Input Monitoring grant. On newer macOS versions Accessibility
     /// satisfies Input Monitoring, so no extra card appears.
     private var inputMonitoringPermissionCard: some View {
-        let tint: Color = .orange
-
-        return SectionCard(accentTint: tint) {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9)
-                        .fill(tint.opacity(0.15))
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "keyboard")
-                        .toolboxFont(.body.weight(.semibold))
-                        .foregroundStyle(ToolboxTheme.readableAccentText(for: tint))
+        PermissionStatusCard(
+            title: "Input Monitoring",
+            symbol: "keyboard",
+            isGranted: false,
+            isWaiting: permissions.isAwaitingInputMonitoringGrant,
+            summary: "Hyper Key needs this on this macOS version.",
+            features: registry.modules.filter { $0.id == "hyper_key" }
+        ) {
+            if permissions.isAdHocSigned || permissions.hasAttemptedInputMonitoringGrantWithoutSuccess {
+                Button(permissions.isResettingInputMonitoring ? "Resetting…" : "Reset") {
+                    permissions.resetAndRegrantInputMonitoring()
                 }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Input Monitoring")
-                        .toolboxFont(.callout.weight(.semibold))
-                    StatusBadge(
-                        text: permissions.isAwaitingInputMonitoringGrant ? "Waiting…" : "Not Granted",
-                        color: tint
-                    )
-                }
-
-                Spacer(minLength: 0)
+                .buttonStyle(ToolboxQuietPillButtonStyle())
+                .focusEffectDisabled()
+                .disabled(permissions.isResettingInputMonitoring)
+                .help("Clear the stale grant and ask again")
+                .pointerCursor(!permissions.isResettingInputMonitoring)
             }
 
-            Text("Caps Lock Hyper Key needs an additional Input Monitoring grant on this macOS version. All other features work without it.")
-                .toolboxFont(.caption)
-                .foregroundStyle(Color.primary.opacity(0.72))
-                .lineSpacing(1.5)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-
-            Spacer(minLength: 0)
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    inputMonitoringPermissionButtons
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    inputMonitoringPermissionButtons
+            Button(permissions.isAwaitingInputMonitoringGrant ? "Open Settings…" : "Grant access…") {
+                if permissions.isAwaitingInputMonitoringGrant {
+                    permissions.openInputMonitoringSettingsPanel()
+                } else {
+                    permissions.requestInputMonitoringAccess()
                 }
             }
-        }
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder
-    private var inputMonitoringPermissionButtons: some View {
-        if permissions.isAdHocSigned || permissions.hasAttemptedInputMonitoringGrantWithoutSuccess {
-            Button(permissions.isResettingInputMonitoring ? "Resetting…" : "Reset Permission") {
-                permissions.resetAndRegrantInputMonitoring()
-            }
-            .buttonStyle(.bordered)
+            .buttonStyle(.toolboxProminent(.orange))
             .controlSize(.regular)
-            .disabled(permissions.isResettingInputMonitoring)
-            .pointerCursor(!permissions.isResettingInputMonitoring)
+            .pointerCursor()
         }
-
-        Button(permissions.isAwaitingInputMonitoringGrant ? "Open Settings…" : "Grant Access…") {
-            if permissions.isAwaitingInputMonitoringGrant {
-                permissions.openInputMonitoringSettingsPanel()
-            } else {
-                permissions.requestInputMonitoringAccess()
-            }
-        }
-        .buttonStyle(.toolboxProminent(.orange))
-        .controlSize(.regular)
-        .pointerCursor()
     }
 
     private func updateLoginItem(enabled: Bool) {
@@ -800,70 +645,105 @@ struct SettingsView: View {
         let visibleModules = orderedModules.filter {
             configManager.config.general.isModuleVisibleInMenuBar($0.id)
         }
+        let menuPositions = Dictionary(
+            uniqueKeysWithValues: visibleModules.enumerated().map { ($0.element.id, $0.offset + 1) }
+        )
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text("Displayed Features")
-                            .toolboxFont(.callout.weight(.semibold))
-                        StatusBadge(
-                            text: "\(visibleModules.count) of \(orderedModules.count) shown",
-                            color: visibleModules.isEmpty ? .orange : .blue
-                        )
+            SettingsDisclosureHeader(
+                state: menuFeaturesState,
+                expandHelp: "Choose and reorder the features in the menu",
+                collapseHelp: "Hide the feature list"
+            ) { isHovered in
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text("Displayed features")
+                                .toolboxFont(.callout.weight(.semibold))
+                            StatusBadge(
+                                text: "\(visibleModules.count) of \(orderedModules.count) shown",
+                                color: visibleModules.isEmpty ? .orange : .blue
+                            )
+                        }
+                        Text("Pick and order the rows in the menu.")
+                            .toolboxFont(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Text("Hiding a feature removes its row (and, for Call Controls, its one-click Mic/Cycle Output actions) from the status bar menu. Enabled features keep running in the background.")
-                        .toolboxFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 12)
+
+                    SettingsDisclosurePill(
+                        isExpanded: menuFeaturesState.isExpanded,
+                        isHovered: isHovered,
+                        collapsedLabel: "Edit"
+                    ) { spread in
+                        FeatureSymbolStack(modules: visibleModules, spread: spread)
+                    }
                 }
+            }
 
-                Spacer(minLength: 12)
+            if menuFeaturesState.isExpanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text("Hidden features keep running. Drag rows to reorder.")
+                            .toolboxFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                if configManager.config.general.hasCustomMenuBarLayout {
-                    Button("Reset Layout") {
-                        dragState.cancelActiveDrag()
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            configManager.config.general.resetMenuBarLayout()
+                        Spacer(minLength: 12)
+
+                        if configManager.config.general.hasCustomMenuBarLayout {
+                            Button("Reset layout") {
+                                dragState.cancelActiveDrag()
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    configManager.config.general.resetMenuBarLayout()
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .focusEffectDisabled()
+                            .help("Restore the default order and visibility")
+                            .pointerCursor()
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .pointerCursor()
-                }
-            }
+                    .disclosureReveal(menuFeaturesState.contentRevealed, order: 0, lift: 4)
 
-            VStack(spacing: 8) {
-                ForEach(Array(orderedModules.enumerated()), id: \.element.id) { index, module in
-                    menuBarModuleRow(
-                        module: module,
-                        index: index,
-                        totalCount: orderedModules.count,
-                        eligibleIDs: eligibleIDs,
-                        orderedIDs: orderedIDs
-                    )
+                VStack(spacing: 8) {
+                    ForEach(Array(orderedModules.enumerated()), id: \.element.id) { index, module in
+                        menuBarModuleRow(
+                            module: module,
+                            index: index,
+                            menuPosition: menuPositions[module.id],
+                            totalCount: orderedModules.count,
+                            eligibleIDs: eligibleIDs,
+                            orderedIDs: orderedIDs
+                        )
+                        .disclosureReveal(menuFeaturesState.contentRevealed, order: index + 1, step: 0.022, lift: 6)
+                    }
                 }
-            }
-            .animation(dragState.animatedReorder ? .easeInOut(duration: 0.16) : nil, value: orderedIDs)
-            .onPreferenceChange(MenuBarModuleRowHeightKey.self) { heights in
-                MainActor.assumeIsolated {
-                    dragState.rowHeights = heights
+                .animation(dragState.animatedReorder ? .easeInOut(duration: 0.16) : nil, value: orderedIDs)
+                .onPreferenceChange(MenuBarModuleRowHeightKey.self) { heights in
+                    MainActor.assumeIsolated {
+                        dragState.rowHeights = heights
+                    }
                 }
-            }
-            .onChange(of: orderedIDs) { _, newIDs in
-                if let layout = dragState.layout, layout.items.map(\.id) != newIDs {
-                    dragState.cancelActiveDrag()
+                .onChange(of: orderedIDs) { _, newIDs in
+                    if let layout = dragState.layout, layout.items.map(\.id) != newIDs {
+                        dragState.cancelActiveDrag()
+                    }
                 }
-            }
-            .onDisappear {
-                dragState.clearDragState()
+                .onDisappear {
+                    dragState.clearDragState()
+                }
+                }
+                .transition(.settingsDisclosurePanel)
             }
 
             Divider()
 
             SettingRow(
-                "Show Quick Action buttons",
-                subtitle: "Include the one-click Clipboard, Keep Awake, and Call Controls (Mic/Cycle Output) buttons at the bottom of the menu."
+                "Show quick action buttons",
+                subtitle: "Clipboard, Keep Awake, and mic buttons at the bottom."
             ) {
                 Toggle("", isOn: $configManager.config.general.showQuickActionsInMenuBar)
                     .labelsHidden()
@@ -874,8 +754,8 @@ struct SettingsView: View {
             Divider()
 
             SettingRow(
-                "Show Quick Commands list",
-                subtitle: "Include active Custom Commands in the menu when Custom Commands is enabled."
+                "Show quick commands",
+                subtitle: "Active Custom Commands, when that feature is on."
             ) {
                 Toggle("", isOn: $configManager.config.general.showQuickCommandsInMenuBar)
                     .labelsHidden()
@@ -888,6 +768,7 @@ struct SettingsView: View {
     private func menuBarModuleRow(
         module: any ToolboxModule,
         index: Int,
+        menuPosition: Int?,
         totalCount: Int,
         eligibleIDs: [String],
         orderedIDs: [String]
@@ -906,37 +787,38 @@ struct SettingsView: View {
             HStack(spacing: 12) {
                 Image(systemName: "line.3.horizontal")
                     .toolboxFont(.caption.weight(.semibold))
-                    .foregroundStyle(isDragged ? Color.blue : Color.secondary)
-                    .frame(width: 14, height: 28)
+                    .foregroundStyle(isDragged ? Color.blue : Color.secondary.opacity(0.6))
+                    .frame(width: 14, height: 36)
 
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(module.accentColor.opacity(isVisible ? 0.16 : 0.08))
-                        .frame(width: 28, height: 28)
-                    Image(systemName: module.symbolName)
-                        .toolboxFont(.caption.weight(.semibold))
-                        .foregroundStyle(isVisible ? module.accentColor : Color.secondary)
-                }
+                MenuFeatureIconTile(
+                    symbolName: module.symbolName,
+                    accentColor: module.accentColor,
+                    isVisible: isVisible,
+                    menuPosition: menuPosition
+                )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(module.name)
-                        .toolboxFont(.callout.weight(.medium))
-                        .foregroundStyle(isVisible ? .primary : .secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(module.name)
+                            .toolboxFont(.callout.weight(.semibold))
+                            .foregroundStyle(isVisible ? .primary : .secondary)
 
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(isModuleEnabled ? Color.green : Color.secondary.opacity(0.45))
-                            .frame(width: 5, height: 5)
-                        Text(isModuleEnabled ? "Module enabled" : "Module disabled")
-                            .toolboxFont(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text("·")
-                            .toolboxFont(.caption2)
-                            .foregroundStyle(.tertiary)
-                        Text(isVisible ? "Shown in menu" : "Hidden from menu")
-                            .toolboxFont(.caption2.weight(.medium))
-                            .foregroundStyle(isVisible ? ToolboxTheme.readableAccentText(for: .blue) : Color.secondary)
+                        if !isModuleEnabled {
+                            Text("Off")
+                                .toolboxFont(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                                .help("This feature is turned off. Its menu row shows it as off.")
+                        }
                     }
+
+                    Text(module.tagline)
+                        .toolboxFont(.caption)
+                        .foregroundStyle(Color.primary.opacity(isVisible ? 0.6 : 0.42))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
 
                 Spacer(minLength: 8)
@@ -959,7 +841,7 @@ struct SettingsView: View {
                             itemIDs: orderedIDs,
                             spacing: 8,
                             topInset: 0,
-                            fallbackHeight: 52,
+                            fallbackHeight: 60,
                             onExternalCancel: cancelHook
                         )
                     },
@@ -1032,10 +914,10 @@ struct SettingsView: View {
                     .help("Move Down")
                     .pointerCursor(canMoveDown)
                 }
-                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
                 )
 
                 Toggle("", isOn: Binding(
@@ -1054,27 +936,35 @@ struct SettingsView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .background {
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
             if isDragged {
-                RoundedRectangle(cornerRadius: 9)
+                shape
                     .fill(.regularMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9)
-                            .fill(Color.blue.opacity(0.10))
-                    )
+                    .overlay(shape.fill(Color.blue.opacity(0.10)))
             } else {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color.primary.opacity(isVisible ? 0.045 : 0.02))
+                shape
+                    .fill(Color.primary.opacity(isVisible ? 0.035 : 0.015))
+                    .overlay(
+                        shape.fill(
+                            LinearGradient(
+                                colors: [module.accentColor.opacity(isVisible ? 0.10 : 0), .clear],
+                                startPoint: .leading,
+                                endPoint: .init(x: 0.55, y: 0.5)
+                            )
+                        )
+                    )
             }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(
-                    isDragged ? Color.blue.opacity(0.65) : Color.primary.opacity(isVisible ? 0.09 : 0.04),
+                    isDragged ? Color.blue.opacity(0.65) : Color.primary.opacity(isVisible ? 0.10 : 0.05),
                     lineWidth: isDragged ? 1.5 : 0.75
                 )
         )
+        .animation(.spring(response: 0.34, dampingFraction: 0.8), value: isVisible)
         .background(
             GeometryReader { proxy in
                 Color.clear.preference(key: MenuBarModuleRowHeightKey.self, value: [module.id: proxy.size.height])
@@ -1098,5 +988,51 @@ private struct MenuBarModuleRowHeightKey: PreferenceKey {
     static let defaultValue: [String: CGFloat] = [:]
     static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
         value.merge(nextValue()) { $1 }
+    }
+}
+
+/// Feature icon for a Displayed features row: accent tile when the feature is in the
+/// menu (with its menu position), greyed out when hidden.
+private struct MenuFeatureIconTile: View {
+    let symbolName: String
+    let accentColor: Color
+    let isVisible: Bool
+    let menuPosition: Int?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+        Image(systemName: symbolName)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(isVisible ? ToolboxTheme.readableAccentText(for: accentColor) : Color.secondary)
+            .frame(width: 36, height: 36)
+            .background(
+                shape.fill(
+                    LinearGradient(
+                        colors: isVisible
+                            ? [accentColor.opacity(0.28), accentColor.opacity(0.14)]
+                            : [Color.primary.opacity(0.06), Color.primary.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            )
+            .overlay(shape.strokeBorder(isVisible ? accentColor.opacity(0.32) : Color.primary.opacity(0.08), lineWidth: 1))
+            .overlay(alignment: .topTrailing) {
+                if let menuPosition {
+                    Text("\(menuPosition)")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Circle().fill(ToolboxTheme.accentBlue))
+                        .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
+                        .offset(x: 6, y: -6)
+                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                        .help("Position \(menuPosition) in the menu")
+                }
+            }
+            .animation(.spring(response: 0.32, dampingFraction: 0.7), value: menuPosition)
+            .animation(.easeOut(duration: 0.2), value: isVisible)
     }
 }
