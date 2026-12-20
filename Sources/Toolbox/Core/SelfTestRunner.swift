@@ -132,7 +132,13 @@ enum SelfTestRunner {
         ("testAppListBundleIDs", testAppListBundleIDs),
         ("testModulePermissionNeeds", testModulePermissionNeeds),
         ("testModulePermissionBannerAndBadge", testModulePermissionBannerAndBadge),
-        ("testSharedScreenRecordingSource", testSharedScreenRecordingSource)
+        ("testSharedScreenRecordingSource", testSharedScreenRecordingSource),
+        ("testPermissionHelperLocatorAndPlacement", testPermissionHelperLocatorAndPlacement),
+        ("testPermissionHelperTrackerPhases", testPermissionHelperTrackerPhases),
+        ("testPermissionHelperCardAndController", testPermissionHelperCardAndController),
+        ("testDeveloperPermissionsTools", testDeveloperPermissionsTools),
+        ("testColorRolesAndMotion", testColorRolesAndMotion),
+        ("testDialogsShareLayoutAndCopy", testDialogsShareLayoutAndCopy)
     ]
 
     static func listSuites() {

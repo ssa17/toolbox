@@ -373,11 +373,11 @@ struct ImageCompressorPopoverView: View {
                             ForEach(Array(result.badges.prefix(4).enumerated()), id: \.offset) { _, badge in
                                 Text(badge.label)
                                     .toolboxFont(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(badge.isWarning ? .orange : .teal)
+                                    .foregroundStyle(badge.isWarning ? .toolboxWarning : .teal)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1.5)
                                     .background(
-                                        (badge.isWarning ? Color.orange : Color.teal).opacity(0.14),
+                                        (badge.isWarning ? Color.toolboxWarning : Color.teal).opacity(0.14),
                                         in: Capsule()
                                     )
                                     .help(badge.tooltip)
@@ -445,7 +445,7 @@ struct ImageCompressorPopoverView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 9)
                 .strokeBorder(
-                    item.state.isTerminalError ? Color.orange.opacity(0.45) : Color.primary.opacity(0.09),
+                    item.state.isTerminalError ? Color.toolboxWarning.opacity(0.45) : Color.primary.opacity(0.09),
                     lineWidth: 0.75
                 )
         )
@@ -498,7 +498,7 @@ struct ImageCompressorPopoverView: View {
         case .error(let msg):
             Text(msg)
                 .toolboxFont(.caption2)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.toolboxWarning)
                 .lineLimit(2)
         case .cancelled:
             Text("\(beforeStr) · Cancelled")
@@ -659,7 +659,7 @@ struct ImageCompressorPopoverView: View {
             }
 
             if let warning = compressionWarning {
-                let tint = warning.severe ? Color.red : Color.orange
+                let tint = warning.severe ? Color.red : Color.toolboxWarning
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .toolboxFont(.caption2.weight(.semibold))

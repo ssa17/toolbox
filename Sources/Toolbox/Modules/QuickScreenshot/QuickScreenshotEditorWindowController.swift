@@ -324,7 +324,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             HUDToast.shared.show(
                 title: "Save failed: \(err.localizedDescription)",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
         }
     }
@@ -369,7 +369,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                 HUDToast.shared.show(
                     title: "Save failed: \(error.localizedDescription)",
                     symbol: "exclamationmark.triangle.fill",
-                    tint: .orange
+                    tint: .toolboxWarning
                 )
             }
         }
@@ -479,7 +479,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
             HUDToast.shared.show(
                 title: "Save failed: \(err.localizedDescription)",
                 symbol: "exclamationmark.triangle.fill",
-                tint: .orange
+                tint: .toolboxWarning
             )
         }
     }
@@ -533,7 +533,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                         HUDToast.shared.show(
                             title: "Found \(addedCount) sensitive item\(addedCount == 1 ? "" : "s") to review",
                             symbol: "eye.slash.fill",
-                            tint: .orange
+                            tint: .toolboxWarning
                         )
                     }
                 }
@@ -568,7 +568,7 @@ final class QuickScreenshotEditorWindowController: NSObject, NSWindowDelegate {
                     HUDToast.shared.show(
                         title: "No text found in screenshot",
                         symbol: "text.viewfinder",
-                        tint: .orange
+                        tint: .toolboxWarning
                     )
                     return
                 }

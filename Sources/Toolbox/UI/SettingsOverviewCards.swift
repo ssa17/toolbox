@@ -416,7 +416,7 @@ struct ToolboxCardQuickRow<Trailing: View, Revealed: View>: View {
         case .normal: return .secondary
         case .muted: return Color.secondary.opacity(0.72)
         case .attention: return ToolboxTheme.readableAccentText(for: accentColor)
-        case .permission: return ToolboxTheme.readableAccentText(for: .orange)
+        case .permission: return ToolboxTheme.readableAccentText(for: .toolboxPermission)
         }
     }
 

@@ -32,6 +32,7 @@ enum ToolboxTheme {
         case .mint:   return Color(red: 0.38, green: 0.90, blue: 0.82)
         case .teal:   return Color(red: 0.34, green: 0.84, blue: 0.86)
         case .green:  return Color(red: 0.32, green: 0.86, blue: 0.48)
+        case .yellow: return Color(red: 1.0, green: 0.84, blue: 0.34)
         default:      return color
         }
     }

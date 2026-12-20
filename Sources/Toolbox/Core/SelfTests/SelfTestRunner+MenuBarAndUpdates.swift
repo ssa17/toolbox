@@ -482,7 +482,7 @@ extension SelfTestRunner {
             sizeBytes: 2_500_000,
             notes: "<p><b>New Update</b></p>"
         )
-        expect(dialog.currentTitleForTesting == "Toolbox v1.1 Available", "Custom update dialog title mismatch")
+        expect(dialog.currentTitleForTesting == "Toolbox v1.1 is available", "Custom update dialog title mismatch")
         expect(dialog.currentSubtitleForTesting.contains("v1.0"), "Custom update dialog subtitle must include current version")
         expect(!dialog.window.isVisible, "populatePreviewAvailable must stay offscreen during headless testing")
 

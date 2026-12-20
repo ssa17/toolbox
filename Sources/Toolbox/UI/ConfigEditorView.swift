@@ -207,7 +207,7 @@ struct ConfigEditorView: View {
                             VStack(spacing: 10) {
                                 Image(systemName: "exclamationmark.triangle")
                                     .toolboxFont(.title2)
-                                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxWarning))
                                 Text("JSON has syntax errors. Switch to Raw JSON to fix them.")
                                     .toolboxFont(.callout)
                                     .foregroundStyle(.secondary)
@@ -278,7 +278,7 @@ struct ConfigEditorView: View {
                         .toolboxFont(.title3.bold())
                         .lineLimit(1)
                     if editorState.hasUnsavedChanges {
-                        StatusBadge(text: "Unsaved changes", color: .orange)
+                        StatusBadge(text: "Unsaved changes", color: .toolboxWarning)
                     } else {
                         StatusBadge(text: "Synced", color: .green)
                     }

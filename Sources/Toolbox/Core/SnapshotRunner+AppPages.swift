@@ -28,8 +28,8 @@ extension SnapshotRunner {
             to: outURL.appendingPathComponent("support.png")
         )
         saveViewSnapshot(
-            SupporterUnlockSheet(onCustomize: {}, onDismiss: {}),
-            size: NSSize(width: 488, height: 560),
+            ToolboxDialogSnapshotFrame { SupporterUnlockSheet(onCustomize: {}, onDismiss: {}) },
+            size: NSSize(width: 520, height: 520),
             to: outURL.appendingPathComponent("supporter_unlock_sheet.png")
         )
 

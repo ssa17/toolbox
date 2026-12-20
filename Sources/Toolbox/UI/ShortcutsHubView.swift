@@ -160,7 +160,7 @@ struct ShortcutsHubView: View {
     ) -> some View {
         let conflictCount = conflicts.count
 
-        return SectionCard(accentTint: conflictCount > 0 ? .orange : .indigo) {
+        return SectionCard(accentTint: conflictCount > 0 ? .toolboxWarning : .indigo) {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 11)
@@ -196,7 +196,7 @@ struct ShortcutsHubView: View {
                     } label: {
                         StatusBadge(
                             text: "\(conflictCount) Conflict\(conflictCount == 1 ? "" : "s")",
-                            color: .orange
+                            color: .toolboxWarning
                         )
                     }
                     .buttonStyle(.plain)
@@ -416,7 +416,7 @@ struct ShortcutsHubView: View {
             } else {
                 Text(sysConflict != nil ? "\(shortcut.displayString): \(sysConflict!)" : "\(shortcut.displayString) is available")
                     .toolboxFont(.caption.weight(.medium))
-                    .foregroundStyle(sysConflict != nil ? ToolboxTheme.readableAccentText(for: .orange) : ToolboxTheme.readableAccentText(for: .green))
+                    .foregroundStyle(sysConflict != nil ? ToolboxTheme.readableAccentText(for: .toolboxWarning) : ToolboxTheme.readableAccentText(for: .green))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -574,9 +574,9 @@ struct ShortcutsHubView: View {
             ShortcutsHubKeyMap.keycap(
                 label: label,
                 weight: weight,
-                fill: Color.orange.opacity(0.10),
-                border: Color.orange.opacity(0.45),
-                textColor: ToolboxTheme.readableAccentText(for: .orange)
+                fill: Color.toolboxWarning.opacity(0.10),
+                border: Color.toolboxWarning.opacity(0.45),
+                textColor: ToolboxTheme.readableAccentText(for: .toolboxWarning)
             )
             .help("System Reserved: \(systemDesc) (\(spec.displayString))")
         } else {
@@ -654,8 +654,8 @@ struct ShortcutsHubView: View {
         let status = module.statusText(in: cfg, accessibilityGranted: permissions.isAccessibilityGranted)
         let badgeColor: Color = {
             if !isEnabled { return .secondary }
-            if !cfg.general.appEnabled { return .orange }
-            if module.requiresAccessibility && !permissions.isAccessibilityGranted { return .orange }
+            if !cfg.general.appEnabled { return .toolboxWarning }
+            if module.requiresAccessibility && !permissions.isAccessibilityGranted { return .toolboxPermission }
             return .green
         }()
 

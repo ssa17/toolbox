@@ -474,7 +474,7 @@ struct ShortcutConflictStatusView: View {
             HStack(alignment: .center, spacing: 8) {
                 Label(issue.message, systemImage: "exclamationmark.triangle.fill")
                     .toolboxFont(.caption)
-                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxWarning))
                     .fixedSize(horizontal: false, vertical: true)
 
                 if Self.offersAssignHere(
@@ -498,10 +498,10 @@ struct ShortcutConflictStatusView: View {
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+            .background(Color.toolboxWarning.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
             .overlay(
                 RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(Color.orange.opacity(0.26), lineWidth: 0.75)
+                    .strokeBorder(Color.toolboxWarning.opacity(0.26), lineWidth: 0.75)
             )
         }
     }

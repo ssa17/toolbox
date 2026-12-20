@@ -4,15 +4,6 @@ import SwiftUI
 // behind a summary row (App icon colorways, Displayed features). One owner for the
 // open/close choreography so every disclosure on the page moves the same way.
 
-/// Shared motion switches.
-enum ToolboxMotion {
-    /// True for `--self-test` and `--snapshot-ui` runs: these check or capture a page
-    /// right after a change, so page-level motion (switch transitions, intro cascades)
-    /// is skipped and every view lands in its final state at once.
-    static let isAutomatedRun = CommandLine.arguments.contains("--self-test")
-        || CommandLine.arguments.contains("--snapshot-ui")
-}
-
 /// Open/closed state plus a second, slightly later "content revealed" flag that
 /// drives the staggered cascade of the items inside.
 @MainActor

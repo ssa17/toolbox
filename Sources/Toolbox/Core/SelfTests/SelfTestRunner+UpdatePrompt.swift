@@ -257,7 +257,7 @@ extension SelfTestRunner {
             dialog.populatePreviewAvailable(version: "1.6.9", currentVersion: "1.6.8", sizeBytes: 1_000_000, notes: "Notes")
             var cancels = 0
             dialog.showVerifyingLatestRelease { cancels += 1 }
-            expectEqual(dialog.currentPrimaryTitleForTesting, "Checking for Newer Version…", "Verifying state primary title mismatch")
+            expectEqual(dialog.currentPrimaryTitleForTesting, "Checking for a newer version…", "Verifying state primary title mismatch")
             expectEqual(dialog.currentSecondaryTitleForTesting, "Cancel", "Verifying state must offer Cancel")
             dialog.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: dialog.window))
             expectEqual(cancels, 1, "Closing the dialog while verifying must cancel the pending install")
@@ -290,7 +290,7 @@ extension SelfTestRunner {
         expect(!UpdatePromptRevalidator.isPreapproved("1.6.10", by: approval, now: now.addingTimeInterval(121)), "An expired approval must ask")
         expect(!UpdatePromptRevalidator.isPreapproved("1.6.10", by: nil, now: now), "Without an approval the prompt must ask")
 
-        // "Update & Relaunch" is the only confirmation: the ready step installs straight away.
+        // "Update and relaunch" is the only confirmation: the ready step installs straight away.
         let manager = UpdateManager.shared
         manager.resetInstallConfirmation()
         manager.noteUpdatePromptChoice(.install)

@@ -283,21 +283,6 @@ struct SettingsView: View {
             .onChange(of: navState.pendingSettingsAnchor) { _, _ in
                 handlePendingSettingsAnchor(scrollProxy: scrollProxy)
             }
-            .sheet(isPresented: $developerMode.isPinPromptPresented) {
-                DeveloperPinPromptView(
-                    onUnlocked: {
-                        HUDToast.shared.show(
-                            title: "Developer Tools unlocked",
-                            symbol: "wrench.and.screwdriver.fill",
-                            tint: .purple
-                        )
-                        MainWindowController.shared.show(destination: .developer(.updates))
-                    },
-                    onCancel: {
-                        developerMode.dismissPinPrompt()
-                    }
-                )
-            }
         }
     }
 
@@ -662,7 +647,7 @@ struct SettingsView: View {
                                 .toolboxFont(.callout.weight(.semibold))
                             StatusBadge(
                                 text: "\(visibleModules.count) of \(orderedModules.count) shown",
-                                color: visibleModules.isEmpty ? .orange : .blue
+                                color: visibleModules.isEmpty ? .toolboxWarning : .blue
                             )
                         }
                         Text("Pick and order the rows in the menu.")

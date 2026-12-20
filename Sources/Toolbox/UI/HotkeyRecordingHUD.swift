@@ -267,7 +267,7 @@ struct HotkeyRecordingHUDView: View {
             return Color.green.opacity(0.75)
         }
         if isRejected {
-            return Color.orange.opacity(0.78)
+            return Color.toolboxWarning.opacity(0.78)
         }
         return Color.white.opacity(0.16)
     }
@@ -380,7 +380,7 @@ struct HotkeyRecordingHUDView: View {
                 // longest prompts (several owners, or Window Switcher's refusal).
                 Label(message, systemImage: isConflictHint ? "exclamationmark.triangle.fill" : "info.circle.fill")
                     .toolboxFont(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .orange))
+                    .foregroundStyle(ToolboxTheme.readableAccentText(for: .toolboxWarning))
                     .lineLimit(3)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 283)

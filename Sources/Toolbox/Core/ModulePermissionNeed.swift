@@ -65,6 +65,36 @@ extension PermissionsManager {
         }
     }
 
+    /// The real macOS grant, ignoring any Developer Tools override.
+    func actualGrant(_ kind: ModulePermissionNeed.Kind) -> Bool {
+        switch kind {
+        case .accessibility: return actualAccessibilityGranted
+        case .screenRecording: return lastActualScreenRecordingGranted
+        case .inputMonitoring: return actualInputMonitoringGranted
+        }
+    }
+
+    /// Developer Tools override of the grant the UI shows (nil = live).
+    func simulatedGrant(_ kind: ModulePermissionNeed.Kind) -> Bool? {
+        switch kind {
+        case .accessibility: return simulatedAccessibilityGranted
+        case .screenRecording: return simulatedScreenRecordingGranted
+        case .inputMonitoring: return simulatedInputMonitoringGranted
+        }
+    }
+
+    func setSimulatedGrant(_ kind: ModulePermissionNeed.Kind, _ simulated: Bool?) {
+        switch kind {
+        case .accessibility: setSimulatedAccessibilityGranted(simulated)
+        case .screenRecording: setSimulatedScreenRecordingGranted(simulated)
+        case .inputMonitoring: setSimulatedInputMonitoringGranted(simulated)
+        }
+    }
+
+    var hasSimulatedGrant: Bool {
+        ModulePermissionNeed.Kind.allCases.contains { simulatedGrant($0) != nil }
+    }
+
     /// Whether "Not working?" should offer Reset for `kind` (ad-hoc builds, or a grant that
     /// didn't take).
     func canResetPermission(_ kind: ModulePermissionNeed.Kind) -> Bool {
@@ -139,8 +169,9 @@ extension ToolboxModule {
         missingPermissionNeeds(in: config).contains { $0.importance == .required }
     }
 
-    /// Orange status badge/dot: an enabled module while Toolbox is paused or a required
-    /// permission is missing. Optional permissions never turn it orange.
+    /// Status badge/dot needs attention: an enabled module while Toolbox is paused or a
+    /// required permission is missing (`attentionTint` picks the colour). Optional
+    /// permissions never flag it.
     func needsAttention(in config: ToolboxConfig) -> Bool {
         guard isEnabled(in: config) else { return false }
         return !config.general.appEnabled || isMissingRequiredPermission(in: config)

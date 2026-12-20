@@ -381,17 +381,17 @@ struct QuickScreenshotEditorView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "eye.slash.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.toolboxWarning)
                         .toolboxFont(.caption.weight(.semibold))
                     Text("Auto-Redact Review")
                         .toolboxFont(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text("\(session.reviewItems.count)")
                         .toolboxFont(.caption2.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.toolboxWarning)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.16), in: Capsule())
+                        .background(Color.toolboxWarning.opacity(0.16), in: Capsule())
                 }
 
                 HStack(spacing: 4) {
@@ -445,11 +445,11 @@ struct QuickScreenshotEditorView: View {
                                 HStack(spacing: 8) {
                                     ZStack {
                                         Circle()
-                                            .fill(Color.orange.opacity(0.15))
+                                            .fill(Color.toolboxWarning.opacity(0.15))
                                             .frame(width: 24, height: 24)
                                         Image(systemName: item.category.symbolName)
                                             .toolboxFont(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(.orange)
+                                            .foregroundStyle(Color.toolboxWarning)
                                     }
 
                                     VStack(alignment: .leading, spacing: 2) {

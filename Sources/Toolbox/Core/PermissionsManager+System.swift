@@ -20,6 +20,10 @@ extension PermissionsManager {
                 }
             }
         }
+        // Every privacy pane Toolbox opens gets the drag card, whichever button opened it.
+        if let kind = PermissionHelperRoute.kind(forSettingsURL: primaryURL) {
+            PermissionHelperPanelController.shared.show(kind)
+        }
     }
 
     /// Detects whether macOS is currently displaying a TCC permission prompt window

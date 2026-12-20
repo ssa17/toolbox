@@ -737,6 +737,7 @@ final class PermissionsManager: ObservableObject {
                     self.inputMonitoringPromptTimer = nil
                     self.isInputMonitoringRequestInFlight = false
                     guard !self.actualInputMonitoringGranted else { return }
+                    PermissionHelperPanelController.shared.show(.inputMonitoring) // macOS prompt may have opened the pane
 
                     for delay in [0.55, 1.10] {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -879,6 +880,7 @@ final class PermissionsManager: ObservableObject {
                     self.promptMonitorTimer = nil
                     self.isRequestInFlight = false
                     guard !self.actualAccessibilityGranted else { return }
+                    PermissionHelperPanelController.shared.show(.accessibility) // macOS prompt may have opened the pane
 
                     // When the user clicks "Open System Settings" on universalAccessAuthWarn while System Settings
                     // is cold-launching, macOS briefly re-activates Toolbox before System Settings creates its window,

@@ -84,7 +84,7 @@ struct DeveloperScreenOCRView: View {
                     HStack(spacing: 8) {
                         StatusBadge(
                             text: module.screenRecordingGranted ? "Granted" : "Not Granted",
-                            color: module.screenRecordingGranted ? .green : .orange
+                            color: module.screenRecordingGranted ? .green : .toolboxPermission
                         )
                         Button("Request Access") { module.requestScreenAccess() }
                             .buttonStyle(.bordered)
@@ -364,7 +364,7 @@ struct DeveloperScreenOCRView: View {
                         HStack(spacing: 8) {
                             StatusBadge(
                                 text: check.isEmpty ? "No Output" : "Pipeline OK",
-                                color: check.isEmpty ? .orange : .green
+                                color: check.isEmpty ? .toolboxWarning : .green
                             )
                             Text("\(check.lineCount) line(s) · \(check.qrPayloads.count) QR payload(s) · \(check.recognitionDurationMs) ms")
                                 .toolboxFont(.caption)

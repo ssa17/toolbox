@@ -1140,7 +1140,7 @@ struct MenuBarPopoverView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "hand.raised.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.toolboxPermission)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Enable Accessibility")
                                 .toolboxFont(.caption.weight(.semibold))
@@ -1347,7 +1347,7 @@ struct MenuBarPopoverView: View {
                                         ? "lock.fill"
                                         : "dot.radiowaves.left.and.right")
                                         .toolboxFont(.caption.weight(.semibold))
-                                        .foregroundStyle(callControls.isBluetoothMicBypassed ? .orange : .blue)
+                                        .foregroundStyle(callControls.isBluetoothMicBypassed ? Color.toolboxWarning : .blue)
                                     Text(callControls.isBluetoothMicBypassed
                                         ? "Back to Stereo"
                                         : "Use Headset Mic")
@@ -1381,7 +1381,7 @@ struct MenuBarPopoverView: View {
                             HStack(spacing: 5) {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .toolboxFont(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.toolboxWarning)
                                 Text("\(pinnedApp) is using the headset mic")
                                     .toolboxFont(.system(size: 10))
                                     .foregroundStyle(.secondary)
@@ -1677,7 +1677,7 @@ struct MenuBarPopoverView: View {
                             Circle()
                                 .fill(
                                     !isEnabled ? Color.secondary.opacity(0.45) :
-                                    needsAttention ? Color.orange :
+                                    needsAttention ? Color.toolboxPermission :
                                     !isAppEnabled ? Color.secondary.opacity(0.6) :
                                     !module.supportsEnableToggle ? (module.isRunning ? Color.green : Color.blue.opacity(0.85)) :
                                     Color.green
@@ -1686,7 +1686,7 @@ struct MenuBarPopoverView: View {
                             Text(status)
                                 .toolboxFont(.caption2)
                                 .foregroundStyle(
-                                    needsAttention ? Color.orange :
+                                    needsAttention ? Color.toolboxPermission :
                                     (isEnabled && isAppEnabled) ? Color.secondary : Color.secondary.opacity(0.75)
                                 )
                                 .lineLimit(1)

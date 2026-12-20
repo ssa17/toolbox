@@ -46,6 +46,7 @@ enum SnapshotRunner {
         snapshotWindowSwitcherPanels(outURL: outURL)
         snapshotWindowSnapperOverlays(outURL: outURL)
         snapshotAppPages(outURL: outURL)
+        snapshotPermissionHelper(outURL: outURL)
         snapshotPortKillerPopover(outURL: outURL)
         snapshotPausedState(outURL: outURL, navDashboard: navDashboard)
         snapshotDeveloperPages(outURL: outURL)

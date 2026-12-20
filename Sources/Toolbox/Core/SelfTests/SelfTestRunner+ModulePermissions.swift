@@ -134,6 +134,7 @@ extension SelfTestRunner {
             module.needs = [axRequired]
             let config = ToolboxConfig()
             expect(module.needsAttention(in: config), "A missing required need turns the badge orange")
+            expectEqual(module.attentionTint(in: config), Color.toolboxPermission, "A missing permission is permission orange")
             module.enabled = false
             expect(!module.needsAttention(in: config), "Disabled modules never need attention")
         }
@@ -142,7 +143,9 @@ extension SelfTestRunner {
             module.granted = Set(ModulePermissionNeed.Kind.allCases)
             var paused = ToolboxConfig()
             paused.general.appEnabled = false
-            expect(module.needsAttention(in: paused), "Paused Toolbox turns enabled modules orange")
+            expect(module.needsAttention(in: paused), "Paused Toolbox needs attention")
+            expectEqual(module.attentionTint(in: paused), Color.toolboxWarning, "Paused is a warning, not a permission")
+            expectEqual(module.attentionTint(in: ToolboxConfig()), nil, "Nothing to flag, no tint")
             expect(!ModulePermissionBanner.isVisible(for: module, in: ToolboxConfig()), "Granted modules show no banner")
         }
         do {

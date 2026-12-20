@@ -1120,7 +1120,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         let imagePNGData: Data?
         if entry.kind == .image, let metadata = entry.image {
             guard let data = try? Data(contentsOf: imageStore.fullImageURL(for: metadata)) else {
-                HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .orange)
+                HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .toolboxWarning)
                 return
             }
             imagePNGData = data
@@ -1157,7 +1157,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         }
 
         guard PermissionsManager.isProcessTrusted() else {
-            HUDToast.shared.show(title: "Copied (grant Accessibility for auto-paste)", symbol: "doc.on.clipboard", tint: .orange)
+            HUDToast.shared.show(title: "Copied (grant Accessibility for auto-paste)", symbol: "doc.on.clipboard", tint: .toolboxPermission)
             return
         }
 
@@ -1178,7 +1178,7 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         guard let metadata = entry.image else { return }
         let sourceURL = imageStore.fullImageURL(for: metadata)
         guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .orange)
+            HUDToast.shared.show(title: "Image file is missing", symbol: "exclamationmark.triangle", tint: .toolboxWarning)
             return
         }
 
