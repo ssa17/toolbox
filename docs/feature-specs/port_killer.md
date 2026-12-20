@@ -25,7 +25,7 @@ Developers constantly hit `EADDRINUSE` when a dev server (`Vite`, `Next.js`, `No
 ### Module Metadata
 - `id`: `"port_killer"`
 - `name`: `"Port Killer"`
-- `tagline`: `"Inspect active listening TCP ports and kill stuck dev servers in one click."`
+- `tagline`: `"See which ports are busy and stop stuck servers."`
 - `symbolName`: `"network"`
 - `accentColor`: `Color.indigo`
 - `category`: `.developer`
