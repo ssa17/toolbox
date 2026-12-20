@@ -102,7 +102,7 @@ Replace `AccessibilityOnboardingModalView` with a short stepped setup sheet:
 - Snapshots (`SnapshotRunner+PermissionHelper.swift`): card for Accessibility, Input Monitoring, and granted. Overlay frame and onboarding steps come with Phases 2 and 3.
 
 ### Manual verification (must be done on a real Mac)
-1. `tccutil reset Accessibility <bundle id>` (or use **Reset & Regrant**), then open from the Dashboard banner. The card appears under the list, the guide loops, dragging the icon adds Toolbox, and the card turns into a check and closes.
+1. `tccutil reset Accessibility <bundle id>` (or use **Reset & Regrant**), then open from the Dashboard banner. The card appears under the list, dragging the icon adds Toolbox, and the card turns into a check and closes. (The looping guide overlay arrives with Phase 2.)
 2. Find out **whether dropping the app also turns its switch on** on this macOS version. OpenBot's copy still says "Turn on the switch next to OpenBot", which suggests it may not always. Adjust the copy to match.
 3. Repeat for Input Monitoring and Screen Recording, and measure the Input Monitoring list top offset.
 4. Move or resize System Settings: the card follows (and the guide, once Phase 2 is built). Switch the pane: the card closes. Quit Settings: the card closes at once. Open a pane and never bring Settings forward: the card gives up after 6 s.
