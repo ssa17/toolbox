@@ -3,21 +3,29 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.6.17</title>
-            <pubDate>Sat, 19 Dec 2026 12:21:10 +0000</pubDate>
-            <sparkle:version>1.6.17</sparkle:version>
-            <sparkle:shortVersionString>1.6.17</sparkle:shortVersionString>
+            <title>1.6.18</title>
+            <pubDate>Sun, 20 Dec 2026 12:18:44 +0000</pubDate>
+            <sparkle:version>1.6.18</sparkle:version>
+            <sparkle:shortVersionString>1.6.18</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
+### Added
+- **App icon & menu bar**: Fused Gear brand icon with TOYO Red for everyone; Supporters unlock 12 colorways, Red/Muted/Gold spanner inlays, and Auto Light/Dark matching in Settings → Appearance, plus a Gear & Spanner or Spanner-only status bar icon under Settings → Status Bar Menu
+- **Support**: a Supporter unlock sheet explains the perks and offers a shortcut to customize the app icon
+
+### Changed
+- **Feature settings pages**: calmer, tabbed settings across Call Controls, Hyper Key, Image Studio, Quick Screenshot, Port Killer, Custom Commands, Keep Awake, Window Switcher, Finder Enhancer, Scroll Direction, Dock Click to Minimize, Screen OCR, and Keyboard Lock, with shortcuts and key actions up front and advanced options under Fine-tuning
+- **Feature pages**: macOS permission requests now live in one place at the top, errors and paused states use calm notices, and controls include explanatory tooltips plus a shorter dismissible Hyper Key tip
+- **Keyboard Shortcuts**: shortcut fields use the key-cap recorder with a floating recording HUD, shortcut displays match that style, and reusing a combo another shortcut or macOS already owns asks first
+- **Branding**: Dashboard header, menu bar popover, update dialog, and DMG artwork now match the new icon; Supporters show the gold spanner inlay instead of the old Dock heart badge
+- **Smaller changes**: Hyper Key asks before resetting an allowed permission, Image Studio's default target size is 500 KB to match its Hard preset, app pickers only show apps that can be added, and permission, shortcut, and Keep Awake wording is plainer
+
 ### Fixed
-- **Dashboard**: it now comes forward only when you open it. Closing or minimizing Image Studio, the Screenshot Editor, the update dialog, or Clipboard's **Save As…** no longer brings it forward, and you return to the app you were in
-- **Dock Minimize & Window Snapper**: hiding an app, a display disconnecting, or restoring a workspace no longer pulls up the Dashboard
-- **Permissions**: granting a permission from a shortcut or the menu bar confirms with a toast instead of opening the Dashboard
-- **Dock icon**: with **Open Dashboard on Dock click** off, clicking it brings back your open tool window
+- **Shortcut recording**: pressing ⌃⌥⌘⌫ now explains that macOS reserves it for Universal Control instead of doing nothing
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.17/Toolbox-1.6.17.zip" length="11140965" type="application/octet-stream" sparkle:edSignature="zMay9MRRfQ9QwaTkAPT5vGloK7DeshknO3cBcuK28g46x2b0qrQ3D/Wcy2/+sdZ3ETMjlEqQB78IIklVlX94Cg=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.6.18/Toolbox-1.6.18.zip" length="12391977" type="application/octet-stream" sparkle:edSignature="8zulOfU8zDhJ7T56PgYnHv/yKQpvrrVBYT1CcroY+BImua+g+q45qAYTr0HTnAhnqhffdxTSMxO5Yx22I4GhDQ=="/>
         </item>
     </channel>
 </rss>
