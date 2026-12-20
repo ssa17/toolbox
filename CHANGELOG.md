@@ -10,6 +10,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 ## [Unreleased]
 
 ### Changed
+- **Custom Commands**: calmer settings page: compact shortcut keys in each row, an Add menu with templates, the app picker for Open app, last output folded away with its status, and the menu bar option in Fine-tuning
 - **Settings**: app pickers only offer apps that can be added, and permission toasts, shortcut hints and the Keep Awake timer use plainer wording
 - **Keep Awake**: simpler settings page: one Keep Awake button with its length up top, After every wake and a Method switch below, shortcut in its own section, timing details folded into Fine-tuning
 - **Window Switcher**: calmer settings page: trigger and Preview up top, the quick keys shown as key caps, four plain window filters, and excluded apps folded away with a count
