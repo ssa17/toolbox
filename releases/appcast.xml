@@ -3,28 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.7.0</title>
-            <pubDate>Sun, 20 Dec 2026 22:38:55 +0000</pubDate>
-            <sparkle:version>1.7.0</sparkle:version>
-            <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+            <title>1.7.1</title>
+            <pubDate>Mon, 21 Dec 2026 09:45:10 +0000</pubDate>
+            <sparkle:version>1.7.1</sparkle:version>
+            <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
-### Added
-- **Permissions**: when System Settings opens on Accessibility, Input Monitoring, or Screen Recording, a small drag card appears under the app list to drag Toolbox in, and it shows a check once the permission is on
-
-### Changed
-- **Settings**: App icon and menu bar icon share Appearance with visual pickers; Displayed features folds behind an Edit button; Dock options sit under Show in Dock; permissions are slim rows; and a new collapsible Toasts section offers style cards, position and fallback choices, a current-style preview, and cascading reveal
-- **Toasts**: Island is the default style with smooth notch and hover-card morphs, non-Island toasts open and close through a circle, and Rim light, Rim pulse, and Rim sweep are offered in Settings. Warnings and long messages stay up longer, and missing-permission toasts get a Turn on button and wait while you hover
-- **Displays**: an **All displays** switch (on by default) mirrors toasts across every connected screen, and displays without a notch can hang the Island from the top, float it under the menu bar, or use Glass
-- **Dashboard, Support, and navigation**: permission banners use slim rows, module cards cascade in, Support gets a fanned icon preview and perks panel, and pages fade in when switched
-- **Dialogs and colors**: first-run Accessibility, supporter thank-you, and update dialogs share one layout and entrance; orange now only marks missing permissions while warnings are yellow
-
 ### Fixed
-- **Performance**: Settings and Dashboard open faster, and animations no longer stutter once a second while permissions are checked
+- **Call Controls**: Microsoft Teams mic and video shortcuts work reliably, and the floating pill's mic indicator stays in sync with Teams
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.0/Toolbox-1.7.0.zip" length="13014372" type="application/octet-stream" sparkle:edSignature="jfsFFpYskg0uaav7r+OSqUvUTkuQQuKVGHs4PNqlI7CbKxp2V5tammEaGSpmV1mY+1e1qE4mIsnJmHdPH9RYDA=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.1/Toolbox-1.7.1.zip" length="13019687" type="application/octet-stream" sparkle:edSignature="x4YiDEOeFW31VYZy/gpT3BJH4OTzMSEEviAXNmJowlDpoow/NEb5PRGNBccgd5Hl4ySicX+ZIDKQjIuQJWHKBw=="/>
         </item>
     </channel>
 </rss>

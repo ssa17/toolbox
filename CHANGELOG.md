@@ -9,8 +9,10 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-21
+
 ### Fixed
-- **Call Controls**: Microsoft Teams (new desktop app) mic and video controls now work more reliably, and the floating pill's mic state stays in sync with Teams
+- **Call Controls**: Microsoft Teams mic and video shortcuts work reliably, and the floating pill's mic indicator stays in sync with Teams
 
 ## [1.7.0] - 2026-12-20
 
