@@ -235,6 +235,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     @Published private(set) var devices: [AudioDeviceInfo] = []
     @Published private(set) var hardwareInputMuted: Bool = false
     @Published private(set) var callAppMutedState: Bool? = nil
+    @Published private(set) var callAppVideoState: Bool? = nil
     @Published private(set) var isInputMuted: Bool = false
     @Published private(set) var isTypingMuted: Bool = false
     @Published private(set) var isMicStreamActive: Bool = false
@@ -277,6 +278,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     private var callAppPollTimer: Timer?
     private let callAppInspectionQueue = DispatchQueue(label: "app.toolbox.call-app-ax-poll", qos: .utility)
     private var lastCallRelayUptime: TimeInterval = 0
+    private var lastVideoRelayUptime: TimeInterval = 0
     private var consecutiveNilCallAppPolls: Int = 0
     /// The app whose call controls opened the current call session; only it can keep the session
     /// alive on controls alone (see `CallSessionEvidence`).
@@ -338,7 +340,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             self.handleBluetoothMicLockThrottled(for: device, resumeAt: resumeAt)
         }
 
-        callRemapper.onRemapTriggered = { [weak self] action, mapping, targetShortcut, deliveredToCallApp, preRelayAppMuted, targetPID in
+        callRemapper.onRemapTriggered = { [weak self] action, mapping, targetShortcut, deliveredToCallApp, preRelayAppMuted, preRelayAppVideoOn, targetPID in
             Task { @MainActor in
                 self?.handleCallShortcutRelayed(
                     action: action,
@@ -346,6 +348,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     targetShortcut: targetShortcut,
                     deliveredToCallApp: deliveredToCallApp,
                     preRelayAppMuted: preRelayAppMuted,
+                    preRelayAppVideoOn: preRelayAppVideoOn,
                     targetPID: targetPID
                 )
             }
@@ -514,6 +517,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         stopCallAppPollTimer()
 
         callAppMutedState = nil
+        callAppVideoState = nil
+        lastVideoRelayUptime = 0
         hasActiveCallAppSession = false
         callAppSessionOwnerPID = nil
         callAppSessionOwnerMediaUptime = nil
@@ -1413,7 +1418,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             inputDeviceName: inputName,
             hasInputDevice: defaultInputDevice != nil,
             showVideoStatus: config.showVideoInFloatingIndicator,
-            isCameraActive: isCameraActive,
+            isCameraActive: callAppVideoState ?? isCameraActive,
             cameraDeviceName: activeCameraName,
             hasCameraDevice: hasCameraDevice,
             canToggleVideo: canToggleVideo,
@@ -1515,6 +1520,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         refreshPinnedBluetoothMicApps()
         if !active && !isCameraActive && !hasActiveCallAppSession {
             if callAppMutedState != nil { callAppMutedState = nil }
+            if callAppVideoState != nil { callAppVideoState = nil }
+            lastVideoRelayUptime = 0
             hardwareMuteOwnedByToolbox = false
         }
         callRemapper.updateCallActivity(isCallOrMediaActive)
@@ -1534,6 +1541,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         activeCameraName = cam.activeCameraName
         if !isCameraActive && !isMicStreamActive && !hasActiveCallAppSession {
             if callAppMutedState != nil { callAppMutedState = nil }
+            if callAppVideoState != nil { callAppVideoState = nil }
+            lastVideoRelayUptime = 0
             hardwareMuteOwnedByToolbox = false
         }
         syncRemapperCallSession()
@@ -2242,6 +2251,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         targetShortcut: ShortcutSpec,
         deliveredToCallApp: Bool,
         preRelayAppMuted: Bool?,
+        preRelayAppVideoOn: Bool?,
         targetPID: pid_t?
     ) {
         if action == .mic {
@@ -2356,11 +2366,26 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             return
         }
 
-        let expectedCameraOn = !isCameraActive
+        let cachedVideoBefore = callAppVideoState
+        let now = ProcessInfo.processInfo.systemUptime
+        let expectedCameraOn = Self.planRelayedVideoState(
+            preRelayAppVideoOn: preRelayAppVideoOn,
+            cachedAppVideoOn: cachedVideoBefore,
+            lastVideoRelayUptime: lastVideoRelayUptime,
+            now: now,
+            hardwareCameraActive: isCameraActive
+        )
+        callAppVideoState = expectedCameraOn
+        lastVideoRelayUptime = now
+        syncFloatingIndicator()
         let stateTitle = expectedCameraOn ? "Camera On · \(mapping.appName)" : "Camera Off · \(mapping.appName)"
         let label = "\(stateTitle) (\(targetShortcut.displayString))"
         lastRelayedActionLabel = label
-        DeveloperEventLog.shared.record(.callControls, "Relayed Video shortcut", detail: label)
+        DeveloperEventLog.shared.record(
+            .callControls,
+            "Relayed Video shortcut",
+            detail: "\(label) · preAX=\(preRelayAppVideoOn.map { $0 ? "on" : "off" } ?? "unknown") cached=\(cachedVideoBefore.map { $0 ? "on" : "off" } ?? "unknown")"
+        )
         showToast(
             title: stateTitle,
             symbol: expectedCameraOn ? "video.fill" : "video.slash.fill",
@@ -2467,8 +2492,8 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             let micCaptures = CoreAudioController.activeInputProcessCaptures()
             // A live call (its own mic, camera, or a title-gated call) beats the owner's leftover
             // buttons, so a new Zoom call takes over from a Slack huddle that just ended.
-            var liveMatch: (candidate: CallAppPollCandidate, isMuted: Bool?)? = nil
-            var ownerMatch: (candidate: CallAppPollCandidate, isMuted: Bool?)? = nil
+            var liveMatch: (candidate: CallAppPollCandidate, isMuted: Bool?, isVideoOn: Bool?)? = nil
+            var ownerMatch: (candidate: CallAppPollCandidate, isMuted: Bool?, isVideoOn: Bool?)? = nil
             var ignored: CallAppPollCandidate? = nil
 
             for candidate in candidates {
@@ -2478,7 +2503,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                         continue
                     }
                 }
-                let inspected = CallShortcutRemapper.inspectCallAppState(
+                let inspected = CallShortcutRemapper.inspectCallAppStateAndVideo(
                     pid: candidate.pid,
                     requiredWindowTitleSubstring: candidate.requiredWindowTitleSubstring
                 )
@@ -2493,7 +2518,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     isCameraActive: cameraActive
                 )
                 if mayOpen {
-                    liveMatch = (candidate, inspected.isMuted)
+                    liveMatch = (candidate, inspected.isMuted, inspected.isVideoOn)
                     break
                 }
                 if ownerMatch == nil, CallSessionEvidence.ownerKeepsSession(
@@ -2502,7 +2527,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     reportsMicLive: inspected.isMuted == false,
                     secondsSinceOwnerMedia: secondsSinceOwnerMedia
                 ) {
-                    ownerMatch = (candidate, inspected.isMuted)
+                    ownerMatch = (candidate, inspected.isMuted, inspected.isVideoOn)
                     continue
                 }
                 if ignored == nil { ignored = candidate }
@@ -2531,7 +2556,11 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     }
                     if let observed = match.isMuted {
                         self.applyObservedCallAppMuteState(observed, appName: matched.appName)
-                    } else if sessionChanged {
+                    }
+                    if let observedVideo = match.isVideoOn {
+                        self.applyObservedCallAppVideoState(observedVideo, appName: matched.appName)
+                    }
+                    if sessionChanged && match.isMuted == nil && match.isVideoOn == nil {
                         self.syncFloatingIndicator()
                     }
                 } else {
@@ -2549,6 +2578,13 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         consecutiveNilCallAppPolls = 0
         let opened = !hasActiveCallAppSession
         let ownerChanged = callAppSessionOwnerPID != ownerPID
+        if ownerChanged && !Self.isWithinVideoRelaySettleWindow(
+            lastVideoRelayUptime: lastVideoRelayUptime,
+            now: ProcessInfo.processInfo.systemUptime
+        ) {
+            callAppVideoState = nil
+            lastVideoRelayUptime = 0
+        }
         hasActiveCallAppSession = true
         callAppSessionOwnerPID = ownerPID
         if ownerHasLiveMedia {
@@ -2638,9 +2674,13 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             callAppMutedState = nil
         }
         if !isMicStreamActive && !isCameraActive {
+            if callAppVideoState != nil { callAppVideoState = nil }
+            lastVideoRelayUptime = 0
             hardwareMuteOwnedByToolbox = false
         }
         if changed {
+            if callAppVideoState != nil { callAppVideoState = nil }
+            lastVideoRelayUptime = 0
             callRemapper.updateCallActivity(isCallOrMediaActive)
         }
         updateEffectiveMuteState()
@@ -2740,6 +2780,37 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         nextMuted && isCallOrMediaActive
     }
 
+    static let videoRelaySettleWindow: TimeInterval = 1.2
+
+    static func isWithinVideoRelaySettleWindow(
+        lastVideoRelayUptime: TimeInterval,
+        now: TimeInterval
+    ) -> Bool {
+        guard lastVideoRelayUptime > 0 else { return false }
+        let elapsed = now - lastVideoRelayUptime
+        return elapsed >= 0 && elapsed < videoRelaySettleWindow
+    }
+
+    static func planRelayedVideoState(
+        preRelayAppVideoOn: Bool?,
+        cachedAppVideoOn: Bool?,
+        lastVideoRelayUptime: TimeInterval,
+        now: TimeInterval,
+        hardwareCameraActive: Bool
+    ) -> Bool {
+        if let cached = cachedAppVideoOn,
+           isWithinVideoRelaySettleWindow(lastVideoRelayUptime: lastVideoRelayUptime, now: now) {
+            return !cached
+        }
+        if let preRelay = preRelayAppVideoOn {
+            return !preRelay
+        }
+        if let cached = cachedAppVideoOn {
+            return !cached
+        }
+        return !hardwareCameraActive
+    }
+
     static func planObservedCallMuteSync(
         observedMuted: Bool?,
         previousCallAppMuted: Bool?,
@@ -2819,6 +2890,29 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             return
         }
         updateEffectiveMuteState()
+    }
+
+    private func applyObservedCallAppVideoState(_ observedVideoOn: Bool?, appName: String?) {
+        guard isRunning, isCallOrMediaActive, developerSimulation == nil else {
+            return
+        }
+        guard let observedVideoOn else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !Self.isWithinVideoRelaySettleWindow(
+            lastVideoRelayUptime: lastVideoRelayUptime,
+            now: now
+        ) else {
+            return
+        }
+        if callAppVideoState != observedVideoOn {
+            callAppVideoState = observedVideoOn
+            DeveloperEventLog.shared.record(
+                .callControls,
+                observedVideoOn ? "Camera on in call app" : "Camera off in call app",
+                detail: appName ?? "Call app"
+            )
+        }
+        syncFloatingIndicator()
     }
 
     private func applyTypingMute(_ shouldMute: Bool) {

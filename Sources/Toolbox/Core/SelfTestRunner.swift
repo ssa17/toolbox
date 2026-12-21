@@ -63,6 +63,7 @@ enum SelfTestRunner {
         ("testCallControlsSessionEvidence", testCallControlsSessionEvidence),
         ("testCallControlsRoutingEvidence", testCallControlsRoutingEvidence),
         ("testCallControlsTeamsAndMicSync", testCallControlsTeamsAndMicSync),
+        ("testCallControlsVideoStateSync", testCallControlsVideoStateSync),
         ("testScreenOCRConfigAndLifecycle", testScreenOCRConfigAndLifecycle),
         ("testScreenOCREngineRecognition", testScreenOCREngineRecognition),
         ("testMultiScreenOnboardingClipboardScrollAndMicSync", testMultiScreenOnboardingClipboardScrollAndMicSync),

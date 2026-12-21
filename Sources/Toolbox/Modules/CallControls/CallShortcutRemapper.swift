@@ -114,7 +114,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
     /// Action, target app, its native shortcut, whether it was delivered, the app's mute state read
     /// just before relaying (`nil` if unknown), and the target's PID.
-    var onRemapTriggered: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?, pid_t?) -> Void)?
+    var onRemapTriggered: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?, Bool?, pid_t?) -> Void)?
     var onGlobalActionTriggered: (@Sendable (CallActionKind, Bool) -> Void)?
     var onNativeAppMicShortcutPressed: (@Sendable (CallAppShortcutMapping, pid_t) -> Void)?
     var onSimulatedActionTriggered: (@Sendable (CallActionKind, Bool) -> Void)?
@@ -1077,6 +1077,13 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     requiredWindowTitleSubstring: targetApp.requiredWindowTitleSubstring
                 )
             }()
+            let preRelayAppVideoOn: Bool? = {
+                guard action == .video, let pid = targetPID else { return nil }
+                return Self.inspectCallAppVideoState(
+                    pid: pid,
+                    requiredWindowTitleSubstring: targetApp.requiredWindowTitleSubstring
+                )
+            }()
 
             if let pid = targetPID {
                 if isBrowserTarget {
@@ -1090,7 +1097,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                         requiredTitleSubstring: targetApp.requiredWindowTitleSubstring
                     ) {
                         DispatchQueue.main.async {
-                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
+                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, preRelayAppVideoOn, targetPID)
                         }
                         return
                     }
@@ -1106,12 +1113,12 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     ) {
                     case .pressed:
                         DispatchQueue.main.async {
-                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
+                            callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, preRelayAppVideoOn, targetPID)
                         }
                         return
                     case .menuItemDisabled:
                         DispatchQueue.main.async {
-                            callback?(action, targetApp, targetShortcut, false, preRelayAppMuted, targetPID)
+                            callback?(action, targetApp, targetShortcut, false, preRelayAppMuted, preRelayAppVideoOn, targetPID)
                         }
                         return
                     case .notFound:
@@ -1138,6 +1145,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                             targetApp: targetApp,
                             targetShortcut: targetShortcut,
                             preRelayAppMuted: preRelayAppMuted,
+                            preRelayAppVideoOn: preRelayAppVideoOn,
                             callback: callback
                         )
                     }
@@ -1167,7 +1175,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 Self.postKeyCombo(keyCode: CGKeyCode(targetKeyCode), flags: targetFlags, targetPID: nil)
             }
             DispatchQueue.main.async {
-                callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
+                callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, preRelayAppVideoOn, targetPID)
             }
         }
     }
@@ -1183,7 +1191,8 @@ final class CallShortcutRemapper: @unchecked Sendable {
         targetApp: CallAppShortcutMapping,
         targetShortcut: ShortcutSpec,
         preRelayAppMuted: Bool?,
-        callback: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?, pid_t?) -> Void)?
+        preRelayAppVideoOn: Bool?,
+        callback: (@Sendable (CallActionKind, CallAppShortcutMapping, ShortcutSpec, Bool, Bool?, Bool?, pid_t?) -> Void)?
     ) {
         let isFrontmostNow = (NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID)
         if !isFrontmostNow && attemptsRemaining > 0 {
@@ -1199,6 +1208,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                         targetApp: targetApp,
                         targetShortcut: targetShortcut,
                         preRelayAppMuted: preRelayAppMuted,
+                        preRelayAppVideoOn: preRelayAppVideoOn,
                         callback: callback
                     )
                 }
@@ -1220,7 +1230,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
                         NSApp.yieldActivation(to: previousApp)
                         previousApp.activate()
                     }
-                    callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, targetPID)
+                    callback?(action, targetApp, targetShortcut, true, preRelayAppMuted, preRelayAppVideoOn, targetPID)
                 }
             }
         }
@@ -1502,36 +1512,104 @@ final class CallShortcutRemapper: @unchecked Sendable {
         inspectCallAppState(pid: pid, requiredWindowTitleSubstring: requiredWindowTitleSubstring).isMuted
     }
 
+    /// Reads the live in-app camera state (`true` = camera on, `false` = off, `nil` = unknown)
+    /// from the call control label in the app's meeting window. Call off the CGEventTap thread.
+    static func inspectCallAppVideoState(
+        pid: pid_t,
+        requiredWindowTitleSubstring: String? = nil
+    ) -> Bool? {
+        guard PermissionsManager.isProcessTrusted() else { return nil }
+        _ = prepareApplicationAccessibility(pid: pid)
+        let titleNeedle = requiredWindowTitleSubstring?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isBrowser = isBrowserProcess(pid: pid)
+        let windows = targetWindows(for: pid, requiredTitleSubstring: titleNeedle)
+        guard !windows.isEmpty else { return nil }
+
+        var totalBudget = 2400
+        for win in windows.prefix(8) {
+            var perWindowBudget = min(1200, totalBudget)
+            let startBudget = perWindowBudget
+            let result = searchWindowForCallControl(
+                win,
+                targetAction: .video,
+                inWebArea: false,
+                requireWebArea: isBrowser,
+                allowBareMuteWord: false,
+                depthRemaining: 32,
+                nodeBudget: &perWindowBudget
+            )
+            if let videoState = result.videoState {
+                return videoState
+            }
+            totalBudget -= (startBudget - perWindowBudget)
+            if totalBudget <= 0 { break }
+        }
+        return nil
+    }
+
+    /// Inspects live mic mute state, live camera state, and whether an active call control is present
+    /// in one Accessibility pass. Call off the CGEventTap thread.
+    static func inspectCallAppStateAndVideo(
+        pid: pid_t,
+        requiredWindowTitleSubstring: String? = nil
+    ) -> (isMuted: Bool?, isVideoOn: Bool?, hasActiveControl: Bool) {
+        inspectCallAppStateInternal(
+            pid: pid,
+            requiredWindowTitleSubstring: requiredWindowTitleSubstring,
+            collectVideoState: true
+        )
+    }
+
     /// Inspects both live mic mute state and whether an active call control (mic or camera toggle)
     /// is present in the target app. Call off the CGEventTap thread.
     static func inspectCallAppState(
         pid: pid_t,
         requiredWindowTitleSubstring: String? = nil
     ) -> (isMuted: Bool?, hasActiveControl: Bool) {
-        guard PermissionsManager.isProcessTrusted() else { return (nil, false) }
+        let state = inspectCallAppStateInternal(
+            pid: pid,
+            requiredWindowTitleSubstring: requiredWindowTitleSubstring,
+            collectVideoState: false
+        )
+        return (state.isMuted, state.hasActiveControl)
+    }
+
+    private static func inspectCallAppStateInternal(
+        pid: pid_t,
+        requiredWindowTitleSubstring: String?,
+        collectVideoState: Bool
+    ) -> (isMuted: Bool?, isVideoOn: Bool?, hasActiveControl: Bool) {
+        guard PermissionsManager.isProcessTrusted() else { return (nil, nil, false) }
         let appElem = prepareApplicationAccessibility(pid: pid)
 
         let titleNeedle = requiredWindowTitleSubstring?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasTitleGate = !(titleNeedle ?? "").isEmpty
         let isBrowser = isBrowserProcess(pid: pid)
 
+        var foundMute: Bool? = nil
         if !isBrowser && !hasTitleGate {
             var mbRef: CFTypeRef?
             if AXUIElementCopyAttributeValue(appElem, kAXMenuBarAttribute as CFString, &mbRef) == .success,
                let mb = mbRef,
                CFGetTypeID(mb) == AXUIElementGetTypeID() {
                 if let menuResult = searchMenuForMuteState(mb as! AXUIElement, depthRemaining: 4, pathDepth: 0) {
-                    return (menuResult, true)
+                    if !collectVideoState {
+                        return (menuResult, nil, true)
+                    }
+                    foundMute = menuResult
                 }
             }
         }
 
         let windows = targetWindows(for: pid, requiredTitleSubstring: titleNeedle)
-        guard !windows.isEmpty else { return (nil, false) }
+        guard !windows.isEmpty else {
+            return (foundMute, nil, foundMute != nil)
+        }
 
         var totalBudget = 2400
+        var foundVideo: Bool? = nil
         var sawVideoControl = false
-        var sawMicControl = false
+        var sawMicControl = foundMute != nil
         for win in windows.prefix(8) {
             var perWindowBudget = min(1200, totalBudget)
             let startBudget = perWindowBudget
@@ -1541,11 +1619,15 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 inWebArea: false,
                 requireWebArea: isBrowser,
                 allowBareMuteWord: !isBrowser,
+                collectVideoState: collectVideoState,
                 depthRemaining: 32,
                 nodeBudget: &perWindowBudget
             )
-            if let muteState = result.muteState {
-                return (muteState, true)
+            if foundMute == nil, let muteState = result.muteState {
+                foundMute = muteState
+            }
+            if foundVideo == nil, let videoState = result.videoState {
+                foundVideo = videoState
             }
             if result.hasVideoControl {
                 sawVideoControl = true
@@ -1554,9 +1636,10 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 sawMicControl = true
             }
             totalBudget -= (startBudget - perWindowBudget)
+            if foundMute != nil && (!collectVideoState || foundVideo != nil) { break }
             if totalBudget <= 0 { break }
         }
-        return (nil, sawVideoControl || sawMicControl)
+        return (foundMute, foundVideo, foundMute != nil || sawVideoControl || sawMicControl)
     }
 
     private static func targetWindows(for pid: pid_t, requiredTitleSubstring: String?) -> [AXUIElement] {
@@ -1752,6 +1835,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
     private struct WindowControlSearchResult {
         var muteState: Bool? = nil
+        var videoState: Bool? = nil
         var hasMicControl: Bool = false
         var hasVideoControl: Bool = false
         var matchingElement: AXUIElement? = nil
@@ -1763,6 +1847,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
         inWebArea: Bool,
         requireWebArea: Bool,
         allowBareMuteWord: Bool,
+        collectVideoState: Bool = false,
         depthRemaining: Int,
         nodeBudget: inout Int
     ) -> WindowControlSearchResult {
@@ -1846,16 +1931,26 @@ final class CallShortcutRemapper: @unchecked Sendable {
                         }
                         result.muteState = effectiveMuted
                         result.hasMicControl = true
-                        result.matchingElement = element
-                        return result
+                        if result.matchingElement == nil {
+                            result.matchingElement = element
+                        }
+                        if targetAction == .mic || (targetAction == nil && !collectVideoState) {
+                            return result
+                        }
+                        break
                     }
 
                     if hasMicIdentifier {
                         result.hasMicControl = true
-                        if let valueMuted = classifyCallMuteControlValue(controlValue()) {
+                        if result.muteState == nil,
+                           let valueMuted = classifyCallMuteControlValue(controlValue()) {
                             result.muteState = valueMuted
                         }
-                        if targetAction == .mic || result.muteState != nil {
+                        if targetAction == .mic {
+                            result.matchingElement = element
+                            return result
+                        }
+                        if targetAction == nil && !collectVideoState && result.muteState != nil {
                             result.matchingElement = element
                             return result
                         }
@@ -1863,8 +1958,12 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 }
 
                 if targetAction == nil || targetAction == .video {
-                    for label in labels where classifyCallVideoControlLabel(label) != nil {
+                    for label in labels {
+                        guard let videoOn = classifyCallVideoControlLabel(label) else { continue }
                         result.hasVideoControl = true
+                        if result.videoState == nil {
+                            result.videoState = videoOn
+                        }
                         if targetAction == .video {
                             result.matchingElement = element
                             return result
@@ -1873,6 +1972,10 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     }
                 }
             }
+        }
+
+        if targetAction == nil && collectVideoState && result.muteState != nil && result.videoState != nil {
+            return result
         }
 
         var childrenRef: CFTypeRef?
@@ -1887,23 +1990,42 @@ final class CallShortcutRemapper: @unchecked Sendable {
                 inWebArea: nowInWebArea,
                 requireWebArea: requireWebArea,
                 allowBareMuteWord: allowBareMuteWord,
+                collectVideoState: collectVideoState,
                 depthRemaining: depthRemaining - 1,
                 nodeBudget: &nodeBudget
             )
             if childResult.hasVideoControl {
                 result.hasVideoControl = true
             }
+            if result.videoState == nil, let childVideo = childResult.videoState {
+                result.videoState = childVideo
+            }
             if childResult.hasMicControl {
                 result.hasMicControl = true
             }
-            if let childMute = childResult.muteState {
-                result.muteState = childMute
-                result.matchingElement = childResult.matchingElement
-                return result
-            }
-            if let match = childResult.matchingElement {
-                result.matchingElement = match
-                return result
+            if targetAction != nil || !collectVideoState {
+                if let childMute = childResult.muteState {
+                    result.muteState = childMute
+                    result.matchingElement = childResult.matchingElement
+                    return result
+                }
+                if let match = childResult.matchingElement {
+                    result.matchingElement = match
+                    return result
+                }
+            } else {
+                if result.muteState == nil, let childMute = childResult.muteState {
+                    result.muteState = childMute
+                    if result.matchingElement == nil {
+                        result.matchingElement = childResult.matchingElement
+                    }
+                }
+                if result.matchingElement == nil, let match = childResult.matchingElement {
+                    result.matchingElement = match
+                }
+                if result.muteState != nil && result.videoState != nil {
+                    return result
+                }
             }
             if nodeBudget <= 0 { break }
         }

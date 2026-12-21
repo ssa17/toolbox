@@ -315,4 +315,153 @@ extension SelfTestRunner {
             "Unmuting time is never marked as a Toolbox-owned mute"
         )
     }
+
+    static func testCallControlsVideoStateSync() {
+        expect(
+            CallControlsModule.videoRelaySettleWindow == 1.2,
+            "Video relay settle window must be 1.2s"
+        )
+
+        // Rapid presses within the settle window ignore stale pre-relay AX and alternate cached state.
+        expect(
+            !CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: true,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 10.0,
+                now: 10.2,
+                hardwareCameraActive: true
+            ),
+            "First rapid press within settle window must flip cached camera-on to off despite stale pre-relay on"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: true,
+                cachedAppVideoOn: false,
+                lastVideoRelayUptime: 10.2,
+                now: 10.4,
+                hardwareCameraActive: true
+            ),
+            "Second rapid press within settle window must flip cached camera-off back on despite stale pre-relay on"
+        )
+        expect(
+            !CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: false,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 10.4,
+                now: 10.6,
+                hardwareCameraActive: false
+            ),
+            "Third rapid press within settle window must alternate back off"
+        )
+
+        // Once the settle window expires, pre-relay AX state wins.
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: false,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 10.0,
+                now: 11.3,
+                hardwareCameraActive: true
+            ),
+            "After the settle window pre-relay camera-off must win and plan camera on"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: true,
+                cachedAppVideoOn: false,
+                lastVideoRelayUptime: 10.0,
+                now: 12.0,
+                hardwareCameraActive: false
+            ) == false,
+            "After the settle window pre-relay camera-on must win and plan camera off"
+        )
+
+        // Unknown pre-relay state falls back to cached state, then hardware camera status.
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: nil,
+                cachedAppVideoOn: false,
+                lastVideoRelayUptime: 10.0,
+                now: 12.0,
+                hardwareCameraActive: true
+            ),
+            "Unknown pre-relay with cached off must flip cached state on"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: nil,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 10.0,
+                now: 12.0,
+                hardwareCameraActive: false
+            ) == false,
+            "Unknown pre-relay with cached on must flip cached state off"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: nil,
+                cachedAppVideoOn: nil,
+                lastVideoRelayUptime: 0,
+                now: 10.0,
+                hardwareCameraActive: true
+            ) == false,
+            "Unknown pre-relay and cache with hardware camera on must plan camera off"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: nil,
+                cachedAppVideoOn: nil,
+                lastVideoRelayUptime: 0,
+                now: 10.0,
+                hardwareCameraActive: false
+            ),
+            "Unknown pre-relay and cache with hardware camera off must plan camera on"
+        )
+        expect(
+            !CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: nil,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 10.0,
+                now: 11.3,
+                hardwareCameraActive: true
+            ),
+            "Old cached state outside the settle window must still flip when pre-relay is unknown"
+        )
+
+        // Sentinel zero and the exact settle-window boundary must not be treated as active.
+        expect(
+            !CallControlsModule.isWithinVideoRelaySettleWindow(
+                lastVideoRelayUptime: 0,
+                now: 0.5
+            ),
+            "Zero timestamp sentinel must not trigger the settle window"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: false,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 0,
+                now: 0.5,
+                hardwareCameraActive: true
+            ),
+            "With the zero sentinel ignored, pre-relay state must win even early in process uptime"
+        )
+        expect(
+            CallControlsModule.isWithinVideoRelaySettleWindow(
+                lastVideoRelayUptime: 10.0,
+                now: 10.0 + CallControlsModule.videoRelaySettleWindow + 0.001
+            ) == false,
+            "Just past the settle-window boundary must be outside the window"
+        )
+        expect(
+            CallControlsModule.planRelayedVideoState(
+                preRelayAppVideoOn: false,
+                cachedAppVideoOn: true,
+                lastVideoRelayUptime: 10.0,
+                now: 10.0 + CallControlsModule.videoRelaySettleWindow + 0.001,
+                hardwareCameraActive: true
+            ),
+            "Just past the settle-window boundary pre-relay state must win"
+        )
+    }
 }
