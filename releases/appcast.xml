@@ -3,18 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.7.1</title>
-            <pubDate>Mon, 21 Dec 2026 09:45:10 +0000</pubDate>
-            <sparkle:version>1.7.1</sparkle:version>
-            <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
+            <title>1.7.2</title>
+            <pubDate>Mon, 21 Dec 2026 10:11:11 +0000</pubDate>
+            <sparkle:version>1.7.2</sparkle:version>
+            <sparkle:shortVersionString>1.7.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
 ### Fixed
-- **Call Controls**: Microsoft Teams mic and video shortcuts work reliably, and the floating pill's mic indicator stays in sync with Teams
+- **Call Controls**: the video shortcut toast and floating pill now update immediately on rapid toggles so they always reflect the last state, including in Microsoft Teams
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.1/Toolbox-1.7.1.zip" length="13019687" type="application/octet-stream" sparkle:edSignature="x4YiDEOeFW31VYZy/gpT3BJH4OTzMSEEviAXNmJowlDpoow/NEb5PRGNBccgd5Hl4ySicX+ZIDKQjIuQJWHKBw=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.2/Toolbox-1.7.2.zip" length="13023600" type="application/octet-stream" sparkle:edSignature="im2VwVDFypmF//vUI+Ibm+FjWOHoMBgK2I24WfZ1rgx7YXo4cAIXEUD6MtDaYV6lEX27rDcXb8ct1TihxgiyCA=="/>
         </item>
     </channel>
 </rss>

@@ -9,6 +9,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-21
+
 ### Fixed
 - **Call Controls**: the video shortcut toast and floating pill now update immediately on rapid toggles so they always reflect the last state, including in Microsoft Teams
 
