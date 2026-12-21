@@ -287,6 +287,9 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     /// Last app whose stray call controls were ignored, so the event log notes it once, not every poll.
     private var lastIgnoredCallControlsPID: pid_t?
     private var pendingSmartUnmuteOnly: Bool = false
+    /// True when Toolbox applied the current hardware mute itself (fallback or app sync), so it may
+    /// clear it when a call app reports live. Deliberate user/OS hardware mutes stay untouched.
+    private var hardwareMuteOwnedByToolbox: Bool = false
     private var simulatedTypingBurstTask: Task<Void, Never>?
     private var reportedPinnedBluetoothMicApps: Set<String> = []
     #if DEBUG
@@ -518,6 +521,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         syncRemapperCallSession()
         consecutiveNilCallAppPolls = 0
         pendingSmartUnmuteOnly = false
+        hardwareMuteOwnedByToolbox = false
         isTypingMuted = false
         isRunning = false
         updateEffectiveMuteState()
@@ -1509,8 +1513,9 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             isMicStreamActive = active
         }
         refreshPinnedBluetoothMicApps()
-        if !active && !isCameraActive && !hasActiveCallAppSession && callAppMutedState != nil {
-            callAppMutedState = nil
+        if !active && !isCameraActive && !hasActiveCallAppSession {
+            if callAppMutedState != nil { callAppMutedState = nil }
+            hardwareMuteOwnedByToolbox = false
         }
         callRemapper.updateCallActivity(isCallOrMediaActive)
         // Also on stop: with the camera or a session still live, call activity stays "on", and only
@@ -1527,8 +1532,9 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         hasCameraDevice = cam.hasCamera
         isCameraActive = cam.isCameraActive
         activeCameraName = cam.activeCameraName
-        if !isCameraActive && !isMicStreamActive && !hasActiveCallAppSession && callAppMutedState != nil {
-            callAppMutedState = nil
+        if !isCameraActive && !isMicStreamActive && !hasActiveCallAppSession {
+            if callAppMutedState != nil { callAppMutedState = nil }
+            hardwareMuteOwnedByToolbox = false
         }
         syncRemapperCallSession()
         callRemapper.updateCallActivity(isCallOrMediaActive)
@@ -1766,12 +1772,19 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         if devices != updated {
             devices = updated
         }
-        hardwareInputMuted = coreAudio.currentInputMuteState()
+        let nextHardwareMuted = coreAudio.currentInputMuteState()
+        if nextHardwareMuted != hardwareInputMuted {
+            hardwareMuteOwnedByToolbox = false
+        }
+        hardwareInputMuted = nextHardwareMuted
         updateEffectiveMuteState()
     }
 
     private func refreshMuteStateFromHardware() {
         let hardwareMuted = coreAudio.currentInputMuteState()
+        if hardwareMuted != hardwareInputMuted {
+            hardwareMuteOwnedByToolbox = false
+        }
         hardwareInputMuted = hardwareMuted
         if isTypingMuted && !hardwareMuted {
             // External app or hardware button unmuted while typing-muted; clear transient flag.
@@ -1815,10 +1828,11 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
     /// Context-aware mic toggle used by the Floating Pill and Menu Bar button:
     /// reads the live app mute status first so hardware and in-app mute stay aligned.
     func toggleSmartMicMute() {
+        let wasEffectivelyMuted = isInputMuted
         guard PermissionsManager.shared.isAccessibilityGranted,
               let target = currentTargetSummary(for: .mic),
               let pid = target.pid else {
-            toggleHardwareMicMute()
+            toggleHardwareMicFallback()
             return
         }
 
@@ -1843,28 +1857,48 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 // Relay only to an app that is in a call; otherwise mute the mic itself. Media from
                 // another app (a dictation tool) is no reason to send Slack its mute shortcut.
                 if !controlsCount && !judgement.hasLiveCall {
-                    self.toggleHardwareMicMute()
+                    self.toggleHardwareMicFallback()
                     return
                 }
                 if controlsCount, let freshObserved = inspected.isMuted {
                     self.callAppMutedState = freshObserved
                     self.updateEffectiveMuteState()
                 }
-                self.performSmartMicToggle(targetAppName: target.appName)
+                self.performSmartMicToggle(targetAppName: target.appName, wasEffectivelyMuted: wasEffectivelyMuted)
             }
         }
     }
 
-    private func performSmartMicToggle(targetAppName: String) {
-        if isInputMuted {
-            // User wants to UNMUTE. Clear any leftover hardware mute first, and relay to the call app
-            // if the call app itself is muted (or its state could not be read yet).
+    private func performSmartMicToggle(targetAppName: String, wasEffectivelyMuted: Bool) {
+        let plan = Self.planSmartMicToggle(
+            hasCallAppTarget: true,
+            knownCallAppMuted: callAppMutedState,
+            effectiveMuted: wasEffectivelyMuted,
+            hardwareInputMuted: hardwareInputMuted,
+            isTypingMuted: isTypingMuted,
+            defaultInputAvailable: defaultInputDevice != nil
+        )
+        if !plan.nextMuted {
+            // User wants to UNMUTE. Clear any leftover local mute first; relay only if the call app
+            // itself needs to change (or state is unknown and the user is muting).
             let hadHardwareMute = hardwareInputMuted
-            if hadHardwareMute {
+            let hadTypingMute = isTypingMuted
+            let hadOwnedHardwareMute = hardwareMuteOwnedByToolbox
+            if plan.hardwareMuteTarget == false {
                 _ = setHardwareMicMuted(false, announceToast: false)
+                if hadOwnedHardwareMute {
+                    DeveloperEventLog.shared.record(
+                        .callControls,
+                        "Cleared fallback mic mute",
+                        detail: targetAppName
+                    )
+                }
             }
-            if callAppMutedState == true || !hadHardwareMute || callAppMutedState == nil {
-                pendingSmartUnmuteOnly = hadHardwareMute
+            if plan.clearTypingMute {
+                restoreTypingMuteIfNeeded(forceUnmuteCurrentDevice: false)
+            }
+            if plan.shouldRelayToCallApp {
+                pendingSmartUnmuteOnly = hadHardwareMute || hadTypingMute || plan.hardwareMuteTarget == false
                 let sent = callRemapper.triggerManualAction(
                     .mic,
                     mappings: config.appShortcutMappings,
@@ -1873,32 +1907,66 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 )
                 if !sent {
                     pendingSmartUnmuteOnly = false
-                    if hadHardwareMute {
+                    if hadHardwareMute || hadTypingMute || plan.hardwareMuteTarget == false {
                         let micName = defaultInputDevice?.name ?? "Microphone"
                         showToast(title: "Mic Live - \(micName)", symbol: "mic.fill", tone: .success)
                     }
                 }
             } else {
+                updateEffectiveMuteState()
                 let micName = defaultInputDevice?.name ?? "Microphone"
                 showToast(title: "Mic Live · \(targetAppName) (\(micName))", symbol: "mic.fill", tone: .success)
             }
         } else {
             // User wants to MUTE.
             pendingSmartUnmuteOnly = false
-            let sent = callRemapper.triggerManualAction(
-                .mic,
-                mappings: config.appShortcutMappings,
-                overrideScope: config.overrideScope,
-                isCallActivityActive: isCallOrMediaActive
-            )
-            if !sent {
-                _ = setHardwareMicMuted(true, announceToast: true)
+            if plan.shouldRelayToCallApp {
+                let sent = callRemapper.triggerManualAction(
+                    .mic,
+                    mappings: config.appShortcutMappings,
+                    overrideScope: config.overrideScope,
+                    isCallActivityActive: isCallOrMediaActive
+                )
+                if !sent {
+                    _ = setHardwareMicMuted(true, announceToast: true, ownedByToolbox: true)
+                }
+            } else {
+                if config.syncHardwareMuteWithAppMicToggle, defaultInputDevice != nil, !hardwareInputMuted {
+                    _ = setHardwareMicMuted(true, announceToast: false, ownedByToolbox: true)
+                } else {
+                    updateEffectiveMuteState()
+                }
+                let micName = defaultInputDevice?.name ?? "Microphone"
+                showToast(title: "Mic Muted - \(micName)", symbol: "mic.slash.fill", tone: .error)
             }
         }
     }
 
+    private func toggleHardwareMicFallback() {
+        let plan = Self.planSmartMicToggle(
+            hasCallAppTarget: false,
+            knownCallAppMuted: nil,
+            effectiveMuted: isInputMuted,
+            hardwareInputMuted: hardwareInputMuted,
+            isTypingMuted: isTypingMuted,
+            defaultInputAvailable: defaultInputDevice != nil
+        )
+        _ = setHardwareMicMuted(
+            plan.nextMuted,
+            announceToast: true,
+            ownedByToolbox: Self.fallbackHardwareMuteIsToolboxOwned(
+                nextMuted: plan.nextMuted,
+                isCallOrMediaActive: isCallOrMediaActive
+            )
+        )
+    }
+
     @discardableResult
-    func setHardwareMicMuted(_ muted: Bool, announceToast: Bool = true) -> Bool {
+    func setHardwareMicMuted(
+        _ muted: Bool,
+        announceToast: Bool = true,
+        ownedByToolbox: Bool = false
+    ) -> Bool {
         guard defaultInputDevice != nil else {
             showToast(title: "No input microphone available", symbol: "mic.slash", tone: .warning, force: true)
             return false
@@ -1909,6 +1977,10 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         typingGuard.syncManualMuteState(muted)
 
         let ok = coreAudio.setDefaultInputMuted(muted)
+        if ok {
+            hardwareInputMuted = muted
+            hardwareMuteOwnedByToolbox = muted ? ownedByToolbox : false
+        }
         refreshAudioDevices()
 
         guard ok else {
@@ -2100,11 +2172,16 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                         self.callAppMutedState = nextMuted
                         if self.config.syncHardwareMuteWithAppMicToggle, self.defaultInputDevice != nil {
                             if self.hardwareInputMuted != nextMuted {
-                                _ = self.setHardwareMicMuted(nextMuted, announceToast: false)
+                                _ = self.setHardwareMicMuted(nextMuted, announceToast: false, ownedByToolbox: true)
                             } else {
                                 self.updateEffectiveMuteState()
                             }
-                        } else if !nextMuted && self.hardwareInputMuted && self.defaultInputDevice != nil {
+                        } else if self.defaultInputDevice != nil,
+                                  Self.shouldClearOwnedHardwareMute(
+                                      observedCallAppMuted: nextMuted,
+                                      hardwareInputMuted: self.hardwareInputMuted,
+                                      ownedByToolbox: self.hardwareMuteOwnedByToolbox
+                                  ) {
                             _ = self.setHardwareMicMuted(false, announceToast: false)
                         } else {
                             self.updateEffectiveMuteState()
@@ -2127,7 +2204,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 return
             }
             let nextMuted = !hardwareInputMuted
-            guard setHardwareMicMuted(nextMuted, announceToast: false) else { return }
+            guard setHardwareMicMuted(
+                nextMuted,
+                announceToast: false,
+                ownedByToolbox: Self.fallbackHardwareMuteIsToolboxOwned(
+                    nextMuted: nextMuted,
+                    isCallOrMediaActive: isCallOrMediaActive
+                )
+            ) else { return }
             let micName = defaultInputDevice?.name ?? "Microphone"
             let label = nextMuted ? "Mic Muted - \(micName)" : "Mic Live - \(micName)"
             lastRelayedActionLabel = passedThrough ? "\(label) (Synced)" : label
@@ -2175,7 +2259,14 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 }
                 if config.overrideScope == .everywhere, defaultInputDevice != nil {
                     let nextMuted = !hardwareInputMuted
-                    if setHardwareMicMuted(nextMuted, announceToast: false) {
+                    if setHardwareMicMuted(
+                        nextMuted,
+                        announceToast: false,
+                        ownedByToolbox: Self.fallbackHardwareMuteIsToolboxOwned(
+                            nextMuted: nextMuted,
+                            isCallOrMediaActive: isCallOrMediaActive
+                        )
+                    ) {
                         let hwLabel = nextMuted ? "Mic Muted" : "Mic Live"
                         let title = "\(hwLabel) (\(mapping.appName) idle)"
                         lastRelayedActionLabel = title
@@ -2219,7 +2310,7 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
             callAppMutedState = targetMuted
             if config.syncHardwareMuteWithAppMicToggle && defaultInputDevice != nil {
                 if hardwareInputMuted != targetMuted {
-                    _ = setHardwareMicMuted(targetMuted, announceToast: false)
+                    _ = setHardwareMicMuted(targetMuted, announceToast: false, ownedByToolbox: true)
                 } else {
                     updateEffectiveMuteState()
                 }
@@ -2546,6 +2637,9 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         if !isMicStreamActive && !isCameraActive && callAppMutedState != nil {
             callAppMutedState = nil
         }
+        if !isMicStreamActive && !isCameraActive {
+            hardwareMuteOwnedByToolbox = false
+        }
         if changed {
             callRemapper.updateCallActivity(isCallOrMediaActive)
         }
@@ -2578,6 +2672,72 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         let adoptCallAppMuted: Bool
         let hardwareMuteTarget: Bool?
         let announceHardwareSyncLog: Bool
+    }
+
+    struct SmartMicTogglePlan: Equatable, Sendable {
+        let nextMuted: Bool
+        let shouldRelayToCallApp: Bool
+        let hardwareMuteTarget: Bool?
+        let hardwareFallbackOwned: Bool
+        let clearTypingMute: Bool
+    }
+
+    /// Explicit toggle direction honors the visible effective mute state. Relay to the call app only
+    /// when its state actually needs to change; unknown app state only receives an explicit mute.
+    static func planSmartMicToggle(
+        hasCallAppTarget: Bool,
+        knownCallAppMuted: Bool?,
+        effectiveMuted: Bool,
+        hardwareInputMuted: Bool,
+        isTypingMuted: Bool,
+        defaultInputAvailable: Bool
+    ) -> SmartMicTogglePlan {
+        if !hasCallAppTarget {
+            let nextMuted = !hardwareInputMuted
+            let canSetHardware = defaultInputAvailable && nextMuted != hardwareInputMuted
+            return SmartMicTogglePlan(
+                nextMuted: nextMuted,
+                shouldRelayToCallApp: false,
+                hardwareMuteTarget: canSetHardware ? nextMuted : nil,
+                hardwareFallbackOwned: nextMuted && canSetHardware,
+                clearTypingMute: false
+            )
+        }
+        let nextMuted = !effectiveMuted
+        let clearHardware = !nextMuted && hardwareInputMuted && defaultInputAvailable
+        let clearTyping = !nextMuted && isTypingMuted
+        let shouldRelay: Bool
+        if let knownCallAppMuted {
+            shouldRelay = knownCallAppMuted != nextMuted
+        } else {
+            shouldRelay = nextMuted
+        }
+        return SmartMicTogglePlan(
+            nextMuted: nextMuted,
+            shouldRelayToCallApp: shouldRelay,
+            hardwareMuteTarget: clearHardware ? false : nil,
+            hardwareFallbackOwned: false,
+            clearTypingMute: clearTyping
+        )
+    }
+
+    /// Clear a hardware mute only when a call app reports live and Toolbox itself applied that mute.
+    /// A deliberate user/OS hardware mute is left alone.
+    static func shouldClearOwnedHardwareMute(
+        observedCallAppMuted: Bool?,
+        hardwareInputMuted: Bool,
+        ownedByToolbox: Bool
+    ) -> Bool {
+        observedCallAppMuted == false && hardwareInputMuted && ownedByToolbox
+    }
+
+    /// Hardware fallback mutes are only Toolbox-owned during active call/media activity, so a
+    /// deliberate pre-call mic mute is not auto-cleared when a live call starts later.
+    static func fallbackHardwareMuteIsToolboxOwned(
+        nextMuted: Bool,
+        isCallOrMediaActive: Bool
+    ) -> Bool {
+        nextMuted && isCallOrMediaActive
     }
 
     static func planObservedCallMuteSync(
@@ -2627,8 +2787,18 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
         }
 
         callAppMutedState = plan.adoptCallAppMuted
+        let clearOwnedFallback = Self.shouldClearOwnedHardwareMute(
+            observedCallAppMuted: observedMuted,
+            hardwareInputMuted: hardwareInputMuted,
+            ownedByToolbox: hardwareMuteOwnedByToolbox
+        )
         if let hardwareTarget = plan.hardwareMuteTarget {
-            _ = setHardwareMicMuted(hardwareTarget, announceToast: false)
+            if hardwareTarget == false && hardwareInputMuted && !hardwareMuteOwnedByToolbox {
+                // Deliberate user/OS hardware mute: keep it and only reflect the app state.
+                updateEffectiveMuteState()
+                return
+            }
+            _ = setHardwareMicMuted(hardwareTarget, announceToast: false, ownedByToolbox: true)
             if plan.announceHardwareSyncLog {
                 DeveloperEventLog.shared.record(
                     .callControls,
@@ -2636,6 +2806,16 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                     detail: appName
                 )
             }
+            return
+        }
+        if clearOwnedFallback {
+            _ = setHardwareMicMuted(false, announceToast: false)
+            DeveloperEventLog.shared.record(
+                .callControls,
+                "Cleared fallback mic mute",
+                detail: appName ?? "Call app"
+            )
+            updateEffectiveMuteState()
             return
         }
         updateEffectiveMuteState()
@@ -2725,6 +2905,15 @@ final class CallControlsModule: ToolboxModule, ObservableObject {
                 app.isTerminated ? nil : app.bundleIdentifier
             }
         )
+        let wantsRemapper = (!config.micShortcut.isEmpty || !config.videoShortcut.isEmpty)
+            && (config.overrideScope == .everywhere || config.appShortcutMappings.contains(where: \.enabled))
+        if isRunning, appEnabled, config.enabled, developerSimulation == nil,
+           wantsRemapper, PermissionsManager.shared.isAccessibilityGranted,
+           !callRemapper.isInstalled {
+            // A tap install can miss the first launch (e.g. Accessibility granted just after start).
+            // Retrying on app activation keeps the global shortcut alive without a config change.
+            syncCallShortcutRemapper()
+        }
         syncCallAppPollTimer()
         syncFloatingIndicator()
     }

@@ -3,6 +3,7 @@ import ApplicationServices
 import Carbon
 import CoreGraphics
 import Foundation
+import os
 
 enum CallActionKind: String, Equatable, Sendable {
     case mic
@@ -75,6 +76,9 @@ struct SimulatedCallContext: Equatable, Sendable {
 /// interfering with other applications.
 final class CallShortcutRemapper: @unchecked Sendable {
     static let syntheticEventTag: Int64 = 0x544C4258 // 'TLBX'
+
+    private static let enhancedAccessibilityBundleIDs: Set<String> = ["com.microsoft.teams2"]
+    nonisolated private static let enhancedAccessibilityPIDs = OSAllocatedUnfairLock<[pid_t: String]>(initialState: [:])
 
     private let lifecycleLock = NSLock()
     private let stateLock = NSLock()
@@ -327,9 +331,12 @@ final class CallShortcutRemapper: @unchecked Sendable {
             for name in names {
                 let observer = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                     guard let self else { return }
-                    if name == NSWorkspace.didActivateApplicationNotification,
-                       let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
-                        self.recordActivatedApp(bundleID: app.bundleIdentifier, pid: app.processIdentifier)
+                    if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
+                        if name == NSWorkspace.didActivateApplicationNotification {
+                            self.recordActivatedApp(bundleID: app.bundleIdentifier, pid: app.processIdentifier)
+                        } else if name == NSWorkspace.didTerminateApplicationNotification {
+                            Self.pruneEnhancedAccessibility(pid: app.processIdentifier)
+                        }
                     }
                     self.refreshApplicationContextAsync()
                 }
@@ -1324,6 +1331,61 @@ final class CallShortcutRemapper: @unchecked Sendable {
         return text
     }
 
+    /// Chromium/WebView2 apps such as the new Microsoft Teams do not expose their web Accessibility
+    /// tree through AXManualAccessibility alone; AXEnhancedUserInterface turns it on.
+    static func shouldEnableEnhancedWebAccessibility(bundleIdentifier: String?) -> Bool {
+        guard let bundleIdentifier = bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bundleIdentifier.isEmpty else {
+            return false
+        }
+        return enhancedAccessibilityBundleIDs.contains(bundleIdentifier.lowercased())
+    }
+
+    /// New Teams names its mic button with a stable DOM/accessibility identifier in addition to its label.
+    static func isCallMicControlIdentifier(_ rawText: String) -> Bool {
+        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return text == "microphone-button" || text == "mic-button"
+    }
+
+    /// Reads a mic mute state from a control's accessibility value when its label did not classify.
+    static func classifyCallMuteControlValue(_ value: Any?) -> Bool? {
+        guard let value else { return nil }
+        if let boolValue = value as? Bool { return boolValue }
+        if let intValue = value as? Int { return intValue != 0 }
+        if let stringValue = value as? String {
+            return classifyCallMuteControlLabel(stringValue, isMenuItem: false)
+        }
+        return nil
+    }
+
+    private static func pruneEnhancedAccessibility(pid: pid_t) {
+        enhancedAccessibilityPIDs.withLock { _ = $0.removeValue(forKey: pid) }
+    }
+
+    private static func prepareApplicationAccessibility(pid: pid_t) -> AXUIElement {
+        let appElem = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(appElem, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+
+        guard let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+              shouldEnableEnhancedWebAccessibility(bundleIdentifier: bundleID) else {
+            return appElem
+        }
+        if enhancedAccessibilityPIDs.withLock({ $0[pid] == bundleID }) {
+            return appElem
+        }
+
+        var currentRef: CFTypeRef?
+        let readStatus = AXUIElementCopyAttributeValue(appElem, "AXEnhancedUserInterface" as CFString, &currentRef)
+        if readStatus == .success && (currentRef as? Bool) == true {
+            enhancedAccessibilityPIDs.withLock { _ = $0.updateValue(bundleID, forKey: pid) }
+            return appElem
+        }
+        if AXUIElementSetAttributeValue(appElem, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) == .success {
+            enhancedAccessibilityPIDs.withLock { _ = $0.updateValue(bundleID, forKey: pid) }
+        }
+        return appElem
+    }
+
     /// Classifies a call-app button or menu label into whether the mic is currently muted (`true`)
     /// or live (`false`), returning `nil` for unrelated controls (e.g. "Mute notifications", "Mute all").
     static func classifyCallMuteControlLabel(
@@ -1447,8 +1509,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
         requiredWindowTitleSubstring: String? = nil
     ) -> (isMuted: Bool?, hasActiveControl: Bool) {
         guard PermissionsManager.isProcessTrusted() else { return (nil, false) }
-        let appElem = AXUIElementCreateApplication(pid)
-        AXUIElementSetAttributeValue(appElem, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        let appElem = prepareApplicationAccessibility(pid: pid)
 
         let titleNeedle = requiredWindowTitleSubstring?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasTitleGate = !(titleNeedle ?? "").isEmpty
@@ -1470,6 +1531,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
         var totalBudget = 2400
         var sawVideoControl = false
+        var sawMicControl = false
         for win in windows.prefix(8) {
             var perWindowBudget = min(1200, totalBudget)
             let startBudget = perWindowBudget
@@ -1488,10 +1550,13 @@ final class CallShortcutRemapper: @unchecked Sendable {
             if result.hasVideoControl {
                 sawVideoControl = true
             }
+            if result.hasMicControl {
+                sawMicControl = true
+            }
             totalBudget -= (startBudget - perWindowBudget)
             if totalBudget <= 0 { break }
         }
-        return (nil, sawVideoControl)
+        return (nil, sawVideoControl || sawMicControl)
     }
 
     private static func targetWindows(for pid: pid_t, requiredTitleSubstring: String?) -> [AXUIElement] {
@@ -1519,8 +1584,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
         requiredTitleSubstring: String?
     ) -> Bool {
         guard PermissionsManager.isProcessTrusted() else { return false }
-        let appElem = AXUIElementCreateApplication(pid)
-        AXUIElementSetAttributeValue(appElem, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        _ = prepareApplicationAccessibility(pid: pid)
 
         let windows = targetWindows(for: pid, requiredTitleSubstring: requiredTitleSubstring)
         guard !windows.isEmpty else { return false }
@@ -1688,6 +1752,7 @@ final class CallShortcutRemapper: @unchecked Sendable {
 
     private struct WindowControlSearchResult {
         var muteState: Bool? = nil
+        var hasMicControl: Bool = false
         var hasVideoControl: Bool = false
         var matchingElement: AXUIElement? = nil
     }
@@ -1734,44 +1799,77 @@ final class CallShortcutRemapper: @unchecked Sendable {
                     kAXTitleAttribute as CFString,
                     kAXHelpAttribute as CFString
                 ]
+                var labels: [String] = []
                 for attr in textAttributes {
                     var valueRef: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(element, attr, &valueRef) == .success,
-                          let label = valueRef as? String else {
-                        continue
+                    if AXUIElementCopyAttributeValue(element, attr, &valueRef) == .success,
+                       let label = valueRef as? String {
+                        labels.append(label)
+                    }
+                }
+                let controlValue: () -> CFTypeRef? = {
+                    var valueRef: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valueRef) == .success else {
+                        return nil
+                    }
+                    return valueRef
+                }
+
+                if targetAction == nil || targetAction == .mic {
+                    var hasMicIdentifier = false
+                    let identifierAttributes: [CFString] = [
+                        "AXDOMIdentifier" as CFString,
+                        "AXIdentifier" as CFString
+                    ]
+                    for attr in identifierAttributes {
+                        var identifierRef: CFTypeRef?
+                        if AXUIElementCopyAttributeValue(element, attr, &identifierRef) == .success,
+                           let identifier = identifierRef as? String,
+                           isCallMicControlIdentifier(identifier) {
+                            hasMicIdentifier = true
+                            break
+                        }
                     }
 
-                    if targetAction == nil || targetAction == .mic,
-                       let classified = classifyCallMuteControlLabel(
-                           label,
-                           isMenuItem: false,
-                           allowBareMuteWord: allowBareMuteWord
-                       ) {
+                    for label in labels {
+                        guard let classified = classifyCallMuteControlLabel(
+                            label,
+                            isMenuItem: false,
+                            allowBareMuteWord: allowBareMuteWord
+                        ) else {
+                            continue
+                        }
                         var effectiveMuted = classified
-                        if !classified && (role == "AXCheckBox" || role == "AXSwitch" || role == "AXRadioButton") {
-                            var controlValRef: CFTypeRef?
-                            if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &controlValRef) == .success {
-                                if let intVal = controlValRef as? Int, intVal != 0 {
-                                    effectiveMuted = true
-                                } else if let boolVal = controlValRef as? Bool, boolVal {
-                                    effectiveMuted = true
-                                }
-                            }
+                        if !classified && (role == "AXCheckBox" || role == "AXSwitch" || role == "AXRadioButton"),
+                           classifyCallMuteControlValue(controlValue()) == true {
+                            effectiveMuted = true
                         }
                         result.muteState = effectiveMuted
-                        if targetAction == .mic || targetAction == nil {
+                        result.hasMicControl = true
+                        result.matchingElement = element
+                        return result
+                    }
+
+                    if hasMicIdentifier {
+                        result.hasMicControl = true
+                        if let valueMuted = classifyCallMuteControlValue(controlValue()) {
+                            result.muteState = valueMuted
+                        }
+                        if targetAction == .mic || result.muteState != nil {
                             result.matchingElement = element
                             return result
                         }
                     }
+                }
 
-                    if targetAction == nil || targetAction == .video,
-                       classifyCallVideoControlLabel(label) != nil {
+                if targetAction == nil || targetAction == .video {
+                    for label in labels where classifyCallVideoControlLabel(label) != nil {
                         result.hasVideoControl = true
                         if targetAction == .video {
                             result.matchingElement = element
                             return result
                         }
+                        break
                     }
                 }
             }
@@ -1794,6 +1892,9 @@ final class CallShortcutRemapper: @unchecked Sendable {
             )
             if childResult.hasVideoControl {
                 result.hasVideoControl = true
+            }
+            if childResult.hasMicControl {
+                result.hasMicControl = true
             }
             if let childMute = childResult.muteState {
                 result.muteState = childMute

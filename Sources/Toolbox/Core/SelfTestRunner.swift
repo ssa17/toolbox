@@ -62,6 +62,7 @@ enum SelfTestRunner {
         ("testCallControlsBluetoothMicLock", testCallControlsBluetoothMicLock),
         ("testCallControlsSessionEvidence", testCallControlsSessionEvidence),
         ("testCallControlsRoutingEvidence", testCallControlsRoutingEvidence),
+        ("testCallControlsTeamsAndMicSync", testCallControlsTeamsAndMicSync),
         ("testScreenOCRConfigAndLifecycle", testScreenOCRConfigAndLifecycle),
         ("testScreenOCREngineRecognition", testScreenOCREngineRecognition),
         ("testMultiScreenOnboardingClipboardScrollAndMicSync", testMultiScreenOnboardingClipboardScrollAndMicSync),
