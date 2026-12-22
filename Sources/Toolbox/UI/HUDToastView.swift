@@ -1,46 +1,60 @@
 import SwiftUI
 
-/// Drives the one long-lived toast panel. Swapping `content` cross-fades the text while the
-/// panel's frame (animated by `HUDToast`) morphs the shape underneath.
+/// Drives the one long-lived toast panel: the words, and the shape that `HUDToast` morphs
+/// underneath them.
 @MainActor
 final class HUDToastStageModel: ObservableObject {
     @Published private(set) var content: HUDToastContent?
-    /// False for the first toast after a hide (the panel's own entrance animates it).
-    @Published private(set) var animatesSwap = false
     /// The island's hover card is open.
     @Published private(set) var isExpanded = false
     /// False while the shape opens (circle or notch), so the words arrive once there's room.
     @Published private(set) var contentVisible = true
+    /// The curve of the latest `contentVisible` change. The stage scopes it to the words'
+    /// opacity, so a fade started alongside the shape's spring can't take the spring over.
+    private(set) var contentFade: Animation?
     /// Animated toast shape geometry inside the static transparent panel canvas.
     @Published private(set) var stageSize: CGSize = .zero
     @Published private(set) var stageOffsetX: CGFloat = 0
     @Published private(set) var stageOffsetY: CGFloat = 0
     @Published private(set) var stageScale: CGFloat = 1
-    @Published private(set) var stageScaleX: CGFloat = 1
     @Published private(set) var stageOpacity: Double = 1
     @Published private(set) var islandBottomRadius: CGFloat = 13
+    /// Where the island's words sit in its shape (`HUDToastIslandPose`).
+    @Published private(set) var islandWingInset: CGFloat = 0
+    @Published private(set) var islandContentScale: CGFloat = 1
+    @Published private(set) var islandContentDrop: CGFloat = 0
+    @Published private(set) var islandShadow: Double = 1
+    /// How far the panel has moved from the canvas the stage was laid out in. Never animated.
+    @Published private(set) var canvasShift: CGSize = .zero
 
     var onAction: () -> Void = {}
     var onClose: () -> Void = {}
     var onHoverChanged: (Bool) -> Void = { _ in }
 
-    func present(_ content: HUDToastContent, animated: Bool) {
-        animatesSwap = animated
+    func present(_ content: HUDToastContent) {
         isExpanded = false
         self.content = content
     }
 
+    /// Keeps the shape where it is on screen when the panel around it changes size.
+    func setCanvasShift(_ shift: CGSize) {
+        canvasShift = shift
+    }
+
     func clear() {
-        animatesSwap = false
         isExpanded = false
         contentVisible = true
         stageSize = .zero
         stageOffsetX = 0
         stageOffsetY = 0
         stageScale = 1
-        stageScaleX = 1
         stageOpacity = 1
         islandBottomRadius = 13
+        islandWingInset = 0
+        islandContentScale = 1
+        islandContentDrop = 0
+        islandShadow = 1
+        canvasShift = .zero
         content = nil
     }
 
@@ -55,11 +69,18 @@ final class HUDToastStageModel: ObservableObject {
     }
 
     func setContentVisible(_ visible: Bool, animation: Animation?) {
+        contentFade = animation
         if let animation {
             withAnimation(animation) { contentVisible = visible }
         } else {
             contentVisible = visible
         }
+    }
+
+    /// Fades the words on their own curve inside the shape's transaction.
+    func setContentVisible(_ visible: Bool, fade: Animation) {
+        contentFade = fade
+        contentVisible = visible
     }
 
     func applyStage(animation: Animation?, _ updates: () -> Void) {
@@ -70,8 +91,18 @@ final class HUDToastStageModel: ObservableObject {
         }
     }
 
-    func setStageScaleX(_ scaleX: CGFloat) {
-        stageScaleX = scaleX
+    /// Places the island's shape and words inside a panel canvas, as one piece.
+    func setIslandPose(_ pose: HUDToastIslandPose, in canvas: NSRect) {
+        setStageGeometry(
+            size: pose.frame.size,
+            offsetX: pose.frame.midX - canvas.midX,
+            offsetY: canvas.maxY - pose.frame.maxY,
+            islandBottomRadius: pose.bottomRadius
+        )
+        islandWingInset = pose.wingInset
+        islandContentScale = pose.contentScale
+        islandContentDrop = pose.contentDrop
+        islandShadow = pose.shadow
     }
 
     func setStageGeometry(
@@ -79,7 +110,6 @@ final class HUDToastStageModel: ObservableObject {
         offsetX: CGFloat = 0,
         offsetY: CGFloat = 0,
         scale: CGFloat = 1,
-        scaleX: CGFloat = 1,
         opacity: Double = 1,
         islandBottomRadius: CGFloat? = nil
     ) {
@@ -87,7 +117,6 @@ final class HUDToastStageModel: ObservableObject {
         stageOffsetX = offsetX
         stageOffsetY = offsetY
         stageScale = scale
-        stageScaleX = scaleX
         stageOpacity = opacity
         if let islandBottomRadius {
             self.islandBottomRadius = islandBottomRadius
@@ -98,15 +127,15 @@ final class HUDToastStageModel: ObservableObject {
 /// The panel's root view: chrome that fills the animated shape inside a fixed transparent canvas.
 struct HUDToastStage: View {
     @ObservedObject var model: HUDToastStageModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             if let content = model.content, let island = content.island, content.style == .island {
                 let size = model.stageSize != .zero ? model.stageSize : content.size
-                // Outer clear frame fills the static panel canvas; the island itself animates
-                // natively on the GPU via Core Animation without resizing the NSPanel.
-                let islandCanvas = Color.clear
+                // Outer clear frame fills the static panel canvas; the island animates inside it
+                // without resizing the NSPanel.
+                let castsShadow = island.floating || model.isExpanded
+                Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .overlay(alignment: .top) {
                         Color.clear
@@ -116,34 +145,32 @@ struct HUDToastStage: View {
                                     content: content,
                                     metrics: island,
                                     expanded: model.isExpanded,
+                                    wingInset: model.islandWingInset,
                                     onAction: model.onAction,
                                     onClose: model.onClose
                                 )
                                 .fixedSize()
-                                .opacity(model.contentVisible ? 1 : 0)
+                                .scaleEffect(model.islandContentScale, anchor: .bottom)
+                                .offset(y: model.islandContentDrop)
+                                .animation(model.contentFade) { $0.opacity(model.contentVisible ? 1 : 0) }
                                 .id(content.id)
-                                .transition(Self.replaceTransition)
+                                .transition(.identity)
                             }
                             .hudToastIslandChrome(
                                 bottomRadius: model.islandBottomRadius,
                                 floating: island.floating
                             )
-                            .scaleEffect(x: model.stageScale * model.stageScaleX, y: model.stageScale, anchor: .top)
-                            .opacity(model.stageOpacity)
                             .shadow(
-                                color: Color.black.opacity(island.floating || model.isExpanded ? 0.30 * model.stageOpacity : 0),
-                                radius: island.floating || model.isExpanded ? 14 : 0,
-                                y: island.floating || model.isExpanded ? 6 : 0
+                                color: Color.black.opacity(castsShadow ? 0.30 * model.islandShadow : 0),
+                                radius: castsShadow ? 14 : 0,
+                                y: castsShadow ? 6 : 0
                             )
                             .contentShape(Rectangle())
                             .onHover { model.onHoverChanged($0) }
                             .offset(x: model.stageOffsetX, y: model.stageOffsetY)
+                            .animation(nil) { $0.offset(model.canvasShift) }
                     }
-                if island.floating {
-                    islandCanvas
-                } else {
-                    islandCanvas.clipped()
-                }
+                    .clipped()
             } else if let content = model.content {
                 let size = model.stageSize != .zero ? model.stageSize : content.size
                 let radius = content.style.cornerRadius(layout: content.layout, size: size)
@@ -168,30 +195,25 @@ struct HUDToastStage: View {
                             .contentShape(Rectangle())
                             .onHover { model.onHoverChanged($0) }
                             .offset(x: model.stageOffsetX, y: model.stageOffsetY)
+                            .animation(nil) { $0.offset(model.canvasShift) }
                     }
             }
         }
-        .animation(
-            model.animatesSwap ? ToolboxMotion.animation(ToolboxMotion.normal, reduceMotion: reduceMotion) : nil,
-            value: model.content?.id
-        )
     }
 
     private func item(_ content: HUDToastContent) -> some View {
         HUDToastBody(content: content, onAction: model.onAction, onClose: model.onClose)
             .frame(width: content.size.width, height: content.size.height)
-            .scaleEffect(model.contentVisible ? 1 : 0.94)
-            .opacity(model.contentVisible ? 1 : 0)
-        .id(content.id)
-        .transition(Self.replaceTransition)
+            .animation(model.contentFade) {
+                $0.scaleEffect(model.contentVisible ? 1 : 0.94)
+                    .opacity(model.contentVisible ? 1 : 0)
+            }
+            .id(content.id)
+            .transition(.identity)
     }
 
-    /// A new toast replaces the old one rather than cross-fading over it: the old words
-    /// are gone before the new ones arrive, so the two never show at once.
-    static let replaceTransition = AnyTransition.asymmetric(
-        insertion: .opacity.animation(.easeOut(duration: HUDToastSpring.content.response).delay(replaceGap)),
-        removal: .opacity.animation(.easeOut(duration: replaceGap))
-    )
+    /// A new toast replaces the old one rather than cross-fading over it: the old words take
+    /// this long to go, and only then are they swapped for the new ones (`HUDToast.present`).
     nonisolated static let replaceGap: TimeInterval = 0.1
 }
 

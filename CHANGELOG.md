@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Changed
+- **Toasts**: the Island opens and closes in one smooth motion. It widens out from behind the notch, or comes down from the top on displays without one, and its words move with it. Opening its card and replacing one toast with another no longer show both at once
+
 ## [1.7.2] - 2026-12-21
 
 ### Fixed
