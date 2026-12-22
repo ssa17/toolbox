@@ -147,6 +147,7 @@ enum SelfTestRunner {
         ("testToastAllDisplays", testToastAllDisplays),
         ("testToastIslandAndRims", testToastIslandAndRims),
         ("testToastIslandWithoutNotch", testToastIslandWithoutNotch),
+        ("testToastIslandMotion", testToastIslandMotion),
         ("testDeveloperSectionsAndSidebar", testDeveloperSectionsAndSidebar)
     ]
 

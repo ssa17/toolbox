@@ -363,8 +363,11 @@ extension SelfTestRunner {
         )
         let edge = HUDToastIslandAnchor(metrics: .sampleNotch, midX: 40, top: 982, screenFrame: screen).frame(forSize: NSSize(width: 300, height: 32))
         expectEqual(edge.minX, 0, "It never runs off the screen")
-        let tucked = notched.collapsedFrame
-        expect(tucked.width == 186 + HUDToastIslandMetrics.ear * 2 && tucked.maxY == screen.maxY, "It tucks back into the notch")
+        let tucked = notched.hiddenFrame(for: asymFrame)
+        expect(
+            tucked.width == 186 && tucked.height < 32 && tucked.midX == 756 && tucked.maxY == screen.maxY,
+            "It tucks away entirely behind the notch (got \(tucked))"
+        )
 
         // At rest: one row hanging just below the notch, each wing sized to its own content.
         var compact = HUDToast.content(title: "Copied", symbol: "doc.on.clipboard", tone: .success, style: .island)
@@ -499,7 +502,7 @@ extension SelfTestRunner {
         // Fixed-canvas frames enclose all states with padding and keep non-floating islands flush to top.
         let restIslandFrame = notched.frame(forSize: compactCardSize, leftWingWidth: HUDToast.measureIslandLeftWingWidth(card))
         let islandCanvas = HUDToast.islandCanvasFrame(anchor: notched, restingFrame: restIslandFrame, expandedSize: expandedCard)
-        expect(islandCanvas.contains(notched.collapsedFrame), "Island canvas encloses collapsed frame")
+        expect(islandCanvas.contains(notched.hiddenFrame(for: restIslandFrame)), "Island canvas encloses the tucked-away frame")
         expect(islandCanvas.contains(restIslandFrame), "Island canvas encloses resting frame")
         expect(islandCanvas.contains(notched.frame(forSize: expandedCard)), "Island canvas encloses expanded frame")
         expectEqual(islandCanvas.maxY, notched.top, "Non-floating island canvas stays flush with screen top")
@@ -509,39 +512,9 @@ extension SelfTestRunner {
         let bannerCanvas = HUDToast.bannerCanvasFrame(for: bannerRest, in: screen)
         expect(bannerCanvas.contains(bannerRest) && bannerCanvas.width > bannerRest.width && bannerCanvas.height > bannerRest.height, "Banner canvas encloses resting frame with padding")
 
-        // Top of Screen (no-notch) dismissal keeps an expanded card intact while it slides up.
-        let restingBarSize = CGSize(width: 195, height: 32)
-        let expandedBarSize = CGSize(width: 416, height: 92)
-        let restingDismiss = HUDToast.noNotchIslandDismissTarget(
-            isExpanded: false,
-            restingSize: restingBarSize,
-            expandedSize: expandedBarSize,
-            currentOffsetX: 12
-        )
-        expectEqual(restingDismiss.size, restingBarSize, "A resting bar dismisses at its resting size")
-        expectEqual(restingDismiss.offsetY, -36, "The bar slides fully above the top bezel")
-        expectEqual(restingDismiss.scaleX, 0.86, "The bar narrows slightly as it slides up")
-        expectEqual(restingDismiss.bottomRadius, 13, "The bar keeps its rounded corners")
-        let expandedDismiss = HUDToast.noNotchIslandDismissTarget(
-            isExpanded: true,
-            restingSize: restingBarSize,
-            expandedSize: expandedBarSize,
-            currentOffsetX: 12
-        )
-        expectEqual(expandedDismiss.size, expandedBarSize, "An open card keeps its size while sliding up")
-        expectEqual(expandedDismiss.offsetY, -96, "The card slides fully above the top bezel")
-        expectEqual(expandedDismiss.scaleX, 1, "An open card does not narrow on the way out")
-        expectEqual(expandedDismiss.bottomRadius, 24, "The card keeps its rounded corners")
-        expectEqual(expandedDismiss.offsetX, 12, "The card keeps its horizontal position")
-
         expect(!HUDToastRoundedShape(cornerRadius: 12).path(in: CGRect(x: 0, y: 0, width: 100, height: 44)).isEmpty, "Rounded shape produces path for valid rect")
         expect(HUDToastIslandShape(bottomRadius: 13).path(in: CGRect(x: 0, y: 0, width: 92, height: 0)).isEmpty, "Island shape returns empty path at zero height")
 
-        let stageModel = HUDToastStageModel()
-        stageModel.setStageGeometry(size: CGSize(width: 195, height: 32), scaleX: 0.86)
-        expectEqual(stageModel.stageScaleX, 0.86, "Stage model tracks horizontal scale for bezel slide")
-        stageModel.clear()
-        expectEqual(stageModel.stageScaleX, 1, "Clearing stage model resets horizontal scale")
         // Hosting HUDToastStage at a circle frame must keep the hosting bounds at the circle frame.
         for (label, contentSize, circleSide, isCard) in [
             ("Glass pill", CGSize(width: 220, height: 44), CGFloat(44), false),
@@ -556,7 +529,7 @@ extension SelfTestRunner {
                 style: .glass
             )
             stageContent.size = contentSize
-            model.present(stageContent, animated: false)
+            model.present(stageContent)
             model.setContentVisible(false, animation: nil)
             let hosting = NSHostingView(rootView: HUDToastStage(model: model).toolboxDarkAppearance())
             hosting.sizingOptions = []
@@ -614,13 +587,22 @@ extension SelfTestRunner {
         )
         expect(floating.metrics.floating && !floating.metrics.hasNotch, "Floating is a free-standing pill")
         expectEqual(floating.top, 1415 - HUDToastIslandAnchor.floatingGap, "It floats just under the menu bar")
-        let dot = floating.collapsedFrame
-        expect(dot.width == dot.height && dot.midX == floating.midX && dot.maxY == floating.top, "The pill opens from a dot (got \(dot))")
         let notched = HUDToastIslandAnchor.make(
             screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982), safeAreaTop: 32,
             leftAreaWidth: 663, rightAreaWidth: 663, withoutNotch: .floating
         )
         expect(notched.metrics.hasNotch && !notched.metrics.floating, "A real notch always wins")
+
+        // Pretending there's no notch keeps the island clear of the real one.
+        let mac = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let below = HUDToastIslandAnchor.frameBelowNotch(
+            screenFrame: mac, safeAreaTop: 32, visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 949)
+        )
+        expectEqual(below, CGRect(x: 0, y: 0, width: 1512, height: 949), "It hangs from the menu bar, not behind the notch")
+        expectEqual(
+            HUDToastIslandAnchor.frameBelowNotch(screenFrame: external, safeAreaTop: 0, visibleFrame: visible), external,
+            "Screens without a notch keep their real top edge"
+        )
 
         // Glass only replaces the island where there's no notch.
         expectEqual(HUDToast.resolvedStyle(.island, anchor: top, fallback: .glass), .glass, "No notch + Glass uses Glass")
@@ -649,8 +631,74 @@ extension SelfTestRunner {
         let huge = CGRect(x: 756 - 400, y: 982 - 300, width: 800, height: 300)
         let capped = anchor.openingFrame(covering: huge, target: target)
         expect(capped.width <= target.width && capped.height <= target.height, "It never starts bigger than it ends")
-        expectEqual(anchor.openingFrame(covering: nil, target: target), anchor.collapsedFrame, "With nothing there it grows from the notch")
+        expectEqual(anchor.openingFrame(covering: nil, target: target), anchor.hiddenFrame(for: target), "With nothing there it grows from the notch")
         expect(HUDToastStage.replaceGap < HUDToastSpring.content.response, "The old toast is gone before the new one settles")
+    }
+
+    /// The island's one motion: hidden and open poses for each kind of screen, with the words
+    /// staying attached to the shape all the way between them.
+    static func testToastIslandMotion() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let visible = CGRect(x: 0, y: 0, width: 1512, height: 950)
+        let notched = HUDToastIslandAnchor.make(screenFrame: screen, safeAreaTop: 32, leftAreaWidth: 663, rightAreaWidth: 663)
+        let top = HUDToastIslandAnchor.make(
+            screenFrame: screen, safeAreaTop: 0, leftAreaWidth: nil, rightAreaWidth: nil, visibleFrame: visible
+        )
+        let floating = HUDToastIslandAnchor.make(
+            screenFrame: screen, safeAreaTop: 0, leftAreaWidth: nil, rightAreaWidth: nil,
+            visibleFrame: visible, withoutNotch: .floating
+        )
+
+        // Notch: hidden inside the notch, wings tucked in by as much as the edges travel.
+        let row = notched.frame(forSize: NSSize(width: 460, height: 38), leftWingWidth: 160)
+        let behind = HUDToastIslandPose.hidden(opensTo: row, anchor: notched)
+        let notch = CGRect(x: 663, y: 950, width: 186, height: 32)
+        expect(notch.contains(behind.frame), "Nothing shows outside the notch before it opens (got \(behind.frame))")
+        expectEqual(behind.wingInset, (460 - 186) / 2, "The wings start tucked in with the edges")
+        expect(behind.contentScale == 1 && behind.contentDrop == 0, "At a notch the words only travel sideways")
+
+        // Top of screen: flat against the top edge, words riding the bottom edge down.
+        let bar = top.frame(forSize: NSSize(width: 200, height: 32))
+        let flat = HUDToastIslandPose.hidden(opensTo: bar, anchor: top)
+        expect(flat.frame.height == 0 && flat.frame.minY >= 982 && flat.frame.midX == bar.midX, "The bar grows out of the top edge")
+        expectEqual(flat.contentDrop, -32, "Its words come down with its bottom edge")
+        expectEqual(flat.contentScale, HUDToastIslandPose.hiddenWidthRatio, "And fit its width")
+
+        // Floating: wholly behind the menu bar, and clipped there by the canvas.
+        let pill = floating.frame(forSize: NSSize(width: 200, height: 32))
+        let above = HUDToastIslandPose.hidden(opensTo: pill, anchor: floating)
+        let canvas = HUDToast.islandCanvasFrame(anchor: floating, restingFrame: pill, expandedSize: nil)
+        expectEqual(canvas.maxY, visible.maxY, "The pill's canvas ends at the menu bar")
+        expect(above.frame.minY >= canvas.maxY, "The pill starts out of sight behind the menu bar")
+        expect(above.contentDrop == 0 && above.shadow == 0, "The pill moves as one piece, with no stray shadow")
+
+        for (anchor, frame) in [(notched, row), (top, bar), (floating, pill)] {
+            let open = HUDToastIslandPose.open(frame, anchor: anchor)
+            expect(
+                open.frame == frame && open.wingInset == 0 && open.contentScale == 1 && open.contentDrop == 0 && open.shadow == 1,
+                "Every island settles with its words in place"
+            )
+        }
+
+        // An open card leaves the same way, keeping its corners.
+        let card = top.frame(forSize: NSSize(width: 416, height: 92))
+        let closing = HUDToastIslandPose.hidden(opensTo: card, anchor: top, expanded: true)
+        expect(closing.frame.height == 0 && closing.contentDrop == -92 && closing.bottomRadius == 24, "An open card closes from its own size")
+
+        let wide = notched.frame(forSize: NSSize(width: 446, height: 125))
+        let tucking = HUDToastIslandPose.hidden(opensTo: wide, anchor: notched, expanded: true)
+        expect(
+            notch.contains(tucking.frame) && tucking.wingInset == 0 && tucking.contentScale < 1 && tucking.contentDrop < 0,
+            "At a notch an open card shrinks into it, words and all"
+        )
+
+        let left = 1 - HUDToastSpring.islandClose.raw(HUDToastSpring.islandCloseSettle)
+        expect(left * 300 < 0.5, "A closed island has settled before it's taken away (\(left * 300) pt left)")
+        let model = HUDToastStageModel()
+        model.setIslandPose(flat, in: canvas)
+        expect(model.islandContentDrop == -32 && model.islandShadow == 0, "The stage takes the whole pose")
+        model.clear()
+        expect(model.islandContentDrop == 0 && model.islandContentScale == 1 && model.islandShadow == 1, "Clearing resets it")
     }
 
     private static func sizeOfIsland(_ content: HUDToastContent, expanded: Bool = false) -> NSSize {

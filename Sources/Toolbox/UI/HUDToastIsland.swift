@@ -105,7 +105,8 @@ struct HUDToastIslandAnchor: Equatable, Sendable {
     /// The floating pill's gap below the menu bar.
     nonisolated static let floatingGap: CGFloat = 6
 
-    /// `pretendNoNotch` treats a notched screen as plain (Developer › Toasts).
+    /// `pretendNoNotch` treats a notched screen as plain (Developer › Toasts), ending just
+    /// below its menu bar so the real notch doesn't hide the middle of the island.
     @MainActor
     static func make(
         for screen: NSScreen,
@@ -113,13 +114,22 @@ struct HUDToastIslandAnchor: Equatable, Sendable {
         pretendNoNotch: Bool = false
     ) -> HUDToastIslandAnchor {
         make(
-            screenFrame: screen.frame,
+            screenFrame: pretendNoNotch
+                ? frameBelowNotch(screenFrame: screen.frame, safeAreaTop: screen.safeAreaInsets.top, visibleFrame: screen.visibleFrame)
+                : screen.frame,
             safeAreaTop: pretendNoNotch ? 0 : screen.safeAreaInsets.top,
             leftAreaWidth: screen.auxiliaryTopLeftArea?.width,
             rightAreaWidth: screen.auxiliaryTopRightArea?.width,
             visibleFrame: screen.visibleFrame,
             withoutNotch: withoutNotch
         )
+    }
+
+    /// The part of a notched screen below its notch and menu bar; other screens whole.
+    static func frameBelowNotch(screenFrame: CGRect, safeAreaTop: CGFloat, visibleFrame: CGRect) -> CGRect {
+        guard safeAreaTop > 0 else { return screenFrame }
+        let top = min(visibleFrame.maxY, screenFrame.maxY - safeAreaTop)
+        return CGRect(x: screenFrame.minX, y: screenFrame.minY, width: screenFrame.width, height: top - screenFrame.minY)
     }
 
     /// Flush with the top of the screen, centred on the notch (or aligned so the left wing
@@ -135,16 +145,19 @@ struct HUDToastIslandAnchor: Equatable, Sendable {
         return NSRect(x: x, y: top - size.height, width: size.width, height: size.height)
     }
 
-    /// The island tucked away: just the notch, a sliver where one would be, or a dot for
-    /// the floating pill.
-    var collapsedFrame: NSRect {
-        if metrics.floating {
-            let side = metrics.rowHeight
-            return NSRect(x: (midX - side / 2).rounded(), y: top - side, width: side, height: side)
+    /// The island out of sight before it opens to `target`: tucked entirely behind the notch,
+    /// flat against the top edge, or up behind the menu bar for the floating pill.
+    func hiddenFrame(for target: NSRect) -> NSRect {
+        if metrics.hasNotch {
+            // A little shorter than the notch, so nothing peeks out below it.
+            return frame(forSize: NSSize(width: min(target.width, metrics.notchWidth), height: metrics.bandHeight - 4))
         }
-        let width = (metrics.hasNotch ? metrics.notchWidth : 80) + HUDToastIslandMetrics.ear * 2
-        let height = metrics.hasNotch ? metrics.bandHeight : 6
-        return NSRect(x: (midX - width / 2).rounded(), y: top - height, width: width, height: height)
+        let width = (target.width * HUDToastIslandPose.hiddenWidthRatio).rounded()
+        let x = (target.midX - width / 2).rounded()
+        if metrics.floating {
+            return NSRect(x: x, y: top + Self.floatingGap + HUDToastIslandPose.hiddenOvershoot, width: width, height: target.height)
+        }
+        return NSRect(x: x, y: top + HUDToastIslandPose.hiddenOvershoot, width: width, height: 0)
     }
 
     /// Other apps' floating windows already in the island's spot (another app's island,
@@ -160,12 +173,12 @@ struct HUDToastIslandAnchor: Equatable, Sendable {
         return hits.dropFirst().reduce(hits.first) { $0?.union($1) }
     }
 
-    /// Where the island opens from: the notch, or, when something already sits there, a
+    /// Where the island opens from: out of sight, or, when something already sits there, a
     /// shape that covers it straight away so it never shows through while the island
     /// grows. Never bigger than `target`, and centred like it.
     func openingFrame(covering occupied: CGRect?, target: NSRect) -> NSRect {
-        let collapsed = collapsedFrame
-        guard let occupied else { return collapsed }
+        let collapsed = hiddenFrame(for: target)
+        guard let occupied, !metrics.floating else { return collapsed }
         let clipped = occupied.intersection(target)
         guard !clipped.isNull, !clipped.isEmpty else { return collapsed }
         let halfWidth = max(midX - clipped.minX, clipped.maxX - midX)
@@ -183,10 +196,10 @@ struct HUDToastIslandBody: View {
     let content: HUDToastContent
     let metrics: HUDToastIslandMetrics
     var expanded = false
+    /// How far each wing is tucked in while the island opens or closes (`HUDToastIslandPose`).
+    var wingInset: CGFloat = 0
     var onAction: () -> Void = {}
     var onClose: () -> Void = {}
-
-    @Namespace private var morph
 
     /// Only toasts with a subtitle or a button have more to show.
     static func canExpand(_ content: HUDToastContent) -> Bool {
@@ -203,15 +216,34 @@ struct HUDToastIslandBody: View {
     static let trailingWingPadding = EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10)
 
     var body: some View {
-        Group {
+        // The card replaces the row: the row is gone before the card's words arrive, so the
+        // two never show at once while the shape grows between them.
+        ZStack(alignment: .top) {
             if expanded && Self.canExpand(content) {
-                expandedCard
+                expandedCard.transition(cardTransition)
             } else {
-                row
-                    .frame(maxWidth: .infinity)
+                row.transition(Self.swapTransition)
             }
         }
         .padding(.horizontal, HUDToastIslandMetrics.ear)
+    }
+
+    static let swapTransition = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.22).delay(swapGap)),
+        removal: .opacity.animation(.easeOut(duration: swapGap))
+    )
+    nonisolated static let swapGap: TimeInterval = 0.09
+
+    /// The card arrives scaled to the row's width and grows on the shape's own spring, so its
+    /// buttons stay inside the shape's edges.
+    private var cardTransition: AnyTransition {
+        let fullWidth = cardWidth + HUDToastIslandMetrics.ear * 2
+        let start = content.size.width > 0 ? min(1, content.size.width / fullWidth) : 1
+        return .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.22).delay(Self.swapGap))
+                .combined(with: .scale(scale: start, anchor: .topLeading)),
+            removal: .opacity.animation(.easeOut(duration: Self.swapGap))
+        )
     }
 
     private var expandedCard: some View {
@@ -248,20 +280,20 @@ struct HUDToastIslandBody: View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 HUDToastIcon(content: content, box: 20)
-                    .matchedGeometryEffect(id: "islandIcon", in: morph)
                 Text(content.title)
                     .toolboxFont(.callout.weight(.medium))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .matchedGeometryEffect(id: "islandTitle", in: morph, properties: .position)
             }
             .frame(maxWidth: Self.maxWingWidth, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             .padding(Self.leadingWingPadding)
+            .offset(x: wingInset)
             Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : Self.barGap)
             trailing
                 .padding(Self.trailingWingPadding)
+                .offset(x: -wingInset)
         }
         .frame(height: metrics.rowHeight)
     }
@@ -273,10 +305,8 @@ struct HUDToastIslandBody: View {
                 .buttonStyle(.plain)
                 .help(action.title)
                 .pointerCursor()
-                .matchedGeometryEffect(id: "islandAction", in: morph)
         } else {
             chip(label: content.isLoading ? "Working" : content.tone.islandStatus, showsGlyph: true)
-                .transition(.opacity)
         }
     }
 
@@ -317,21 +347,18 @@ struct HUDToastIslandBody: View {
     private var detailText: some View {
         HStack(alignment: .top, spacing: 10) {
             HUDToastIcon(content: content, box: 30)
-                .matchedGeometryEffect(id: "islandIcon", in: morph)
             VStack(alignment: .leading, spacing: 2) {
                 Text(content.title)
                     .toolboxFont(.callout.weight(.semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .matchedGeometryEffect(id: "islandTitle", in: morph, properties: .position)
                 if let subtitle = content.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .toolboxFont(.caption)
                         .foregroundStyle(Color.white.opacity(0.65))
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity)
                 }
             }
             Spacer(minLength: 0)
@@ -346,10 +373,8 @@ struct HUDToastIslandBody: View {
                 .controlSize(.small)
                 .help("Dismiss")
                 .pointerCursor()
-                .transition(.opacity)
             if let action = content.action {
                 actionButton(action)
-                    .matchedGeometryEffect(id: "islandAction", in: morph)
             }
         }
     }
@@ -428,7 +453,10 @@ extension View {
     /// The island's black chrome: a slim bar at rest, a card's corners when expanded. The
     /// floating pill is fully rounded with a faint edge, since it sits over windows.
     func hudToastIslandChrome(expanded: Bool, floating: Bool = false) -> some View {
-        hudToastIslandChrome(bottomRadius: expanded ? 24 : (floating ? 16 : 13), floating: floating)
+        hudToastIslandChrome(
+            bottomRadius: HUDToastIslandPose.bottomRadius(expanded: expanded, floating: floating),
+            floating: floating
+        )
     }
 }
 

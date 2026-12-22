@@ -17,6 +17,9 @@ final class HUDToastPresenter {
     var expandedIslandSize: CGSize?
     /// The static transparent NSPanel frame covering all animation states and shadow padding.
     var canvasFrame: NSRect = .zero
+    /// The canvas the stage's offsets are measured in: the first one of this showing. Later
+    /// canvases only add a shift, so a toast that's still moving isn't knocked off course.
+    var stageCanvas: NSRect = .zero
     /// The settled toast frame in screen coordinates.
     var restingFrame: NSRect = .zero
     /// Placement used when animating non-Island entrances and dismissals.
@@ -65,8 +68,9 @@ final class HUDToast {
     static let hoverIntentDelay: TimeInterval = 0.3
     /// After the pointer leaves, the island waits this long before closing its card.
     static let hoverExitDelay: TimeInterval = 0.1
-    /// The words fade in this far into the shape opening.
-    static let revealDelay: TimeInterval = 0.16
+    /// The island's words fade while they ride with the shape, never before or after it.
+    static let islandContentIn: TimeInterval = 0.26
+    static let islandContentOut: TimeInterval = 0.2
     /// Non-island words fade in shortly after the circle begins widening.
     static let circleRevealDelay: TimeInterval = 0.06
 
@@ -150,13 +154,15 @@ final class HUDToast {
         restingFrame: NSRect,
         expandedSize: CGSize?
     ) -> NSRect {
-        var bounds = anchor.collapsedFrame.union(restingFrame)
+        var bounds = restingFrame
+        if anchor.metrics.hasNotch { bounds = bounds.union(anchor.hiddenFrame(for: restingFrame)) }
         if let expandedSize {
             bounds = bounds.union(anchor.frame(forSize: expandedSize))
         }
         let hPad: CGFloat = 28
         let bottomPad: CGFloat = 28
-        let topPad: CGFloat = anchor.metrics.floating ? 20 : 0
+        // The floating pill's canvas ends at the menu bar, so the pill slides out from behind it.
+        let topPad: CGFloat = anchor.metrics.floating ? HUDToastIslandAnchor.floatingGap : 0
         let minX = max(anchor.screenFrame.minX, bounds.minX - hPad)
         let maxX = min(anchor.screenFrame.maxX, bounds.maxX + hPad)
         let minY = max(anchor.screenFrame.minY, bounds.minY - bottomPad)
@@ -208,82 +214,18 @@ final class HUDToast {
                     hideNow(presenter)
                     continue
                 }
-                let canvas = presenter.canvasFrame
-                if anchor.metrics.floating {
-                    let circle = anchor.collapsedFrame
-                    presenter.model.setContentVisible(false, animation: .easeOut(duration: 0.12))
-                    presenter.model.applyStage(animation: .spring(response: 0.28, dampingFraction: 0.92)) {
-                        presenter.model.setExpanded(false, animation: nil)
-                        presenter.model.setStageGeometry(
-                            size: circle.size,
-                            offsetX: circle.midX - canvas.midX,
-                            offsetY: canvas.maxY - circle.maxY,
-                            scale: 1,
-                            opacity: 1,
-                            islandBottomRadius: circle.height / 2
-                        )
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self, weak presenter] in
-                        MainActor.assumeIsolated {
-                            guard let self, let presenter, self.generation == ending else { return }
-                            presenter.model.applyStage(animation: .easeIn(duration: 0.14)) {
-                                presenter.model.setStageGeometry(
-                                    size: circle.size,
-                                    offsetX: circle.midX - canvas.midX,
-                                    offsetY: canvas.maxY - circle.maxY,
-                                    scale: 0.48,
-                                    opacity: 0,
-                                    islandBottomRadius: circle.height / 2
-                                )
-                            }
-                        }
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
-                        MainActor.assumeIsolated { finish() }
-                    }
-                } else if anchor.metrics.hasNotch {
-                    // Notched island never alpha-fades: tuck cleanly back into the notch.
-                    let collapsedSize = anchor.collapsedFrame.size
-                    let collapsedOffsetX = anchor.collapsedFrame.midX - canvas.midX
-                    presenter.model.setContentVisible(false, animation: .easeOut(duration: 0.12))
-                    presenter.model.applyStage(animation: .spring(response: 0.38, dampingFraction: 1.0)) {
-                        presenter.model.setExpanded(false, animation: nil)
-                        presenter.model.setStageGeometry(
-                            size: collapsedSize,
-                            offsetX: collapsedOffsetX,
-                            offsetY: 0,
-                            scale: 1,
-                            opacity: 1,
-                            islandBottomRadius: 10
-                        )
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
-                        MainActor.assumeIsolated { finish() }
-                    }
-                } else {
-                    // No-notch top-of-screen island slides cleanly back up behind the top bezel
-                    // keeping its rounded corners instead of squishing into a sharp stub.
-                    let target = Self.noNotchIslandDismissTarget(
-                        isExpanded: presenter.model.isExpanded,
-                        restingSize: presenter.restingFrame.size,
-                        expandedSize: presenter.expandedIslandSize,
-                        currentOffsetX: presenter.model.stageOffsetX
-                    )
-                    presenter.model.setContentVisible(false, animation: .easeOut(duration: 0.12))
-                    presenter.model.applyStage(animation: .spring(response: 0.34, dampingFraction: 1.0)) {
-                        presenter.model.setStageGeometry(
-                            size: target.size,
-                            offsetX: target.offsetX,
-                            offsetY: target.offsetY,
-                            scale: 1,
-                            scaleX: target.scaleX,
-                            opacity: 1,
-                            islandBottomRadius: target.bottomRadius
-                        )
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
-                        MainActor.assumeIsolated { finish() }
-                    }
+                // The opening played backwards, from the row or the open card.
+                let expanded = presenter.model.isExpanded
+                let current = expanded
+                    ? presenter.expandedIslandSize.map { anchor.frame(forSize: $0) } ?? presenter.restingFrame
+                    : presenter.restingFrame
+                let hidden = HUDToastIslandPose.hidden(opensTo: current, anchor: anchor, expanded: expanded)
+                presenter.model.applyStage(animation: HUDToastSpring.islandClose.animation) {
+                    presenter.model.setContentVisible(false, fade: .easeOut(duration: Self.islandContentOut))
+                    presenter.model.setIslandPose(hidden, in: presenter.stageCanvas)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + HUDToastSpring.islandCloseSettle) {
+                    MainActor.assumeIsolated { finish() }
                 }
                 continue
             }
@@ -293,8 +235,8 @@ final class HUDToast {
                 presenter.model.applyStage(animation: .easeIn(duration: ToolboxMotion.fast)) {
                     presenter.model.setStageGeometry(
                         size: presenter.restingFrame.size,
-                        offsetX: presenter.restingFrame.midX - presenter.canvasFrame.midX,
-                        offsetY: presenter.canvasFrame.midY - presenter.restingFrame.midY,
+                        offsetX: presenter.restingFrame.midX - presenter.stageCanvas.midX,
+                        offsetY: presenter.stageCanvas.midY - presenter.restingFrame.midY,
                         scale: 1,
                         opacity: 0
                     )
@@ -305,7 +247,7 @@ final class HUDToast {
                 continue
             }
 
-            let canvas = presenter.canvasFrame
+            let canvas = presenter.stageCanvas
             let rest = presenter.restingFrame
             let circle = Self.circleFrame(for: rest)
             let restOffsetX = rest.midX - canvas.midX
@@ -523,21 +465,18 @@ final class HUDToast {
             presenter.placement = placement
             let wasVisible = panel.isVisible
             panel.ignoresMouseEvents = !Self.takesMouse(content)
-            presenter.model.present(content, animated: wasVisible && Self.animates)
+            // Replacing a toast that's still up: its words fade first, then swap (below).
+            let fadesOldWords = wasVisible && Self.animates && !reduceMotion
+                && presenter.model.content?.style == content.style
+            if !fadesOldWords { presenter.model.present(content) }
 
             if !Self.animates {
                 presenter.frameAnimator?.stop()
                 presenter.canvasFrame = frame
+                presenter.stageCanvas = frame
                 presenter.model.setContentVisible(true, animation: nil)
                 presenter.model.applyStage(animation: nil) {
-                    presenter.model.setStageGeometry(
-                        size: frame.size,
-                        offsetX: 0,
-                        offsetY: 0,
-                        scale: 1,
-                        opacity: 1,
-                        islandBottomRadius: anchor?.metrics.floating == true ? 16 : 13
-                    )
+                    presenter.model.setIslandPose(.open(frame, anchor: anchor), in: frame)
                 }
                 panel.setFrame(frame, display: true)
                 panel.alphaValue = 1
@@ -550,170 +489,78 @@ final class HUDToast {
                 if canvas != presenter.canvasFrame {
                     presenter.canvasFrame = canvas
                     panel.setFrame(canvas, display: false)
+                    let stage = presenter.stageCanvas
+                    presenter.model.setCanvasShift(CGSize(
+                        width: stage.midX - canvas.midX,
+                        height: anchor != nil ? canvas.maxY - stage.maxY : canvas.midY - stage.midY
+                    ))
                 }
+                let stage = presenter.stageCanvas
                 panel.alphaValue = 1
-                presenter.model.setContentVisible(true, animation: nil)
-                let offsetX = frame.midX - canvas.midX
-                let offsetY = anchor != nil ? (canvas.maxY - frame.maxY) : (canvas.midY - frame.midY)
-                let bottomRadius: CGFloat = anchor?.metrics.floating == true ? 16 : 13
+                if !fadesOldWords { presenter.model.setContentVisible(true, animation: nil) }
                 launchActions.append { [weak self, weak presenter] in
                     guard let self, let presenter, self.generation == showing else { return }
-                    presenter.model.applyStage(animation: reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.80)) {
-                        presenter.model.setStageGeometry(
-                            size: frame.size,
-                            offsetX: offsetX,
-                            offsetY: offsetY,
-                            scale: 1,
-                            opacity: 1,
-                            islandBottomRadius: bottomRadius
-                        )
+                    let spring = Animation.spring(response: 0.44, dampingFraction: 0.86)
+                    presenter.model.applyStage(animation: reduceMotion ? nil : spring) {
+                        if fadesOldWords {
+                            presenter.model.setContentVisible(false, fade: .easeOut(duration: HUDToastStage.replaceGap))
+                        }
+                        if anchor != nil {
+                            presenter.model.setIslandPose(.open(frame, anchor: anchor), in: stage)
+                        } else {
+                            presenter.model.setStageGeometry(
+                                size: frame.size,
+                                offsetX: frame.midX - stage.midX,
+                                offsetY: stage.midY - frame.midY
+                            )
+                        }
+                    }
+                    guard fadesOldWords else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + HUDToastStage.replaceGap) { [weak self, weak presenter] in
+                        MainActor.assumeIsolated {
+                            guard let self, let presenter, self.generation == showing else { return }
+                            presenter.model.present(content)
+                            // One turn later, so the new words start hidden rather than fully drawn.
+                            DispatchQueue.main.async { [weak self, weak presenter] in
+                                MainActor.assumeIsolated {
+                                    guard let self, let presenter, self.generation == showing else { return }
+                                    presenter.model.setContentVisible(
+                                        true, animation: .easeOut(duration: Self.islandContentIn)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             } else if let anchor {
                 let canvas = Self.islandCanvasFrame(anchor: anchor, restingFrame: frame, expandedSize: expandedSize)
                 presenter.canvasFrame = canvas
+                presenter.stageCanvas = canvas
                 panel.alphaValue = 1
+                let open = HUDToastIslandPose.open(frame, anchor: anchor)
                 if reduceMotion {
                     presenter.model.setContentVisible(true, animation: nil)
-                    presenter.model.applyStage(animation: nil) {
-                        presenter.model.setStageGeometry(
-                            size: frame.size,
-                            offsetX: frame.midX - canvas.midX,
-                            offsetY: canvas.maxY - frame.maxY,
-                            scale: 1,
-                            opacity: 1,
-                            islandBottomRadius: anchor.metrics.floating ? 16 : 13
-                        )
-                    }
+                    presenter.model.setIslandPose(open, in: canvas)
                     showIslandPanel(presenter, at: canvas)
-                } else if anchor.metrics.floating {
-                    let circle = anchor.collapsedFrame
+                } else {
+                    let hidden = HUDToastIslandPose.hidden(
+                        opensTo: frame, anchor: anchor, covering: anchor.occupants(in: floatingWindows)
+                    )
                     presenter.model.setContentVisible(false, animation: nil)
-                    presenter.model.applyStage(animation: nil) {
-                        presenter.model.setStageGeometry(
-                            size: circle.size,
-                            offsetX: circle.midX - canvas.midX,
-                            offsetY: canvas.maxY - circle.maxY,
-                            scale: 0.48,
-                            opacity: 0,
-                            islandBottomRadius: circle.height / 2
-                        )
-                    }
+                    presenter.model.setIslandPose(hidden, in: canvas)
                     showIslandPanel(presenter, at: canvas)
                     launchActions.append { [weak self, weak presenter] in
                         guard let self, let presenter, self.generation == showing else { return }
-                        presenter.model.applyStage(animation: .spring(response: 0.24, dampingFraction: 0.78)) {
-                            presenter.model.setStageGeometry(
-                                size: circle.size,
-                                offsetX: circle.midX - canvas.midX,
-                                offsetY: canvas.maxY - circle.maxY,
-                                scale: 1,
-                                opacity: 1,
-                                islandBottomRadius: circle.height / 2
-                            )
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self, weak presenter] in
-                            MainActor.assumeIsolated {
-                                guard let self, let presenter, self.generation == showing else { return }
-                                presenter.model.applyStage(animation: .spring(response: 0.42, dampingFraction: 0.78)) {
-                                    presenter.model.setStageGeometry(
-                                        size: frame.size,
-                                        offsetX: frame.midX - canvas.midX,
-                                        offsetY: canvas.maxY - frame.maxY,
-                                        scale: 1,
-                                        opacity: 1,
-                                        islandBottomRadius: 16
-                                    )
-                                }
-                            }
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self, weak presenter] in
-                            MainActor.assumeIsolated {
-                                guard let self, let presenter, self.generation == showing else { return }
-                                presenter.model.setContentVisible(true, animation: .easeOut(duration: 0.22))
-                            }
-                        }
-                    }
-                } else {
-                    let occupied = anchor.occupants(in: floatingWindows)
-                    if anchor.metrics.hasNotch || occupied != nil {
-                        let start = anchor.openingFrame(covering: occupied, target: frame)
-                        presenter.model.setContentVisible(false, animation: nil)
-                        presenter.model.applyStage(animation: nil) {
-                            presenter.model.setStageGeometry(
-                                size: start.size,
-                                offsetX: start.midX - canvas.midX,
-                                offsetY: canvas.maxY - start.maxY,
-                                scale: 1,
-                                opacity: 1,
-                                islandBottomRadius: 11
-                            )
-                        }
-                        showIslandPanel(presenter, at: canvas)
-                        launchActions.append { [weak self, weak presenter] in
-                            guard let self, let presenter, self.generation == showing else { return }
-                            presenter.model.applyStage(animation: .spring(response: 0.46, dampingFraction: 0.80)) {
-                                presenter.model.setStageGeometry(
-                                    size: frame.size,
-                                    offsetX: frame.midX - canvas.midX,
-                                    offsetY: canvas.maxY - frame.maxY,
-                                    scale: 1,
-                                    opacity: 1,
-                                    islandBottomRadius: 13
-                                )
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) { [weak self, weak presenter] in
-                                MainActor.assumeIsolated {
-                                    guard let self, let presenter, self.generation == showing else { return }
-                                    presenter.model.setContentVisible(true, animation: .easeOut(duration: 0.24))
-                                }
-                            }
-                        }
-                    } else {
-                        // No-notch top-of-screen island keeps its rounded shape from frame 0 and
-                        // glides smoothly out of the top bezel with a gentle horizontal settle.
-                        let restOffsetX = frame.midX - canvas.midX
-                        presenter.model.setContentVisible(false, animation: nil)
-                        presenter.model.applyStage(animation: nil) {
-                            presenter.model.setStageGeometry(
-                                size: frame.size,
-                                offsetX: restOffsetX,
-                                offsetY: -frame.height,
-                                scale: 1,
-                                scaleX: 0.86,
-                                opacity: 1,
-                                islandBottomRadius: 13
-                            )
-                        }
-                        showIslandPanel(presenter, at: canvas)
-                        launchActions.append { [weak self, weak presenter] in
-                            guard let self, let presenter, self.generation == showing else { return }
-                            presenter.model.applyStage(animation: .spring(response: 0.36, dampingFraction: 1.0)) {
-                                presenter.model.setStageGeometry(
-                                    size: frame.size,
-                                    offsetX: restOffsetX,
-                                    offsetY: 0,
-                                    scale: 1,
-                                    scaleX: 0.86,
-                                    opacity: 1,
-                                    islandBottomRadius: 13
-                                )
-                            }
-                            presenter.model.applyStage(animation: .spring(response: 0.44, dampingFraction: 0.78)) {
-                                presenter.model.setStageScaleX(1)
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self, weak presenter] in
-                                MainActor.assumeIsolated {
-                                    guard let self, let presenter, self.generation == showing else { return }
-                                    presenter.model.setContentVisible(true, animation: .easeOut(duration: 0.18))
-                                }
-                            }
+                        presenter.model.applyStage(animation: HUDToastSpring.islandOpen.animation) {
+                            presenter.model.setContentVisible(true, fade: .easeOut(duration: Self.islandContentIn))
+                            presenter.model.setIslandPose(open, in: canvas)
                         }
                     }
                 }
             } else {
                 let canvas = Self.bannerCanvasFrame(for: frame, in: screen.frame)
                 presenter.canvasFrame = canvas
+                presenter.stageCanvas = canvas
                 let restOffsetX = frame.midX - canvas.midX
                 let restOffsetY = canvas.midY - frame.midY
                 panel.alphaValue = 1
@@ -924,25 +771,6 @@ final class HUDToast {
         return content.size != .zero ? content.size : measure(content, fixedWidth: nil, expandedIsland: false)
     }
 
-    /// Slide-up dismissal geometry for a Top of Screen island (no notch). An expanded card
-    /// keeps its full size and rounded corners while it slides up; the resting bar narrows
-    /// slightly as it goes. Neither squishes into a stub.
-    static func noNotchIslandDismissTarget(
-        isExpanded: Bool,
-        restingSize: CGSize,
-        expandedSize: CGSize?,
-        currentOffsetX: CGFloat
-    ) -> (size: CGSize, offsetX: CGFloat, offsetY: CGFloat, scaleX: CGFloat, bottomRadius: CGFloat) {
-        let size = isExpanded ? (expandedSize ?? restingSize) : restingSize
-        return (
-            size: size,
-            offsetX: currentOffsetX,
-            offsetY: -(size.height + 4),
-            scaleX: isExpanded ? 1 : 0.86,
-            bottomRadius: isExpanded ? 24 : 13
-        )
-    }
-
     /// Opens the island's hover card, or closes it back to the row in one unified spring.
     private func setIslandExpanded(_ expanded: Bool, for presenter: HUDToastPresenter) {
         guard let panel = presenter.panel, panel.isVisible, let anchor = presenter.islandAnchor,
@@ -955,20 +783,14 @@ final class HUDToast {
             cachedExpandedSize: presenter.expandedIslandSize
         )
         let target = anchor.frame(forSize: size, leftWingWidth: expanded ? nil : presenter.islandLeftWingWidth)
-        let bottomRadius: CGFloat = expanded ? 24 : (anchor.metrics.floating ? 16 : 13)
+        let pose = HUDToastIslandPose.open(target, anchor: anchor, expanded: expanded)
         guard Self.animates else {
             presenter.canvasFrame = target
+            presenter.stageCanvas = target
             panel.setFrame(target, display: true)
             presenter.model.applyStage(animation: nil) {
                 presenter.model.setExpanded(expanded, animation: nil)
-                presenter.model.setStageGeometry(
-                    size: target.size,
-                    offsetX: 0,
-                    offsetY: 0,
-                    scale: 1,
-                    opacity: 1,
-                    islandBottomRadius: bottomRadius
-                )
+                presenter.model.setIslandPose(pose, in: target)
             }
             return
         }
@@ -978,14 +800,7 @@ final class HUDToast {
             : .spring(response: spring.response, dampingFraction: spring.dampingFraction)
         presenter.model.applyStage(animation: animation) {
             presenter.model.setExpanded(expanded, animation: nil)
-            presenter.model.setStageGeometry(
-                size: target.size,
-                offsetX: target.midX - presenter.canvasFrame.midX,
-                offsetY: presenter.canvasFrame.maxY - target.maxY,
-                scale: 1,
-                opacity: 1,
-                islandBottomRadius: bottomRadius
-            )
+            presenter.model.setIslandPose(pose, in: presenter.stageCanvas)
         }
     }
 
@@ -1013,6 +828,7 @@ final class HUDToast {
         presenter.islandLeftWingWidth = nil
         presenter.expandedIslandSize = nil
         presenter.canvasFrame = .zero
+        presenter.stageCanvas = .zero
         presenter.restingFrame = .zero
         presenter.isHovered = false
         presenter.model.clear()
