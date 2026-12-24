@@ -3,22 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.7.3</title>
-            <pubDate>Thu, 24 Dec 2026 18:53:15 +0000</pubDate>
-            <sparkle:version>1.7.3</sparkle:version>
-            <sparkle:shortVersionString>1.7.3</sparkle:shortVersionString>
+            <title>1.7.4</title>
+            <pubDate>Thu, 24 Dec 2026 21:08:51 +0000</pubDate>
+            <sparkle:version>1.7.4</sparkle:version>
+            <sparkle:shortVersionString>1.7.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
-### Changed
-- **Toasts**: the Island opens and closes in one smooth motion, and replacing one toast with another no longer shows both at once
-
 ### Fixed
-- **Dock Click to Minimize**: the mouse button no longer sticks down or releases late in other apps while Toolbox is busy
-- **Clipboard and Port Killer**: opening or closing these popovers with a shortcut keeps the Dashboard behind your other windows
+- **Dashboard**: stays away after you hide Toolbox, instead of coming back with shortcuts, toasts, or tool windows. Click the Dock icon or use the menu bar to open it
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.3/Toolbox-1.7.3.zip" length="13042932" type="application/octet-stream" sparkle:edSignature="mCP+QUxeQzH7YSlxFaTYvE4gK+0ZG+YsZ5a2ZTPE9L6xg7UKeyZ0TFktwRreEyHUyOdL+qkEqcrPY0V6qeToDA=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.4/Toolbox-1.7.4.zip" length="13047896" type="application/octet-stream" sparkle:edSignature="b6E/ucRQkTA/WfQzYkV/5Ff+JQNEBgaXlDSzOSD9bK4lAAOWtr+VZL3v3O3rl8faWJRlBwCmoUmAwqarsWCqAw=="/>
         </item>
     </channel>
 </rss>
