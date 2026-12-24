@@ -2,11 +2,6 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-/// File-scope so both the main-actor module state and the nonisolated
-/// background cache build can share one timeout value (Swift 6 isolates
-/// `@MainActor` static stored properties).
-fileprivate let dockMinimizeAXTimeoutSeconds: Float = 0.1
-
 @MainActor
 final class DockMinimizeModule: ToolboxModule, ObservableObject {
     let id = "dock_minimize"
@@ -27,16 +22,13 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var lastError: String?
 
-    private static let axTimeoutSeconds: Float = dockMinimizeAXTimeoutSeconds
+    private static let axTimeoutSeconds = DockClickTap.axTimeoutSeconds
     private static let minimizeActivationGraceInterval: TimeInterval = 0.35
     private static let hiddenUnderlyingSkipInterval: TimeInterval = 0.5
     /// Pointer travel (in points) beyond which a Dock-icon press is treated as a
     /// drag to reposition the icon rather than a click. Kept small so we yield to
     /// the Dock's own drag handling before the icon has moved far.
-    private static let dragThreshold: CGFloat = 4
-    /// Marker placed on synthetic `CGEvent`s replayed to the Dock when a press
-    /// turns into a drag so our own event tap passes them straight through.
-    private static let syntheticEventTag: Int64 = 0x5442444D
+    nonisolated static let dragThreshold: CGFloat = 4
     private static let exposeNotifications = [
         "AXExposeShowAllWindows",
         "AXExposeShowFrontWindows",
@@ -46,23 +38,6 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
 
     private struct WeakWindow {
         weak var window: NSWindow?
-    }
-
-    private struct DockAppIdentity {
-        let bundleID: String?
-        let bundleURLPath: String?
-        let title: String?
-    }
-
-    /// One Dock icon: identity plus on-screen frame. The snapshot is rebuilt in
-    /// the background; the event-tap callback only performs in-memory point-in-
-    /// rect tests against it so a slow Dock/AX server can never stall the main
-    /// run loop (and with it every other app's event delivery).
-    private struct DockItemEntry {
-        let bundleID: String?
-        let bundleURLPath: String?
-        let title: String?
-        let frame: CGRect
     }
 
     struct WindowInspection {
@@ -78,10 +53,8 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         var hasActiveFullscreen = false
     }
 
-    /// The action to take for a Dock click. For our own app the decision is made
-    /// at mouse-down (in-memory window inspection); for external apps it is made
-    /// at mouse-up (`action == nil` while pending) so the expensive Accessibility
-    /// inspection never runs inside the mouse-down tap callback.
+    /// The action to take for a Dock click, decided on the main actor once the click is
+    /// over and `DockClickTap` has already let go of the event.
     enum DockClickAction {
         case unhideAndFocus
         case restore
@@ -91,45 +64,31 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         case minimizeFrontWindow
     }
 
-    /// A Dock-icon press awaiting its mouse-up so a click (act) can be told apart
-    /// from a drag (replay the press and let the Dock reposition the icon).
-    /// `action` is `nil` for external apps until the mouse-up decision runs.
-    private struct PendingDockClick {
-        let downLocation: CGPoint
-        let flags: CGEventFlags
-        let clickCount: Int64
-        let app: NSRunningApplication
-        let isSelf: Bool
-        let action: DockClickAction?
-        var maxTravel: CGFloat = 0
-        var forwardedDownToDock = false
-    }
-
     let hotKeyName = "dock_minimize.toggle"
 
-    private var config = DockMinimizeConfig()
-    private var eventTap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    private var pendingDockClick: PendingDockClick?
+    private let clickTap: DockClickTap
+    private var config = DockMinimizeConfig() {
+        didSet { clickTap.setConfig(config) }
+    }
     private var activationObserver: NSObjectProtocol?
     private var dockLaunchObserver: NSObjectProtocol?
     private var exposeObserver: AXObserver?
     private var exposeDockElement: AXUIElement?
-    private var isExposeActive = false
+    private var isExposeActive = false {
+        didSet { clickTap.setExposeActive(isExposeActive) }
+    }
     private var recentApps: [NSRunningApplication] = []
     private var minimizedByDockClick: [pid_t: [AXUIElement]] = [:]
     private var minimizedSelfByDockClick: [WeakWindow] = []
     private var lastMinimizeTime: [pid_t: Date] = [:]
     private var hiddenByDockClick: Set<pid_t> = []
     private var recentlyHiddenAt: [pid_t: Date] = [:]
-    private var dockItemCache: [DockItemEntry] = []
-    private var dockItemCacheDate: Date?
-    private var dockItemCacheDockPID: pid_t?
     private let dockCacheQueue = DispatchQueue(label: "toolbox.dockminimize.dock-item-cache", qos: .utility)
     private var dockCacheTimer: DispatchSourceTimer?
     private var appChangeObservers: [NSObjectProtocol] = []
 
-    init() {
+    init(clickTap: DockClickTap = DockClickTap()) {
+        self.clickTap = clickTap
         if let front = NSWorkspace.shared.frontmostApplication, front.activationPolicy == .regular {
             recentApps.append(front)
         }
@@ -142,6 +101,17 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             MainActor.assumeIsolated {
                 self?.recordActivatedApp(app)
             }
+        }
+        // Both run on the tap thread, which must never wait for the main thread.
+        clickTap.onClick = { [weak self] click in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.performDockClick(click)
+                }
+            }
+        }
+        clickTap.onNeedsDockItems = { [weak self] delay in
+            self?.scheduleDockItemCacheRefresh(delay: delay)
         }
     }
 
@@ -273,45 +243,12 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             return
         }
 
-        let mask = CGEventMask(
-            (1 << CGEventType.leftMouseDown.rawValue) |
-            (1 << CGEventType.leftMouseDragged.rawValue) |
-            (1 << CGEventType.leftMouseUp.rawValue)
-        )
-        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                if event.getIntegerValueField(.eventSourceUserData) == DockMinimizeModule.syntheticEventTag {
-                    return Unmanaged.passUnretained(event)
-                }
-                let module = Unmanaged<DockMinimizeModule>.fromOpaque(userInfo).takeUnretainedValue()
-                let location = event.location
-                let flags = event.flags
-                let clickCount = event.getIntegerValueField(.mouseEventClickState)
-                let shouldConsume = MainActor.assumeIsolated {
-                    module.handleEvent(type: type, location: location, flags: flags, clickCount: clickCount)
-                }
-                return shouldConsume ? nil : Unmanaged.passUnretained(event)
-            },
-            userInfo: selfPtr
-        ) else {
+        guard clickTap.install() else {
             lastError = "Failed to install CGEventTap (toggle Accessibility off/on in System Settings if you upgraded from an unsigned build)."
             NSLog("Toolbox: \(lastError ?? "")")
             return
         }
 
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-
-        self.eventTap = tap
-        self.runLoopSource = source
         self.lastError = nil
         self.isRunning = true
 
@@ -337,27 +274,13 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
 
     func stop() {
         HotKeyManager.shared.unregister(name: hotKeyName)
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-        }
-        if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        if let tap = eventTap {
-            CFMachPortInvalidate(tap)
-        }
+        clickTap.uninstall()
         if let observer = dockLaunchObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             dockLaunchObserver = nil
         }
         stopDockItemCacheMaintenance()
-        dockItemCache = []
-        dockItemCacheDate = nil
-        dockItemCacheDockPID = nil
         teardownExposeObserver()
-        eventTap = nil
-        runLoopSource = nil
-        pendingDockClick = nil
         isExposeActive = false
         minimizedByDockClick.removeAll()
         minimizedSelfByDockClick.removeAll()
@@ -372,7 +295,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     }
 
     /// Fast screen-edge geometry filter so non-Dock clicks skip Accessibility IPC.
-    static func isPointNearDockEdge(_ point: CGPoint, inDisplayBounds bounds: CGRect) -> Bool {
+    nonisolated static func isPointNearDockEdge(_ point: CGPoint, inDisplayBounds bounds: CGRect) -> Bool {
         let menuBarHeight: CGFloat = 24
         if point.y - bounds.minY < menuBarHeight {
             return false
@@ -387,12 +310,12 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     /// Returns `true` when pointer travel between mouse-down and mouse-up stayed
     /// within `dragThreshold`, meaning the gesture was a click rather than a Dock
     /// icon drag.
-    static func shouldExecuteDockClick(downLocation: CGPoint, upLocation: CGPoint, maxTravel: CGFloat) -> Bool {
+    nonisolated static func shouldExecuteDockClick(downLocation: CGPoint, upLocation: CGPoint, maxTravel: CGFloat) -> Bool {
         let upTravel = hypot(upLocation.x - downLocation.x, upLocation.y - downLocation.y)
         return max(maxTravel, upTravel) <= dragThreshold
     }
 
-    private static func isPointNearDockEdge(_ point: CGPoint) -> Bool {
+    nonisolated static func isPointNearDockEdge(_ point: CGPoint) -> Bool {
         var displayCount: UInt32 = 0
         var displays = [CGDirectDisplayID](repeating: 0, count: 16)
         guard CGGetActiveDisplayList(16, &displays, &displayCount) == .success, displayCount > 0 else {
@@ -458,253 +381,58 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         }
     }
 
-    private func handleEvent(type: CGEventType, location: CGPoint, flags: CGEventFlags, clickCount: Int64) -> Bool {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            pendingDockClick = nil
-            if PermissionsManager.shouldRearmEventTap(for: type), let tap = eventTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                Task { @MainActor in
-                    PermissionsManager.shared.refresh()
-                }
-            }
-            return false
+    /// Acts on a finished Dock click. The tap has already swallowed it, so slow window
+    /// inspection here only delays this action, never another app's clicks.
+    private func performDockClick(_ click: DockClickTap.Click) {
+        guard isRunning else {
+            passClickToDock(click)
+            return
         }
-
-        if type == .leftMouseDragged {
-            guard var pending = pendingDockClick else { return false }
-            if pending.forwardedDownToDock {
-                return false
-            }
-
-            let travelled = hypot(location.x - pending.downLocation.x, location.y - pending.downLocation.y)
-            if travelled > pending.maxTravel {
-                pending.maxTravel = travelled
-            }
-
-            // Still within jitter threshold — keep holding the press back so the Dock
-            // does not start a long-press timer if this turns out to be a click.
-            if pending.maxTravel <= Self.dragThreshold {
-                pendingDockClick = pending
-                return true
-            }
-
-            // Pointer moved past the drag threshold: replay the held mouse-down and
-            // this drag event in order so the Dock can take over and reposition the icon.
-            pending.forwardedDownToDock = true
-            pendingDockClick = pending
-            // The user is repositioning a Dock icon, so the cached icon geometry
-            // goes stale as soon as the drop lands. Refresh shortly after.
-            scheduleDockItemCacheRefresh(delay: 2)
-            postSyntheticMouseEvent(
-                type: .leftMouseDown,
-                location: pending.downLocation,
-                flags: pending.flags,
-                clickCount: pending.clickCount
-            )
-            postSyntheticMouseEvent(
-                type: .leftMouseDragged,
-                location: location,
-                flags: flags,
-                clickCount: pending.clickCount
-            )
-            return true
-        }
-
-        if type == .leftMouseUp {
-            guard let pending = pendingDockClick else { return false }
-            pendingDockClick = nil
-
-            // Already handed off to the Dock as a drag — let the release drop the icon.
-            if pending.forwardedDownToDock {
-                return false
-            }
-
-            // Fast flick past the drag threshold without an intermediate drag event:
-            // replay down + up to the Dock instead of firing our click action.
-            guard Self.shouldExecuteDockClick(
-                downLocation: pending.downLocation,
-                upLocation: location,
-                maxTravel: pending.maxTravel
-            ) else {
-                postSyntheticMouseEvent(
-                    type: .leftMouseDown,
-                    location: pending.downLocation,
-                    flags: pending.flags,
-                    clickCount: pending.clickCount
-                )
-                postSyntheticMouseEvent(
-                    type: .leftMouseUp,
-                    location: location,
-                    flags: flags,
-                    clickCount: pending.clickCount
-                )
-                return true
-            }
-
-            // It was a click: the Dock never saw the press (so no long-press menu or
-            // stuck highlight), and we consume the release after running the action.
-            let frontmost = NSWorkspace.shared.frontmostApplication
-            let isFrontmost = frontmost?.processIdentifier == pending.app.processIdentifier
-            let pid = pending.app.processIdentifier
-
-            var handled = false
-            if pending.isSelf {
-                // Own-app decisions inspect NSApp.windows only (in-memory) and were
-                // already made at mouse-down.
-                if let action = pending.action {
-                    handled = executeSelfDockClick(action, app: pending.app, frontmost: frontmost)
-                }
-            } else {
-                // External apps decide here, at mouse-up: the press is over, so even
-                // a slow per-window inspection only delays the action itself, never
-                // the event stream of other apps.
-                let inspection = inspectWindows(of: pid)
-                if let action = decideExternalAppDockClick(
-                    pending.app,
-                    frontmost: frontmost,
-                    isFrontmost: isFrontmost,
-                    inspection: inspection
-                ) {
-                    handled = executeExternalAppDockClick(
-                        action,
-                        app: pending.app,
-                        frontmost: frontmost,
-                        inspection: inspection
-                    )
-                } else {
-                    // Nothing to do (fullscreen app, no restorable windows, not
-                    // frontmost, ...): replay the held press natively so the
-                    // app/Dock still receive the click.
-                    postSyntheticMouseEvent(
-                        type: .leftMouseDown,
-                        location: pending.downLocation,
-                        flags: pending.flags,
-                        clickCount: pending.clickCount
-                    )
-                    postSyntheticMouseEvent(
-                        type: .leftMouseUp,
-                        location: location,
-                        flags: flags,
-                        clickCount: pending.clickCount
-                    )
-                }
-            }
-
-            if handled {
-                let appLabel = pending.app.localizedName ?? pending.app.bundleIdentifier ?? "PID \(pid)"
-                DeveloperEventLog.shared.record(
-                    .dock,
-                    "Handled dock click on \(appLabel)",
-                    detail: "mode: \(config.actionMode.rawValue) · wasFrontmost: \(isFrontmost)"
-                )
-            }
-            return true
-        }
-
-        guard type == .leftMouseDown else { return false }
-        pendingDockClick = nil
-
-        if isExposeActive {
-            return false
-        }
-
-        if config.clickMode == .doubleClick && clickCount < 2 {
-            return false
-        }
-
-        if config.ignoreModifiedClicks {
-            if flags.contains(.maskCommand) || flags.contains(.maskAlternate) || flags.contains(.maskControl) || flags.contains(.maskShift) {
-                return false
-            }
-        }
-
-        guard Self.isPointNearDockEdge(location) else {
-            return false
-        }
-
-        guard let clicked = resolveClickedDockItem(at: location) else {
-            return false
-        }
-
-        if let bundleID = clicked.bundleID,
-           config.excludedBundleIDs.contains(where: { $0.caseInsensitiveCompare(bundleID) == .orderedSame }) {
-            return false
-        }
-
-        guard let clickedApp = resolveRunningApp(for: clicked),
-              !clickedApp.isTerminated,
-              clickedApp.activationPolicy == .regular else {
-            return false
-        }
-
-        if let appBundleID = clickedApp.bundleIdentifier,
-           config.excludedBundleIDs.contains(where: { $0.caseInsensitiveCompare(appBundleID) == .orderedSame }) {
-            return false
-        }
-
+        let app = click.app
+        let pid = app.processIdentifier
         let frontmost = NSWorkspace.shared.frontmostApplication
-        let isFrontmost = frontmost?.processIdentifier == clickedApp.processIdentifier
-        let pid = clickedApp.processIdentifier
+        let isFrontmost = frontmost?.processIdentifier == pid
 
-        // Everything from here on must stay cheap: this runs inside the event-tap
-        // callback on the main run loop, ahead of every other app's event delivery.
-
-        if clickedApp.processIdentifier == ProcessInfo.processInfo.processIdentifier {
-            // Own app: the decision inspects NSApp.windows only (in-memory), so it
-            // stays synchronous, including the "never hold a fullscreen app" rule.
-            guard let action = decideSelfDockClick(clickedApp, frontmost: frontmost, isFrontmost: isFrontmost) else {
-                return false
+        let handled: Bool
+        if pid == ProcessInfo.processInfo.processIdentifier {
+            guard let action = decideSelfDockClick(app, frontmost: frontmost, isFrontmost: isFrontmost) else {
+                passClickToDock(click)
+                return
             }
-            pendingDockClick = PendingDockClick(
-                downLocation: location,
-                flags: flags,
-                clickCount: clickCount,
-                app: clickedApp,
-                isSelf: true,
-                action: action
+            handled = executeSelfDockClick(action, app: app, frontmost: frontmost)
+        } else {
+            let inspection = inspectWindows(of: pid)
+            guard let action = decideExternalAppDockClick(
+                app,
+                frontmost: frontmost,
+                isFrontmost: isFrontmost,
+                inspection: inspection
+            ) else {
+                passClickToDock(click)
+                return
+            }
+            handled = executeExternalAppDockClick(action, app: app, frontmost: frontmost, inspection: inspection)
+        }
+
+        if handled {
+            let appLabel = app.localizedName ?? app.bundleIdentifier ?? "PID \(pid)"
+            DeveloperEventLog.shared.record(
+                .dock,
+                "Handled dock click on \(appLabel)",
+                detail: "mode: \(config.actionMode.rawValue) · wasFrontmost: \(isFrontmost)"
             )
-            return true
         }
-
-        // External app: the heavy per-window inspection is deferred to mouse-up.
-        // Only a 2-call fullscreen precheck runs here to preserve the "never hold
-        // a fullscreen app" rule; otherwise the press is held with `action == nil`
-        // and the decision runs once the gesture is known to be a click.
-        if focusedWindowIsFullscreen(pid) {
-            return false
-        }
-
-        // Hold back the press until we know whether this is a click (execute on
-        // release without ever notifying the Dock) or a drag (replay down + drag
-        // to the Dock once pointer travel exceeds `dragThreshold`).
-        pendingDockClick = PendingDockClick(
-            downLocation: location,
-            flags: flags,
-            clickCount: clickCount,
-            app: clickedApp,
-            isSelf: false,
-            action: nil
-        )
-        return true
     }
 
-    private func postSyntheticMouseEvent(
-        type: CGEventType,
-        location: CGPoint,
-        flags: CGEventFlags,
-        clickCount: Int64
-    ) {
-        guard let event = CGEvent(
-            mouseEventSource: nil,
-            mouseType: type,
-            mouseCursorPosition: location,
-            mouseButton: .left
-        ) else { return }
-        event.flags = flags
-        event.setIntegerValueField(.mouseEventClickState, value: clickCount)
-        event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        event.post(tap: .cghidEventTap)
+    /// Nothing for us to do (fullscreen app, not frontmost, no windows to restore, ...), so
+    /// the Dock gets its click back. If too much has happened since to replay it safely,
+    /// open the app directly, which is what the Dock would have done.
+    private func passClickToDock(_ click: DockClickTap.Click) {
+        if clickTap.canReplay(click) {
+            clickTap.replay(click)
+        } else if let url = click.app.bundleURL {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
     }
 
     private func decideSelfDockClick(
@@ -1161,81 +889,12 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         return true
     }
 
-    /// Resolves the Dock item under `point` for the event-tap hot path.
-    ///
-    /// Preferred: a pure in-memory point-in-rect test against the background-
-    /// maintained geometry cache (zero Accessibility IPC). Cold cache: a single
-    /// AX hit-test plus a short parent walk, then a background cache build.
-    /// The full per-icon geometry scan that used to run synchronously here —
-    /// dozens of AX IPCs on *every* in-band click that was not on an icon — now
-    /// only runs in the background, so a slow Dock/AX server can no longer stall
-    /// the main run loop (and with it every other app's event delivery).
-    private func resolveClickedDockItem(at point: CGPoint) -> DockAppIdentity? {
-        let currentDockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
-
-        if !dockItemCache.isEmpty, dockItemCacheDockPID == currentDockPID {
-            if let hit = dockItemCache.first(where: { $0.frame.contains(point) }) {
-                if let cachedDate = dockItemCacheDate, Date().timeIntervalSince(cachedDate) > 5 {
-                    scheduleDockItemCacheRefresh()
-                }
-                return DockAppIdentity(bundleID: hit.bundleID, bundleURLPath: hit.bundleURLPath, title: hit.title)
-            }
-            // In-band click not on a cached icon: pass through; rebuild in the
-            // background if the snapshot is getting stale (a just-launched app's
-            // icon would otherwise take up to the periodic refresh to appear).
-            if let cachedDate = dockItemCacheDate, Date().timeIntervalSince(cachedDate) > 10 {
-                scheduleDockItemCacheRefresh()
-            }
-            return nil
-        }
-
-        // Cold cache (or Dock restarted): the bounded hit-test path, plus a
-        // background build so subsequent presses use the cache.
-        let identity = dockAppIdentity(at: point)
-        scheduleDockItemCacheRefresh()
-        return identity
-    }
-
-    /// Bounded fallback used only while the geometry cache is cold: one AX
-    /// hit-test plus a short parent walk. The full per-icon geometry scan no
-    /// longer runs here.
-    private func dockAppIdentity(at point: CGPoint) -> DockAppIdentity? {
-        guard let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else {
-            return nil
-        }
-
-        let dockElement = applicationElement(for: dockPID)
-
-        var elementRef: AXUIElement?
-        if AXUIElementCopyElementAtPosition(dockElement, Float(point.x), Float(point.y), &elementRef) == .success,
-           let element = elementRef,
-           let identity = extractIdentity(fromElementOrParent: element) {
-            return identity
-        }
-
-        return nil
-    }
-
-    /// Minimal-cost fullscreen precheck for the tap callback: the focused
-    /// window only (two AX calls), preserving the "never hold a fullscreen
-    /// app" rule while the full per-window inspection is deferred to mouse-up.
-    private func focusedWindowIsFullscreen(_ pid: pid_t) -> Bool {
-        let appElement = applicationElement(for: pid)
-        var focusedValue: AnyObject?
-        guard AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedValue) == .success,
-              let rawFocused = focusedValue,
-              CFGetTypeID(rawFocused) == AXUIElementGetTypeID() else {
-            return false
-        }
-        return isAXWindowFullscreen(rawFocused as! AXUIElement)
-    }
-
     // MARK: - Dock icon geometry cache
 
     /// Starts (or restarts) the background maintenance of the Dock icon snapshot:
     /// an initial rebuild plus a 5 s periodic rebuild and app launch/quit
-    /// triggers. All Accessibility work happens on `dockCacheQueue`; only the
-    /// final snapshot install touches the main actor.
+    /// observers. All Accessibility work runs on `dockCacheQueue`, never on the
+    /// main thread or the tap thread.
     private func startDockItemCacheMaintenance() {
         stopDockItemCacheMaintenance()
         scheduleDockItemCacheRefresh()
@@ -1284,118 +943,30 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         appChangeObservers = []
     }
 
-    private func scheduleDockItemCacheRefresh(delay: TimeInterval = 0) {
+    nonisolated private func scheduleDockItemCacheRefresh(delay: TimeInterval = 0) {
         dockCacheQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.rebuildDockItemCache()
         }
     }
 
     private func resetDockItemCache() {
-        dockItemCache = []
-        dockItemCacheDate = nil
-        dockItemCacheDockPID = nil
+        clickTap.setDockItems([], dockPID: nil)
         scheduleDockItemCacheRefresh()
     }
 
-    /// Runs on `dockCacheQueue`. Rebuilds the full Dock icon snapshot via a
-    /// background scan (the former synchronous fallback, now off the hot path)
-    /// and installs it on the main actor. The serial queue keeps builds from
-    /// overlapping; if the Dock is unreachable the first call times out and the
-    /// build aborts cheaply, so a hung Dock cannot build up a storm of scans.
+    /// Runs on `dockCacheQueue`. Rebuilds the full Dock icon snapshot and hands it to the
+    /// tap. The serial queue keeps builds from overlapping; if the Dock is unreachable the
+    /// first call times out and the build aborts cheaply, so a hung Dock cannot build up a
+    /// storm of scans.
     nonisolated private func rebuildDockItemCache() {
         guard let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.dockItemCache = []
-                    self.dockItemCacheDate = nil
-                    self.dockItemCacheDockPID = nil
-                }
-            }
+            clickTap.setDockItems([], dockPID: nil)
             return
         }
-
-        let entries = buildDockItemSnapshot(dockPID: dockPID, axTimeout: dockMinimizeAXTimeoutSeconds)
-
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                guard self.isRunning else { return }
-                self.dockItemCache = entries.map {
-                    DockItemEntry(bundleID: $0.bundleID, bundleURLPath: $0.bundleURLPath, title: $0.title, frame: $0.frame)
-                }
-                self.dockItemCacheDate = Date()
-                self.dockItemCacheDockPID = dockPID
-            }
-        }
-    }
-
-    private func extractIdentity(fromElementOrParent start: AXUIElement) -> DockAppIdentity? {
-        var current: AXUIElement? = start
-        for _ in 0..<4 {
-            guard let el = current else { break }
-            AXUIElementSetMessagingTimeout(el, Self.axTimeoutSeconds)
-            var subroleValue: AnyObject?
-            AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &subroleValue)
-            if let subrole = subroleValue as? String, subrole == "AXApplicationDockItem" {
-                return identity(fromDockItem: el)
-            }
-            var parentValue: AnyObject?
-            guard AXUIElementCopyAttributeValue(el, kAXParentAttribute as CFString, &parentValue) == .success,
-                  let parent = parentValue,
-                  CFGetTypeID(parent) == AXUIElementGetTypeID() else {
-                break
-            }
-            current = (parent as! AXUIElement)
-        }
-        return nil
-    }
-
-    private func identity(fromDockItem item: AXUIElement) -> DockAppIdentity {
-        AXUIElementSetMessagingTimeout(item, Self.axTimeoutSeconds)
-        var bundleID: String?
-        var bundleURLPath: String?
-        var urlValue: AnyObject?
-        if AXUIElementCopyAttributeValue(item, kAXURLAttribute as CFString, &urlValue) == .success,
-           let url = urlValue as? URL {
-            bundleURLPath = url.standardizedFileURL.path
-            if let bundle = Bundle(url: url) {
-                bundleID = bundle.bundleIdentifier
-            }
-        }
-
-        var titleValue: AnyObject?
-        AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleValue)
-        let title = titleValue as? String
-
-        return DockAppIdentity(bundleID: bundleID, bundleURLPath: bundleURLPath, title: title)
-    }
-
-    private func resolveRunningApp(for identity: DockAppIdentity) -> NSRunningApplication? {
-        let candidates = NSWorkspace.shared.runningApplications.filter {
-            !$0.isTerminated && $0.activationPolicy == .regular
-        }
-        let frontmost = NSWorkspace.shared.frontmostApplication
-        let activeFrontmost = (frontmost?.activationPolicy == .regular && frontmost?.isTerminated == false) ? frontmost : nil
-
-        func firstMatching(_ predicate: (NSRunningApplication) -> Bool) -> NSRunningApplication? {
-            if let activeFrontmost, predicate(activeFrontmost) {
-                return activeFrontmost
-            }
-            return candidates.first(where: predicate)
-        }
-
-        if let path = identity.bundleURLPath,
-           let match = firstMatching({ $0.bundleURL?.standardizedFileURL.path == path }) {
-            return match
-        }
-        if let bundleID = identity.bundleID,
-           let match = firstMatching({ $0.bundleIdentifier == bundleID }) {
-            return match
-        }
-        if let title = identity.title,
-           let match = firstMatching({ $0.localizedName == title }) {
-            return match
-        }
-        return nil
+        let items = buildDockItemSnapshot(dockPID: dockPID, axTimeout: DockClickTap.axTimeoutSeconds)
+        // An empty scan means the Dock did not answer in time: keep the last good snapshot.
+        guard !items.isEmpty else { return }
+        clickTap.setDockItems(items, dockPID: dockPID)
     }
 
     private func inspectWindows(of pid: pid_t) -> WindowInspection {
@@ -1412,7 +983,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         }
 
         var isFocusedFullscreen = false
-        if let focusedWindow, isAXWindowFullscreen(focusedWindow) {
+        if let focusedWindow, DockClickTap.isWindowFullscreen(focusedWindow) {
             isFocusedFullscreen = true
         }
 
@@ -1429,7 +1000,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
 
         for window in windows {
             AXUIElementSetMessagingTimeout(window, Self.axTimeoutSeconds)
-            if isAXWindowFullscreen(window) {
+            if DockClickTap.isWindowFullscreen(window) {
                 anyFullscreen = true
                 continue
             }
@@ -1511,16 +1082,6 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             minimizedWindows: minimizedWindows,
             hasActiveFullscreen: hasActiveFullscreen
         )
-    }
-
-    private func isAXWindowFullscreen(_ window: AXUIElement) -> Bool {
-        AXUIElementSetMessagingTimeout(window, Self.axTimeoutSeconds)
-        var fullscreenValue: AnyObject?
-        if AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &fullscreenValue) == .success,
-           let isFullscreen = fullscreenValue as? Bool {
-            return isFullscreen
-        }
-        return false
     }
 
     private func onScreenLayerZeroPIDs() -> [pid_t] {
@@ -1671,7 +1232,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
 fileprivate func buildDockItemSnapshot(
     dockPID: pid_t,
     axTimeout: Float
-) -> [(bundleID: String?, bundleURLPath: String?, title: String?, frame: CGRect)] {
+) -> [DockClickTap.DockItem] {
     let dockElement = AXUIElementCreateApplication(dockPID)
     AXUIElementSetMessagingTimeout(dockElement, axTimeout)
 
@@ -1681,7 +1242,7 @@ fileprivate func buildDockItemSnapshot(
         return []
     }
 
-    var entries: [(bundleID: String?, bundleURLPath: String?, title: String?, frame: CGRect)] = []
+    var entries: [DockClickTap.DockItem] = []
     for list in children {
         AXUIElementSetMessagingTimeout(list, axTimeout)
         var itemsVal: AnyObject?
@@ -1721,7 +1282,7 @@ fileprivate func buildDockItemSnapshot(
             var titleValue: AnyObject?
             AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleValue)
 
-            entries.append((
+            entries.append(DockClickTap.DockItem(
                 bundleID: bundleID,
                 bundleURLPath: bundleURLPath,
                 title: titleValue as? String,
