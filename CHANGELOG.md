@@ -9,12 +9,14 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-24
+
 ### Changed
-- **Toasts**: the Island opens and closes in one smooth motion. It widens out from behind the notch, or comes down from the top on displays without one, and its words move with it. Opening its card and replacing one toast with another no longer show both at once
+- **Toasts**: the Island opens and closes in one smooth motion, and replacing one toast with another no longer shows both at once
 
 ### Fixed
-- **Dock Click to Minimize**: the mouse button no longer sticks down, or releases late, in other apps while Toolbox is busy
-- **Clipboard & Port Killer**: opening or closing their popovers with a shortcut keeps the Dashboard where it was, behind your other windows
+- **Dock Click to Minimize**: the mouse button no longer sticks down or releases late in other apps while Toolbox is busy
+- **Clipboard and Port Killer**: opening or closing these popovers with a shortcut keeps the Dashboard behind your other windows
 
 ## [1.7.2] - 2026-12-21
 

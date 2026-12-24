@@ -3,18 +3,22 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.7.2</title>
-            <pubDate>Mon, 21 Dec 2026 10:11:11 +0000</pubDate>
-            <sparkle:version>1.7.2</sparkle:version>
-            <sparkle:shortVersionString>1.7.2</sparkle:shortVersionString>
+            <title>1.7.3</title>
+            <pubDate>Thu, 24 Dec 2026 18:53:15 +0000</pubDate>
+            <sparkle:version>1.7.3</sparkle:version>
+            <sparkle:shortVersionString>1.7.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
+### Changed
+- **Toasts**: the Island opens and closes in one smooth motion, and replacing one toast with another no longer shows both at once
+
 ### Fixed
-- **Call Controls**: the video shortcut toast and floating pill now update immediately on rapid toggles so they always reflect the last state, including in Microsoft Teams
+- **Dock Click to Minimize**: the mouse button no longer sticks down or releases late in other apps while Toolbox is busy
+- **Clipboard and Port Killer**: opening or closing these popovers with a shortcut keeps the Dashboard behind your other windows
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.2/Toolbox-1.7.2.zip" length="13023600" type="application/octet-stream" sparkle:edSignature="im2VwVDFypmF//vUI+Ibm+FjWOHoMBgK2I24WfZ1rgx7YXo4cAIXEUD6MtDaYV6lEX27rDcXb8ct1TihxgiyCA=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.3/Toolbox-1.7.3.zip" length="13042932" type="application/octet-stream" sparkle:edSignature="mCP+QUxeQzH7YSlxFaTYvE4gK+0ZG+YsZ5a2ZTPE9L6xg7UKeyZ0TFktwRreEyHUyOdL+qkEqcrPY0V6qeToDA=="/>
         </item>
     </channel>
 </rss>
