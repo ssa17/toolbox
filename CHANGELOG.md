@@ -14,6 +14,7 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ### Fixed
 - **Dock Click to Minimize**: the mouse button no longer sticks down, or releases late, in other apps while Toolbox is busy
+- **Clipboard & Port Killer**: opening or closing their popovers with a shortcut keeps the Dashboard where it was, behind your other windows
 
 ## [1.7.2] - 2026-12-21
 

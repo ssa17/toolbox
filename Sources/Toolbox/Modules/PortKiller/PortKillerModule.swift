@@ -616,8 +616,10 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             self?.updateTooltipPanel(with: target)
         }
         panel.setFrame(NSRect(x: origin.x, y: origin.y, width: width, height: height), display: true)
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        MainWindowController.shared.stackGuard.keepDashboardInPlace {
+            panel.orderFrontRegardless()
+            panel.makeKey()
+        }
         panel.focusFirstEditableTextField()
         installPopoverMonitors(for: panel)
         DispatchQueue.main.async { [weak panel] in
@@ -636,7 +638,9 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
         tooltipState.onPresent = nil
         hideTooltipPanel()
         removePopoverMonitors()
-        panel?.orderOut(nil)
+        if let panel, panel.isVisible {
+            MainWindowController.shared.stackGuard.keepDashboardInPlace { panel.orderOut(nil) }
+        }
         syncRefreshTimer()
     }
 

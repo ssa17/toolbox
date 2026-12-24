@@ -88,6 +88,31 @@ extension SelfTestRunner {
             "Nothing to restore for an off-screen snapshot"
         )
 
+        // A restore only ever pushes the Dashboard back; it must never raise it.
+        let raised = [windowEntry(dashboard, pid: me), windowEntry(10, pid: other), windowEntry(30, pid: other)]
+        expect(DashboardStackGuard.isAhead(dashboard, of: 30, in: raised), "A Dashboard raised over its old neighbor must be put back")
+        let reshuffled = [windowEntry(30, pid: other), windowEntry(10, pid: other), windowEntry(dashboard, pid: me)]
+        expect(!DashboardStackGuard.isAhead(dashboard, of: 30, in: reshuffled), "A Dashboard already behind that window must stay there, not move up under it")
+        expect(!DashboardStackGuard.isAhead(dashboard, of: 99, in: raised), "A closed neighbor window can't be an anchor")
+        expect(!DashboardStackGuard.isAhead(dashboard, of: 30, in: [windowEntry(30, pid: other)]), "An off-screen Dashboard must not be ordered back in")
+
+        // Clipboard and Port Killer popovers: hold the Dashboard in place only over another app.
+        expect(
+            DashboardStackGuard.shouldKeepInPlace(dashboardVisible: true, frontmostPID: other, ownPID: me),
+            "A popover opened over another app must not bring the Dashboard forward"
+        )
+        expect(
+            !DashboardStackGuard.shouldKeepInPlace(dashboardVisible: true, frontmostPID: me, ownPID: me),
+            "Closing a popover opened from the Dashboard must go back to the Dashboard"
+        )
+        expect(
+            !DashboardStackGuard.shouldKeepInPlace(dashboardVisible: false, frontmostPID: other, ownPID: me),
+            "Nothing to hold in place when the Dashboard is closed or minimized"
+        )
+        var popoverChanges = 0
+        DashboardStackGuard().keepDashboardInPlace { popoverChanges += 1 }
+        expectEqual(popoverChanges, 1, "The popover must open or close exactly once, even with no Dashboard")
+
         // Focus check: the Dashboard itself or a sheet/child of it counts; other windows don't.
         let dash = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
         let studio = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)

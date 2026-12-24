@@ -414,7 +414,9 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         popoverState.cancelActiveDrag()
         popoverState.releaseInspectorImage()
         popoverState.hoveredEntryID = nil
-        panel?.orderOut(nil)
+        if let panel, panel.isVisible {
+            MainWindowController.shared.stackGuard.keepDashboardInPlace { panel.orderOut(nil) }
+        }
         removePopoverMonitors()
     }
 
@@ -768,8 +770,10 @@ final class ClipboardModule: NSObject, ToolboxModule, ObservableObject {
         }
 
         panel.setFrame(NSRect(x: origin.x, y: origin.y, width: width, height: height), display: true)
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        MainWindowController.shared.stackGuard.keepDashboardInPlace {
+            panel.orderFrontRegardless()
+            panel.makeKey()
+        }
         panel.focusFirstEditableTextField()
         installPopoverMonitors(for: panel)
         DispatchQueue.main.async { [weak panel] in

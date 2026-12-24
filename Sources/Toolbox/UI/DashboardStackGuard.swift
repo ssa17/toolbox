@@ -15,6 +15,10 @@ import CoreGraphics
 /// promotes the Dashboard to key and raises it. Tool windows record a `FocusOrigin` when they open
 /// and call `handOffFocus(hiding:origin:)` right before they hide, which keeps the Dashboard out of
 /// the way and sends focus back where the user came from.
+///
+/// Popovers that take the keyboard without activating Toolbox (Clipboard, Port Killer) are covered
+/// separately: AppKit makes the Dashboard the main window behind them but posts no activation
+/// notification, so they open and close inside `keepDashboardInPlace(during:)`.
 @MainActor
 final class DashboardStackGuard {
     /// Where the user was when a tool window opened.
@@ -119,6 +123,42 @@ final class DashboardStackGuard {
         snapshot = nil
         holds.removeAll()
         liftFocusPromotionSuspension()
+    }
+
+    // MARK: - Popovers
+
+    /// Runs `change` (a non-activating key popover opening or closing) and puts the Dashboard back
+    /// where it was, right away and once more after the window server settles. Does nothing extra
+    /// when the user is in Toolbox itself, where going back to the Dashboard is right.
+    func keepDashboardInPlace(during change: () -> Void) {
+        guard !PermissionsManager.isRunningInDiagnosticMode,
+              let window,
+              Self.shouldKeepInPlace(
+                  dashboardVisible: window.isVisible && !window.isMiniaturized,
+                  frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                  ownPID: Self.ownPID
+              ) else {
+            change()
+            return
+        }
+        generation &+= 1
+        let pass = generation
+        // A restore still pending (a quick open and close) knows the original position; the live
+        // one may already be the raised one.
+        let position = snapshot ?? Self.stackPosition(of: window.windowNumber, ownerPID: Self.ownPID, in: Self.liveWindowList())
+        snapshot = position
+
+        // Closing the key popover lets AppKit pick a new key window, which happens inside `change`.
+        let hold = holdFocusPromotion()
+        change()
+        releaseFocusPromotionHold(hold)
+
+        restoreIfNeeded(position, afterPopover: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settlePassDelay) { [weak self] in
+            guard let self, self.generation == pass else { return }
+            self.restoreIfNeeded(position, afterPopover: true)
+            self.snapshot = nil
+        }
     }
 
     // MARK: - Tool window focus hand-off
@@ -238,9 +278,10 @@ final class DashboardStackGuard {
             snapshot = nil
             return
         }
-        snapshot = Self.stackPosition(
+        // Keep a position that's still being restored: a popover may have raised the Dashboard already.
+        snapshot = snapshot ?? Self.stackPosition(
             of: window.windowNumber,
-            ownerPID: ProcessInfo.processInfo.processIdentifier,
+            ownerPID: Self.ownPID,
             in: Self.liveWindowList()
         )
     }
@@ -256,24 +297,26 @@ final class DashboardStackGuard {
         }
     }
 
-    private func restoreIfNeeded(_ snapshot: StackPosition) {
+    private func restoreIfNeeded(_ snapshot: StackPosition, afterPopover: Bool = false) {
         guard let window else { return }
-        let liveList = Self.liveWindowList()
+        // Behind a popover the Dashboard can look focused while another app is still in front.
+        // Only the user really being in Toolbox counts then.
+        let focusCounts = !afterPopover
+            || NSWorkspace.shared.frontmostApplication?.processIdentifier == Self.ownPID
         guard let target = Self.restoreTarget(
             snapshot: snapshot,
             dashboardVisible: window.isVisible && !window.isMiniaturized,
             // A modal open/save panel or alert has no sheet parent: it's the Dashboard's when the
             // Dashboard was the window you were in, and no panel is being run for another app.
-            dashboardFocused: Self.isFocused(window, keyWindow: NSApp.keyWindow)
+            dashboardFocused: focusCounts && (Self.isFocused(window, keyWindow: NSApp.keyWindow)
                 || Self.modalBelongsToDashboard(
                     hasModal: NSApp.modalWindow != nil,
                     runningPanelForAnotherApp: !holds.isEmpty,
                     lastKeyWasDashboard: lastKeyWindow.map { Self.isFocused(window, keyWindow: $0) } ?? false
-                ),
+                )),
             userIsClickingDashboard: Self.isUserClicking(window)
         ) else { return }
-        guard Self.windowNumbers(in: liveList).contains(target) else { return }
-        guard Self.stackPosition(of: window.windowNumber, ownerPID: ProcessInfo.processInfo.processIdentifier, in: liveList) != snapshot else { return }
+        guard Self.isAhead(window.windowNumber, of: target, in: Self.liveWindowList()) else { return }
         window.order(.below, relativeTo: target)
     }
 
@@ -298,6 +341,22 @@ final class DashboardStackGuard {
             }
         }
         return .offScreen
+    }
+
+    /// Whether `windowNumber` is in front of `anchor`. False when either is off screen, and when the
+    /// window is already behind the anchor: a restore may push the Dashboard back, never raise it.
+    nonisolated static func isAhead(_ windowNumber: Int, of anchor: Int, in windowList: [[String: Any]]) -> Bool {
+        let numbers = windowList.compactMap { $0[kCGWindowNumber as String] as? Int }
+        guard let position = numbers.firstIndex(of: windowNumber),
+              let anchorPosition = numbers.firstIndex(of: anchor) else { return false }
+        return position < anchorPosition
+    }
+
+    /// Whether a popover needs the Dashboard held in place: only over another app. In Toolbox
+    /// itself, closing the popover should go back to the Dashboard.
+    nonisolated static func shouldKeepInPlace(dashboardVisible: Bool, frontmostPID: pid_t?, ownPID: pid_t) -> Bool {
+        guard dashboardVisible, let frontmostPID else { return false }
+        return frontmostPID != ownPID
     }
 
     /// Where focus goes when a tool window hides (see `HandOff`).
@@ -359,9 +418,5 @@ final class DashboardStackGuard {
 
     private static func liveWindowList() -> [[String: Any]] {
         CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    }
-
-    private static func windowNumbers(in windowList: [[String: Any]]) -> Set<Int> {
-        Set(windowList.compactMap { $0[kCGWindowNumber as String] as? Int })
     }
 }
