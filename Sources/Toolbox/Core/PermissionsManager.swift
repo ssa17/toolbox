@@ -22,6 +22,7 @@ final class PermissionsManager: ObservableObject {
 
     private static let awaitingGrantWindowSeconds: TimeInterval = 180
     static let pendingInputMonitoringReadyToastKey = "toolbox.pendingInputMonitoringReadyToastAt"
+    static let pendingInputMonitoringFromDashboardKey = "toolbox.pendingInputMonitoringFromDashboard"
 
     static let inputMonitoringSettingsURL = URL(
         string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent"
@@ -71,6 +72,7 @@ final class PermissionsManager: ObservableObject {
     private var didVisitSystemSettingsWhileAwaiting: Bool = false
     /// The Accessibility request started in the Dashboard; only then does a grant bring it back.
     private var accessibilityRequestFromDashboard = false
+    private var inputMonitoringRequestFromDashboard = false
     private var awaitingInputMonitoringGrantDeadline: Date?
     private var recentInputMonitoringGrantUntil: Date = .distantPast
     private var isInputMonitoringRequestInFlight: Bool = false
@@ -342,6 +344,7 @@ final class PermissionsManager: ObservableObject {
             if shouldReturn {
                 recentInputMonitoringGrantUntil = Date().addingTimeInterval(60)
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.pendingInputMonitoringReadyToastKey)
+                UserDefaults.standard.set(inputMonitoringRequestFromDashboard, forKey: Self.pendingInputMonitoringFromDashboardKey)
                 waitForSystemSettingsSheetAndReturnForInputMonitoring()
             }
         } else if let deadline = awaitingInputMonitoringGrantDeadline, Date() > deadline {
@@ -549,6 +552,7 @@ final class PermissionsManager: ObservableObject {
     }
 
     private func beginAwaitingInputMonitoringGrant() {
+        inputMonitoringRequestFromDashboard = MainWindowController.shared.isDashboardFocused
         isAwaitingInputMonitoringGrant = true
         awaitingInputMonitoringGrantDeadline = Date().addingTimeInterval(Self.awaitingGrantWindowSeconds)
         didVisitSystemSettingsWhileAwaitingInputMonitoring = false
@@ -603,7 +607,11 @@ final class PermissionsManager: ObservableObject {
             if Task.isCancelled { return }
             guard let self, self.actualInputMonitoringGranted else { return }
             UserDefaults.standard.removeObject(forKey: Self.pendingInputMonitoringReadyToastKey)
-            MainWindowController.shared.show(destination: .shortcuts)
+            UserDefaults.standard.removeObject(forKey: Self.pendingInputMonitoringFromDashboardKey)
+            // From a toast or the menu bar, just the toast: same rule as the other permissions.
+            if self.inputMonitoringRequestFromDashboard {
+                MainWindowController.shared.show(destination: .shortcuts)
+            }
             HUDToast.shared.show(
                 title: "Input Monitoring allowed. Caps Lock Hyper Key is ready.",
                 symbol: "checkmark.shield.fill",

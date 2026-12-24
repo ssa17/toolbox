@@ -747,6 +747,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         unhideProcess(app)
 
         if pid == ProcessInfo.processInfo.processIdentifier {
+            MainWindowController.shared.stackGuard.bringBackIfPutAway()
             let inspection = inspectSelfWindows()
             if inspection.openWindows.isEmpty && !inspection.minimizedWindows.isEmpty {
                 _ = restoreSelfWindows(minimizedWindows: inspection.minimizedWindows, replacing: frontmost)

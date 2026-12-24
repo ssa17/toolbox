@@ -49,7 +49,7 @@ final class CleanLockHUDPanel {
             return
         }
 
-        let newPanel = NSPanel(
+        let newPanel = ToolboxFloatingPanel(
             contentRect: frame,
             styleMask: [.nonactivatingPanel, .borderless],
             backing: .buffered,

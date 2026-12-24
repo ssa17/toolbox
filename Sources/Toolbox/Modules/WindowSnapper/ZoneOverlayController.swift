@@ -138,7 +138,7 @@ final class OverlayPanelState: ObservableObject {
     @Published var usableAXRect: CGRect = .zero
 }
 
-private final class OverlayNSPanel: NSPanel {
+private final class OverlayNSPanel: ToolboxFloatingPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 

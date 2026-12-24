@@ -111,8 +111,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let didReopenAfterInputGrant = pendingInputReopenAt > 0
             && (Date().timeIntervalSince1970 - pendingInputReopenAt) <= 30
             && permissions.actualInputMonitoringGranted
+        let inputGrantFromDashboard = UserDefaults.standard.bool(forKey: PermissionsManager.pendingInputMonitoringFromDashboardKey)
         if pendingInputReopenAt > 0 {
             UserDefaults.standard.removeObject(forKey: PermissionsManager.pendingInputMonitoringReadyToastKey)
+            UserDefaults.standard.removeObject(forKey: PermissionsManager.pendingInputMonitoringFromDashboardKey)
         }
         SupportState.shared.syncDockIconBadge()
         SupportState.shared.startObservingSystemAppearance()
@@ -121,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openDashboardOnLaunch: configManager.config.general.openDashboardOnLaunch,
             didReopenAfterScreenGrant: didReopenAfterScreenGrant,
             screenGrantFromDashboard: screenGrantFromDashboard,
-            didReopenAfterInputGrant: didReopenAfterInputGrant
+            didReopenAfterInputGrant: didReopenAfterInputGrant && inputGrantFromDashboard
         )
         if shouldShowDashboard {
             MainWindowController.shared.show(destination: didReopenAfterInputGrant ? .shortcuts : .dashboard)
@@ -168,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // "Open Dashboard on Dock click" is off: bring back the tool window you were using
             // (Image Studio, a Screenshot Editor) rather than the Dashboard.
             toolWindow.makeKeyAndOrderFront(nil)
-        } else if flag {
+        } else if flag || MainWindowController.shared.stackGuard.isPutAway {
             // Only the Dashboard is open, so the Dock click is asking for it.
             MainWindowController.shared.show(destination: nil)
         }

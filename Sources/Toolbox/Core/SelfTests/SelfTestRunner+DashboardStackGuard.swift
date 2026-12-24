@@ -113,6 +113,8 @@ extension SelfTestRunner {
         DashboardStackGuard().keepDashboardInPlace { popoverChanges += 1 }
         expectEqual(popoverChanges, 1, "The popover must open or close exactly once, even with no Dashboard")
 
+        testDashboardStaysHidden()
+
         // Focus check: the Dashboard itself or a sheet/child of it counts; other windows don't.
         let dash = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
         let studio = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
@@ -204,6 +206,31 @@ extension SelfTestRunner {
         expectEqual(decide(otherTool: true, lastOutside: 9), .stayInToolbox, "Opened from a tool window: closing returns to that tool window")
         expectEqual(decide(lastOutside: 9), .returnTo(pid: 9), "Tool window gone: return to the last app used outside Toolbox")
         expectEqual(decide(), .deactivate, "Nowhere to return to: let macOS pick the next app instead of the Dashboard")
+    }
+
+    /// Toolbox hidden (Cmd-H, Dock click): only asking for the Dashboard may bring it back.
+    private static func testDashboardStaysHidden() {
+        // macOS unhides the whole app for any panel that can hide, so none of these may.
+        expect(!ClipboardModule().ensurePanel().canHide, "Opening Clipboard must not unhide Toolbox")
+        expect(!PortKillerModule().ensurePanel().canHide, "Opening Port Killer must not unhide Toolbox")
+        let rect = NSRect(x: 0, y: 0, width: 100, height: 50)
+        let popover = PointerCursorNSPanel(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        popover.isReleasedWhenClosed = false
+        expect(!popover.canHide, "Every shared popover, toast and HUD panel must leave a hidden Toolbox hidden")
+
+        // Cmd-Tab to a hidden Toolbox is asking for it; a shortcut that opens another window isn't.
+        func isSwitch(justUnhid: Bool = true, otherWindow: Bool = false, savePanel: Bool = false) -> Bool {
+            DashboardStackGuard.isSwitchToToolbox(
+                justUnhid: justUnhid,
+                hasOtherWindow: otherWindow,
+                runningPanelForAnotherApp: savePanel
+            )
+        }
+        expect(isSwitch(), "Switching to a hidden Toolbox must bring its Dashboard back")
+        expect(!isSwitch(otherWindow: true), "Image Studio opened by shortcut must not bring the Dashboard with it")
+        expect(!isSwitch(savePanel: true), "Clipboard Save As must not bring the Dashboard with it")
+        expect(!isSwitch(justUnhid: false), "Toolbox becoming active on its own must not bring the Dashboard back")
+        expect(!DashboardStackGuard().isPutAway, "Nothing is put away before Toolbox hides")
     }
 
     /// One shared definition of "a tool window that can take focus instead of the Dashboard".

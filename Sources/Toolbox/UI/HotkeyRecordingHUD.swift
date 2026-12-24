@@ -139,7 +139,7 @@ final class HotkeyRecordingHUDController: ObservableObject {
         if let existing = panel {
             return existing
         }
-        let p = NSPanel(
+        let p = ToolboxFloatingPanel(
             contentRect: NSRect(origin: .zero, size: Self.panelSize),
             styleMask: [.nonactivatingPanel, .borderless],
             backing: .buffered,

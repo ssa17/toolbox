@@ -9,6 +9,9 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+### Fixed
+- **Dashboard**: after you hide Toolbox, shortcuts, toasts, and tool windows no longer bring the Dashboard back. It returns when you click the Dock icon, open it from the menu bar, or Cmd-Tab to a hidden Toolbox
+
 ## [1.7.3] - 2026-12-24
 
 ### Changed

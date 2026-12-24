@@ -715,7 +715,7 @@ final class PortKillerModule: NSObject, ToolboxModule, ObservableObject {
             hosting = existingHost
             hosting.rootView = bubbleView
         } else {
-            let newTip = NSPanel(
+            let newTip = ToolboxFloatingPanel(
                 contentRect: NSRect(x: 0, y: 0, width: 220, height: 38),
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,

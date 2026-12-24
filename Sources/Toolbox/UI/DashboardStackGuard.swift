@@ -19,6 +19,11 @@ import CoreGraphics
 /// Popovers that take the keyboard without activating Toolbox (Clipboard, Port Killer) are covered
 /// separately: AppKit makes the Dashboard the main window behind them but posts no activation
 /// notification, so they open and close inside `keepDashboardInPlace(during:)`.
+///
+/// Hiding Toolbox (Cmd-H, or a Dock click with Dock Click to Minimize) puts the Dashboard away for
+/// real. macOS restores every window it hid as soon as anything unhides the app, so a shortcut that
+/// opened Image Studio or a popover used to bring the Dashboard back too. Put away, it returns only
+/// when the user asks for it: the Dock, the menu bar, or switching to the hidden app.
 @MainActor
 final class DashboardStackGuard {
     /// Where the user was when a tool window opened.
@@ -69,6 +74,10 @@ final class DashboardStackGuard {
     /// Expires so a show whose activation never arrives can't swallow a later, unrelated one.
     private var explicitShowPendingUntil: Date?
     static let explicitShowActivationWindow: TimeInterval = 1.0
+    private var wasPutAway = false
+    private var unhidAt: Date?
+    /// Unhiding and activating arrive separately, in either order, when the user switches to Toolbox.
+    static let unhideActivationWindow: TimeInterval = 1.0
     /// The last normal (non-panel) window that was key, to tell whose a modal panel is.
     private weak var lastKeyWindow: NSWindow?
     /// The last app the user activated outside Toolbox, for tool windows opened from another Toolbox window.
@@ -85,6 +94,15 @@ final class DashboardStackGuard {
         })
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.appDidBecomeActive() }
+        })
+        observers.append(center.addObserver(forName: NSApplication.willHideNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.putAway() }
+        })
+        observers.append(center.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.unhidAt = Date()
+                if NSApp.isActive { self?.bringBackIfSwitchedTo() }
+            }
         })
         observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
             // Delivered on the main queue, so handing the window to the main actor is safe.
@@ -110,6 +128,7 @@ final class DashboardStackGuard {
     func noteExplicitShow() {
         generation &+= 1
         snapshot = nil
+        wasPutAway = false
         // The activation may land after this call; don't snapshot (and later undo) it.
         explicitShowPendingUntil = NSApp.isActive ? nil : Date().addingTimeInterval(Self.explicitShowActivationWindow)
         holds.removeAll()
@@ -123,6 +142,37 @@ final class DashboardStackGuard {
         snapshot = nil
         holds.removeAll()
         liftFocusPromotionSuspension()
+    }
+
+    // MARK: - Hiding Toolbox
+
+    /// The Dashboard was open when Toolbox hid and hasn't been asked for since.
+    var isPutAway: Bool { wasPutAway && window?.isVisible == false }
+
+    private func putAway() {
+        guard let window, window.isVisible, !window.isMiniaturized,
+              // A sheet or a full-screen Space would be orphaned; those hide with the app instead.
+              window.attachedSheet == nil, !window.styleMask.contains(.fullScreen) else { return }
+        wasPutAway = true
+        window.orderOut(nil)
+    }
+
+    /// The user asked for Toolbox itself (a Dock click, Cmd-Tab): put the Dashboard back where it was.
+    func bringBackIfPutAway() {
+        guard isPutAway, let window else { return }
+        noteExplicitShow()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func bringBackIfSwitchedTo() {
+        let justUnhid = NSApp.isHidden
+            || (unhidAt.map { Date().timeIntervalSince($0) <= Self.unhideActivationWindow } ?? false)
+        guard Self.isSwitchToToolbox(
+            justUnhid: justUnhid,
+            hasOtherWindow: frontmostToolWindow() != nil || NSApp.keyWindow != nil || NSApp.modalWindow != nil,
+            runningPanelForAnotherApp: !holds.isEmpty
+        ) else { return }
+        bringBackIfPutAway()
     }
 
     // MARK: - Popovers
@@ -287,6 +337,7 @@ final class DashboardStackGuard {
     }
 
     private func appDidBecomeActive() {
+        bringBackIfSwitchedTo()
         guard let snapshot else { return }
         let pass = generation
         restoreIfNeeded(snapshot)
@@ -387,6 +438,16 @@ final class DashboardStackGuard {
         lastKeyWasDashboard: Bool
     ) -> Bool {
         hasModal && !runningPanelForAnotherApp && lastKeyWasDashboard
+    }
+
+    /// Whether a hidden Toolbox became active because the user switched to it (Cmd-Tab). When a
+    /// shortcut unhides it, the window or panel it opened is already there.
+    nonisolated static func isSwitchToToolbox(
+        justUnhid: Bool,
+        hasOtherWindow: Bool,
+        runningPanelForAnotherApp: Bool
+    ) -> Bool {
+        justUnhid && !hasOtherWindow && !runningPanelForAnotherApp
     }
 
     /// The window to put the Dashboard back under, or `nil` to leave it alone.

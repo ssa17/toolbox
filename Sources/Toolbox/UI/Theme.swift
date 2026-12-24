@@ -842,10 +842,28 @@ final class PointerCursorHostingView<Content: View>: NSHostingView<Content> {
     }
 }
 
-/// Base `NSPanel` for non-activating popovers and floating panels that intercepts
+/// Base for every panel that can open while Toolbox is hidden (popovers, toasts, overlays, HUDs).
+///
+/// Showing any ordinary window of a hidden app makes macOS unhide the whole app, which brought the
+/// Dashboard back whenever a shortcut opened a popover. A panel that opts out of hiding leaves the
+/// app, and so the Dashboard, hidden. Use this instead of a bare `NSPanel`; the exception is a
+/// tooltip attached to a regular window, which should hide together with that window.
+class ToolboxFloatingPanel: NSPanel {
+    override init(
+        contentRect: NSRect,
+        styleMask style: NSWindow.StyleMask,
+        backing backingStoreType: NSWindow.BackingStoreType,
+        defer flag: Bool
+    ) {
+        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        canHide = false
+    }
+}
+
+/// Floating panel for non-activating popovers that intercepts
 /// responder-chain `cursorUpdate(with:)` events (including from `.fullSizeContentView`
 /// titlebar containers and visual-effect chrome views) before AppKit resets `.pointingHand` to `.arrow`.
-class PointerCursorNSPanel: NSPanel {
+class PointerCursorNSPanel: ToolboxFloatingPanel {
     override func cursorUpdate(with event: NSEvent) {
         if PointerCursorNSView.handleCursorUpdate(in: self) {
             return
