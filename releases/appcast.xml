@@ -3,18 +3,18 @@
     <channel>
         <title>Toolbox</title>
         <item>
-            <title>1.7.4</title>
-            <pubDate>Thu, 24 Dec 2026 21:08:51 +0000</pubDate>
-            <sparkle:version>1.7.4</sparkle:version>
-            <sparkle:shortVersionString>1.7.4</sparkle:shortVersionString>
+            <title>1.7.5</title>
+            <pubDate>Thu, 31 Dec 2026 13:37:31 +0000</pubDate>
+            <sparkle:version>1.7.5</sparkle:version>
+            <sparkle:shortVersionString>1.7.5</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[
 ### Fixed
-- **Dashboard**: stays away after you hide Toolbox, instead of coming back with shortcuts, toasts, or tool windows. Click the Dock icon or use the menu bar to open it
+- **Dock Click to Minimize**: clicking a Dock icon no longer stalls or replays a burst of backlogged clicks when an app is busy or waking up, and normal app-switching clicks go straight to macOS
 
 ]]></description>
-            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.4/Toolbox-1.7.4.zip" length="13047896" type="application/octet-stream" sparkle:edSignature="b6E/ucRQkTA/WfQzYkV/5Ff+JQNEBgaXlDSzOSD9bK4lAAOWtr+VZL3v3O3rl8faWJRlBwCmoUmAwqarsWCqAw=="/>
+            <enclosure url="https://github.com/ssa17/toolbox/releases/download/v1.7.5/Toolbox-1.7.5.zip" length="13058120" type="application/octet-stream" sparkle:edSignature="k0IYSf/fc45MCfN0x8e7vEnFizzHSX3OU3oEQu4CS2iYg9ZVSvJf+x8JBIG8rF7g3MKzagyZYG4PKxhp+FOmDA=="/>
         </item>
     </channel>
 </rss>

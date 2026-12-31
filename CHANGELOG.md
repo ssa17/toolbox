@@ -9,6 +9,8 @@ Add a bullet under **Unreleased** whenever you ship something user-visible.
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-31
+
 ### Fixed
 - **Dock Click to Minimize**: clicking a Dock icon no longer stalls or replays a burst of backlogged clicks when an app is busy or waking up, and normal app-switching clicks go straight to macOS
 
