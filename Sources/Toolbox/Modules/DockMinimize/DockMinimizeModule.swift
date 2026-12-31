@@ -22,7 +22,10 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var lastError: String?
 
-    private static let axTimeoutSeconds = DockClickTap.axTimeoutSeconds
+    nonisolated private static let axTimeoutSeconds = DockClickTap.axTimeoutSeconds
+    /// Upper bound for a single `inspectWindows` pass so an unresponsive or
+    /// many-window app cannot stall the action queue or backlog Dock clicks.
+    nonisolated private static let inspectTimeBudget: TimeInterval = 0.25
     private static let minimizeActivationGraceInterval: TimeInterval = 0.35
     private static let hiddenUnderlyingSkipInterval: TimeInterval = 0.5
     /// Pointer travel (in points) beyond which a Dock-icon press is treated as a
@@ -40,7 +43,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         weak var window: NSWindow?
     }
 
-    struct WindowInspection {
+    struct WindowInspection: @unchecked Sendable {
         var openWindows: [AXUIElement] = []
         var minimizableOpenWindows: [AXUIElement] = []
         var minimizedWindows: [AXUIElement] = []
@@ -81,9 +84,12 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     private var minimizedByDockClick: [pid_t: [AXUIElement]] = [:]
     private var minimizedSelfByDockClick: [WeakWindow] = []
     private var lastMinimizeTime: [pid_t: Date] = [:]
-    private var hiddenByDockClick: Set<pid_t> = []
+    private var hiddenByDockClick: Set<pid_t> = [] {
+        didSet { clickTap.setHiddenPIDs(hiddenByDockClick) }
+    }
     private var recentlyHiddenAt: [pid_t: Date] = [:]
     private let dockCacheQueue = DispatchQueue(label: "toolbox.dockminimize.dock-item-cache", qos: .utility)
+    private let dockActionQueue = DispatchQueue(label: "toolbox.dockminimize.dock-click-action", qos: .userInteractive)
     private var dockCacheTimer: DispatchSourceTimer?
     private var appChangeObservers: [NSObjectProtocol] = []
 
@@ -103,12 +109,11 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             }
         }
         // Both run on the tap thread, which must never wait for the main thread.
+        // External-app window inspection runs on `dockActionQueue` so a slow target
+        // app never blocks Toolbox's main thread, and superseded/stale clicks are
+        // dropped instead of replaying in a burst.
         clickTap.onClick = { [weak self] click in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self?.performDockClick(click)
-                }
-            }
+            self?.enqueueDockClick(click)
         }
         clickTap.onNeedsDockItems = { [weak self] delay in
             self?.scheduleDockItemCacheRefresh(delay: delay)
@@ -381,9 +386,40 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         }
     }
 
-    /// Acts on a finished Dock click. The tap has already swallowed it, so slow window
-    /// inspection here only delays this action, never another app's clicks.
-    private func performDockClick(_ click: DockClickTap.Click) {
+    /// Runs off the tap thread and off the main thread. Drops superseded or stale clicks
+    /// so a slow target app or momentary stall can never build up a backlog of Dock clicks.
+    nonisolated private func enqueueDockClick(_ click: DockClickTap.Click) {
+        dockActionQueue.async { [weak self] in
+            guard let self else { return }
+            guard self.clickTap.isActionable(click) else { return }
+
+            let pid = click.app.processIdentifier
+            let precomputedInspection: WindowInspection?
+            if pid == ProcessInfo.processInfo.processIdentifier {
+                precomputedInspection = nil
+            } else {
+                let mode = self.clickTap.currentActionMode
+                let needsMinimizable = (mode == .minimizeAll || mode == .minimizeFrontWindow)
+                precomputedInspection = Self.inspectWindowsOffMain(
+                    of: pid,
+                    checkMinimizable: needsMinimizable,
+                    timeBudget: Self.inspectTimeBudget
+                )
+                guard self.clickTap.isActionable(click) else { return }
+            }
+
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.performDockClick(click, precomputedInspection: precomputedInspection)
+                }
+            }
+        }
+    }
+
+    /// Acts on a finished Dock click. The tap has already swallowed it, and any slow
+    /// external-app window inspection has already happened on `dockActionQueue`.
+    private func performDockClick(_ click: DockClickTap.Click, precomputedInspection: WindowInspection? = nil) {
+        guard clickTap.isActionable(click) else { return }
         guard isRunning else {
             passClickToDock(click)
             return
@@ -401,7 +437,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             }
             handled = executeSelfDockClick(action, app: app, frontmost: frontmost)
         } else {
-            let inspection = inspectWindows(of: pid)
+            let inspection = precomputedInspection ?? inspectWindows(of: pid)
             guard let action = decideExternalAppDockClick(
                 app,
                 frontmost: frontmost,
@@ -599,7 +635,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
 
         switch action {
         case .unhideAndFocus:
-            return unhideAndFocusApp(app, replacing: frontmost)
+            return unhideAndFocusApp(app, replacing: frontmost, precomputedInspection: inspection)
         case .restore:
             return restoreWindows(of: app, minimizedWindows: inspection.minimizedWindows, replacing: frontmost)
         case .hideApp:
@@ -740,7 +776,11 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         return hidden
     }
 
-    private func unhideAndFocusApp(_ app: NSRunningApplication, replacing frontmost: NSRunningApplication?) -> Bool {
+    private func unhideAndFocusApp(
+        _ app: NSRunningApplication,
+        replacing frontmost: NSRunningApplication?,
+        precomputedInspection: WindowInspection? = nil
+    ) -> Bool {
         let pid = app.processIdentifier
         recentlyHiddenAt.removeValue(forKey: pid)
         hiddenByDockClick.remove(pid)
@@ -758,9 +798,11 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             return true
         }
 
-        let inspection = inspectWindows(of: pid)
+        let inspection = precomputedInspection ?? inspectWindows(of: pid)
+        var deminiaturizedTop: AXUIElement?
         if inspection.openWindows.isEmpty && !inspection.minimizedWindows.isEmpty {
             minimizedByDockClick.removeValue(forKey: pid)
+            deminiaturizedTop = inspection.minimizedWindows.first
             for window in inspection.minimizedWindows.reversed() {
                 AXUIElementSetMessagingTimeout(window, Self.axTimeoutSeconds)
                 _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
@@ -769,8 +811,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
 
         _ = focusTargetApp(app, replacing: frontmost)
 
-        let refreshed = inspectWindows(of: pid)
-        if let topWin = refreshed.openWindows.first {
+        if let topWin = inspection.openWindows.first ?? deminiaturizedTop {
             raiseAndMakeMain(topWin)
         }
         return true
@@ -971,11 +1012,27 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     }
 
     private func inspectWindows(of pid: pid_t) -> WindowInspection {
-        let appElement = applicationElement(for: pid)
+        let needsMinimizable = (config.actionMode == .minimizeAll || config.actionMode == .minimizeFrontWindow)
+        return Self.inspectWindowsOffMain(
+            of: pid,
+            checkMinimizable: needsMinimizable,
+            timeBudget: Self.inspectTimeBudget
+        )
+    }
+
+    nonisolated private static func inspectWindowsOffMain(
+        of pid: pid_t,
+        checkMinimizable: Bool,
+        timeBudget: TimeInterval
+    ) -> WindowInspection {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeBudget
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, axTimeoutSeconds)
 
         var focusedValue: AnyObject?
+        let focusedStatus = AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedValue)
         let focusedWindow: AXUIElement?
-        if AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedValue) == .success,
+        if focusedStatus == .success,
            let rawFocused = focusedValue,
            CFGetTypeID(rawFocused) == AXUIElementGetTypeID() {
             focusedWindow = (rawFocused as! AXUIElement)
@@ -983,9 +1040,18 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             focusedWindow = nil
         }
 
+        if focusedStatus == .cannotComplete || focusedStatus == .apiDisabled {
+            return WindowInspection()
+        }
+
         var isFocusedFullscreen = false
-        if let focusedWindow, DockClickTap.isWindowFullscreen(focusedWindow) {
+        if let focusedWindow, ProcessInfo.processInfo.systemUptime < deadline,
+           DockClickTap.isWindowFullscreen(focusedWindow) {
             isFocusedFullscreen = true
+        }
+
+        guard ProcessInfo.processInfo.systemUptime < deadline else {
+            return WindowInspection(hasActiveFullscreen: isFocusedFullscreen)
         }
 
         var windowsValue: AnyObject?
@@ -1000,7 +1066,10 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
         var anyFullscreen = isFocusedFullscreen
 
         for window in windows {
-            AXUIElementSetMessagingTimeout(window, Self.axTimeoutSeconds)
+            if ProcessInfo.processInfo.systemUptime >= deadline {
+                break
+            }
+            AXUIElementSetMessagingTimeout(window, axTimeoutSeconds)
             if DockClickTap.isWindowFullscreen(window) {
                 anyFullscreen = true
                 continue
@@ -1017,8 +1086,13 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
             AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimizedValue)
             let isMinimized = (minimizedValue as? Bool) ?? false
 
-            var settable = DarwinBoolean(false)
-            let isMinimizable = AXUIElementIsAttributeSettable(window, kAXMinimizedAttribute as CFString, &settable) == .success && settable.boolValue
+            let isMinimizable: Bool
+            if checkMinimizable && !isMinimized {
+                var settable = DarwinBoolean(false)
+                isMinimizable = AXUIElementIsAttributeSettable(window, kAXMinimizedAttribute as CFString, &settable) == .success && settable.boolValue
+            } else {
+                isMinimizable = false
+            }
 
             if isMinimized {
                 minimizedWindows.append(window)
@@ -1086,24 +1160,7 @@ final class DockMinimizeModule: ToolboxModule, ObservableObject {
     }
 
     private func onScreenLayerZeroPIDs() -> [pid_t] {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return []
-        }
-
-        var pids: [pid_t] = []
-        for entry in windowList {
-            guard ((entry[kCGWindowLayer as String] as? Int) ?? -1) == 0,
-                  ((entry[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
-                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
-                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
-                  bounds.width >= 50, bounds.height >= 50,
-                  let ownerPID = entry[kCGWindowOwnerPID as String] as? pid_t else {
-                continue
-            }
-            pids.append(ownerPID)
-        }
-        return pids
+        DockClickTap.onScreenLayerZeroPIDs()
     }
 
     struct WindowStackEntry: Identifiable, Sendable {

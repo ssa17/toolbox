@@ -26,14 +26,19 @@ extension SelfTestRunner {
     private static func makeDockTap(
         app: NSRunningApplication,
         recorder: DockTapRecorder,
-        isFullscreen: Bool = false,
+        frontmostPID: pid_t? = nil,
+        isHidden: Bool = false,
+        hasOnScreenWindow: Bool = true,
         currentDockPID: pid_t = 100
     ) -> DockClickTap {
+        let effectiveFrontmost = frontmostPID ?? app.processIdentifier
         let tap = DockClickTap(environment: DockClickTap.Environment(
             dockPID: { currentDockPID },
             isNearDockEdge: { $0.y > 900 },
             runningApp: { _ in app },
-            isFullscreen: { _ in isFullscreen },
+            frontmostPID: { effectiveFrontmost },
+            isAppHidden: { _ in isHidden },
+            hasOnScreenWindow: { _ in hasOnScreenWindow },
             postMouse: { type, _, _, _ in recorder.post(type) }
         ))
         tap.onClick = { recorder.click($0) }
@@ -131,8 +136,9 @@ extension SelfTestRunner {
         Thread.detachNewThread {
             _ = environment.dockPID()
             _ = environment.isNearDockEdge(dockIconPoint)
+            _ = environment.frontmostPID()
             if let app = environment.runningApp(finder) {
-                _ = environment.isFullscreen(app.processIdentifier)
+                _ = environment.hasOnScreenWindow(app.processIdentifier)
             }
             finished.signal()
         }
@@ -200,13 +206,34 @@ extension SelfTestRunner {
         }
 
         // Presses that are not ours to hold.
-        func passes(_ message: String, fullscreen: Bool = false, dockPID: pid_t = 100, flags: CGEventFlags = [], setUp: (DockClickTap) -> Void = { _ in }) {
-            let tap = makeDockTap(app: app, recorder: DockTapRecorder(), isFullscreen: fullscreen, currentDockPID: dockPID)
+        func passes(
+            _ message: String,
+            frontmostPID: pid_t? = nil,
+            hasOnScreenWindow: Bool = true,
+            dockPID: pid_t = 100,
+            flags: CGEventFlags = [],
+            setUp: (DockClickTap) -> Void = { _ in }
+        ) {
+            let tap = makeDockTap(
+                app: app,
+                recorder: DockTapRecorder(),
+                frontmostPID: frontmostPID,
+                hasOnScreenWindow: hasOnScreenWindow,
+                currentDockPID: dockPID
+            )
             setUp(tap)
             expect(!send(tap, .leftMouseDown, dockIconPoint, flags: flags), message)
             expect(!send(tap, .leftMouseUp, dockIconPoint, flags: flags), "\(message) (release)")
         }
-        passes("Fullscreen app press should pass", fullscreen: true)
+        let otherPID = app.processIdentifier + 999
+        passes("Background app with visible window should pass straight to Dock",
+               frontmostPID: otherPID, hasOnScreenWindow: true)
+        passes("Background app in sendToBack mode should pass straight to Dock",
+               frontmostPID: otherPID, hasOnScreenWindow: false) {
+            var config = DockMinimizeConfig()
+            config.actionMode = .sendToBack
+            $0.setConfig(config)
+        }
         passes("Press should pass when the Dock has restarted", dockPID: 200)
         passes("Modified press should pass", flags: .maskCommand)
         passes("Press should pass during Expose") { $0.setExposeActive(true) }
@@ -220,6 +247,24 @@ extension SelfTestRunner {
             var config = DockMinimizeConfig()
             config.clickMode = .doubleClick
             $0.setConfig(config)
+        }
+
+        // Background app that we hid or that has no on-screen windows (all minimized) must still be held.
+        do {
+            let tap = makeDockTap(app: app, recorder: DockTapRecorder(), frontmostPID: otherPID, isHidden: true, hasOnScreenWindow: true)
+            expect(send(tap, .leftMouseDown, dockIconPoint), "NSRunningApplication-hidden background app press should be held")
+            expect(send(tap, .leftMouseUp, dockIconPoint), "NSRunningApplication-hidden background app release should be held")
+        }
+        do {
+            let tap = makeDockTap(app: app, recorder: DockTapRecorder(), frontmostPID: otherPID, hasOnScreenWindow: true)
+            tap.setHiddenPIDs([app.processIdentifier])
+            expect(send(tap, .leftMouseDown, dockIconPoint), "Hidden background app press should be held")
+            expect(send(tap, .leftMouseUp, dockIconPoint), "Hidden background app release should be held")
+        }
+        do {
+            let tap = makeDockTap(app: app, recorder: DockTapRecorder(), frontmostPID: otherPID, hasOnScreenWindow: false)
+            expect(send(tap, .leftMouseDown, dockIconPoint), "Minimized-candidate background app press should be held")
+            expect(send(tap, .leftMouseUp, dockIconPoint), "Minimized-candidate background app release should be held")
         }
     }
 
@@ -235,12 +280,46 @@ extension SelfTestRunner {
         }
         expect(tap.canReplay(click, now: click.releasedAt + 0.1), "A fresh click can be replayed")
         expect(!tap.canReplay(click, now: click.releasedAt + 2), "An old click must not pull the pointer back to the Dock")
+        expect(tap.isActionable(click, now: click.releasedAt + 0.1), "A fresh latest Dock click is actionable")
+        expect(!tap.isActionable(click, now: click.releasedAt + 1.5), "A stale Dock click must be dropped instead of firing late")
 
         tap.replay(click)
         expectEqual(recorder.posted, [.leftMouseDown, .leftMouseUp], "Replay must always send a matched press and release")
 
+        // A non-Dock press invalidates replay (would end the new press early), but does not supersede the Dock click ID.
         _ = tap.shouldConsume(type: .leftMouseDown, location: documentPoint, flags: [], clickCount: 1)
         expect(!tap.canReplay(click, now: click.releasedAt + 0.1),
                "Once a newer press starts, a replayed release would end it early")
+
+        // A newer Dock click supersedes the previous one so queued clicks never play back in a burst.
+        _ = tap.shouldConsume(type: .leftMouseDown, location: dockIconPoint, flags: [], clickCount: 1)
+        _ = tap.shouldConsume(type: .leftMouseUp, location: dockIconPoint, flags: [], clickCount: 1)
+        expect(!tap.isActionable(click, now: click.releasedAt + 0.1),
+               "A superseded Dock click must be dropped instead of playing in a backlog")
+        if let second = recorder.clicks.last {
+            expect(tap.isActionable(second, now: second.releasedAt + 0.1),
+                   "The latest Dock click must remain actionable")
+        }
+
+        // End-to-end coalescing: 3 rapid Dock clicks queued while main thread is busy must only
+        // replay once (for the latest click), never as a burst of 3.
+        do {
+            let burstRecorder = DockTapRecorder()
+            let burstTap = makeDockTap(app: app, recorder: burstRecorder)
+            let module = DockMinimizeModule(clickTap: burstTap)
+            for _ in 0..<3 {
+                _ = burstTap.shouldConsume(type: .leftMouseDown, location: dockIconPoint, flags: [], clickCount: 1)
+                _ = burstTap.shouldConsume(type: .leftMouseUp, location: dockIconPoint, flags: [], clickCount: 1)
+            }
+            let deadline = Date().addingTimeInterval(0.6)
+            while burstRecorder.posted.isEmpty, Date() < deadline {
+                RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            }
+            // Give any stray queued blocks a brief chance to run so a burst would be caught.
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.08))
+            expectEqual(burstRecorder.posted, [.leftMouseDown, .leftMouseUp],
+                        "Rapid backlogged Dock clicks must coalesce to at most one action, never a burst")
+            expect(!module.isRunning, "Handling coalesced clicks must not start the module")
+        }
     }
 }

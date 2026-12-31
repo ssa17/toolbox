@@ -27,18 +27,24 @@ final class DockClickTap: @unchecked Sendable {
         let upFlags: CGEventFlags
         let clickCount: Int64
         let pressID: UInt64
+        let dockClickID: UInt64
         let releasedAt: TimeInterval
     }
 
     /// System lookups, replaceable so self-tests never touch the Dock or post real clicks.
     /// All of them run on the tap thread, and only for presses that land on a Dock icon.
+    /// None of them may make Accessibility IPC calls to target apps.
     struct Environment: Sendable {
         var dockPID: @Sendable () -> pid_t? = {
             NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
         }
         var isNearDockEdge: @Sendable (CGPoint) -> Bool = { DockMinimizeModule.isPointNearDockEdge($0) }
         var runningApp: @Sendable (DockItem) -> NSRunningApplication? = { DockClickTap.runningApp(for: $0) }
-        var isFullscreen: @Sendable (pid_t) -> Bool = { DockClickTap.focusedWindowIsFullscreen($0) }
+        var frontmostPID: @Sendable () -> pid_t? = {
+            NSWorkspace.shared.frontmostApplication?.processIdentifier
+        }
+        var isAppHidden: @Sendable (NSRunningApplication) -> Bool = { $0.isHidden }
+        var hasOnScreenWindow: @Sendable (pid_t) -> Bool = { DockClickTap.hasOnScreenLayerZeroWindow(pid: $0) }
         var postMouse: @Sendable (CGEventType, CGPoint, CGEventFlags, Int64) -> Void = {
             DockClickTap.postSyntheticMouseEvent(type: $0, location: $1, flags: $2, clickCount: $3)
         }
@@ -68,6 +74,8 @@ final class DockClickTap: @unchecked Sendable {
     private static let syntheticEventTag: Int64 = 0x5442444D
     /// Older clicks are not replayed: the pointer has moved on.
     private static let replayWindow: TimeInterval = 0.5
+    /// Clicks older than this are dropped instead of firing as a delayed burst.
+    static let maxActionAge: TimeInterval = 0.75
 
     private let lifecycleLock = NSLock()
     private let stateLock = NSLock()
@@ -81,11 +89,13 @@ final class DockClickTap: @unchecked Sendable {
 
     private var config = DockMinimizeConfig()
     private var isExposeActive = false
+    private var hiddenPIDs: Set<pid_t> = []
     private var dockItems: [DockItem] = []
     private var dockItemsPID: pid_t?
     private var dockItemsUpdatedAt: TimeInterval = 0
     private var pressState: PressState = .idle
     private var latestPressID: UInt64 = 0
+    private var latestDockClickID: UInt64 = 0
 
     /// Called on the tap thread. Must hand off and return immediately.
     var onClick: (@Sendable (Click) -> Void)?
@@ -258,12 +268,26 @@ final class DockClickTap: @unchecked Sendable {
         withLock { isExposeActive = active }
     }
 
+    func setHiddenPIDs(_ pids: Set<pid_t>) {
+        withLock { hiddenPIDs = pids }
+    }
+
+    var currentActionMode: DockActionMode {
+        withLock { config.actionMode }
+    }
+
     func setDockItems(_ items: [DockItem], dockPID: pid_t?) {
         withLock {
             dockItems = items
             dockItemsPID = dockPID
             dockItemsUpdatedAt = ProcessInfo.processInfo.systemUptime
         }
+    }
+
+    /// Whether `click` is still the latest Dock click and fresh enough to act on.
+    /// Prevents a stalled inspection or busy main thread from playing a backlog of clicks.
+    func isActionable(_ click: Click, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        withLock { click.dockClickID == latestDockClickID } && (now - click.releasedAt) <= Self.maxActionAge
     }
 
     /// Whether replaying `click` is safe. A late replay would pull the pointer back to the
@@ -319,7 +343,7 @@ final class DockClickTap: @unchecked Sendable {
     }
 
     private func handleDown(location: CGPoint, flags: CGEventFlags, clickCount: Int64) -> Bool {
-        let (hit, itemsPID, itemsAge, config, exposeActive) = withLock {
+        let (hit, itemsPID, itemsAge, config, exposeActive, hiddenPIDs) = withLock {
             pressState = .idle
             latestPressID &+= 1
             return (
@@ -327,7 +351,8 @@ final class DockClickTap: @unchecked Sendable {
                 dockItemsPID,
                 ProcessInfo.processInfo.systemUptime - dockItemsUpdatedAt,
                 self.config,
-                isExposeActive
+                isExposeActive,
+                self.hiddenPIDs
             )
         }
 
@@ -368,11 +393,16 @@ final class DockClickTap: @unchecked Sendable {
             return false
         }
 
-        // Never hold a fullscreen app's press. Skipped for Toolbox itself, because that
-        // Accessibility call would be answered by our own main thread.
+        // Fast-path pass-through: normal app-switching clicks on a non-frontmost, non-hidden
+        // app with a visible window never need Toolbox's intervention. Let the Dock handle
+        // them natively with zero latency and zero Accessibility IPC.
         let pid = app.processIdentifier
-        if pid != ProcessInfo.processInfo.processIdentifier, environment.isFullscreen(pid) {
-            return false
+        let isFrontmost = (environment.frontmostPID() == pid)
+        let isHidden = environment.isAppHidden(app) || hiddenPIDs.contains(pid)
+        if !isFrontmost && !isHidden {
+            if config.actionMode == .sendToBack || environment.hasOnScreenWindow(pid) {
+                return false
+            }
         }
 
         // Hold the press until it is clearly a click (act on release) or a drag (replay it).
@@ -405,10 +435,13 @@ final class DockClickTap: @unchecked Sendable {
     }
 
     private func handleUp(location: CGPoint, flags: CGEventFlags) -> Bool {
-        let (state, pressID) = withLock {
-            let values = (pressState, latestPressID)
+        let (state, pressID, dockClickID) = withLock {
+            let current = pressState
             pressState = .idle
-            return values
+            if case .held = current {
+                latestDockClickID &+= 1
+            }
+            return (current, latestPressID, latestDockClickID)
         }
         guard case .held(let press) = state else { return false }
 
@@ -420,6 +453,7 @@ final class DockClickTap: @unchecked Sendable {
             upFlags: flags,
             clickCount: press.clickCount,
             pressID: pressID,
+            dockClickID: dockClickID,
             releasedAt: ProcessInfo.processInfo.systemUptime
         )
         // A fast flick can pass the drag threshold without any drag event in between.
@@ -490,17 +524,29 @@ final class DockClickTap: @unchecked Sendable {
         return nil
     }
 
-    /// Two short Accessibility calls, each capped at `axTimeoutSeconds`.
-    private static func focusedWindowIsFullscreen(_ pid: pid_t) -> Bool {
-        let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, axTimeoutSeconds)
-        var focusedValue: AnyObject?
-        guard AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedValue) == .success,
-              let rawFocused = focusedValue,
-              CFGetTypeID(rawFocused) == AXUIElementGetTypeID() else {
-            return false
+    static func onScreenLayerZeroPIDs() -> [pid_t] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return []
         }
-        return isWindowFullscreen(rawFocused as! AXUIElement)
+
+        var pids: [pid_t] = []
+        for entry in windowList {
+            guard ((entry[kCGWindowLayer as String] as? Int) ?? -1) == 0,
+                  ((entry[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
+                  bounds.width >= 50, bounds.height >= 50,
+                  let ownerPID = entry[kCGWindowOwnerPID as String] as? pid_t else {
+                continue
+            }
+            pids.append(ownerPID)
+        }
+        return pids
+    }
+
+    static func hasOnScreenLayerZeroWindow(pid: pid_t) -> Bool {
+        onScreenLayerZeroPIDs().contains(pid)
     }
 
     static func isWindowFullscreen(_ window: AXUIElement) -> Bool {
